@@ -16,10 +16,11 @@ INSTALL_PREFIX ?=
 SUDO           ?= sudo
 
 # --- Paths -------------------------------------------------------------------
-SOURCE_DIR  := $(CURDIR)
-CONFIG_FILE ?= $(BUILD_DIR)/config-files/properties.yaml
-SERVER_BIN  := $(BUILD_DIR)/structbx-server
-DOXYGEN_DIR := $(BUILD_DIR)/doc_doxygen
+SOURCE_DIR     := $(CURDIR)
+CONFIG_FILE    ?= $(BUILD_DIR)/config-files/properties.yaml
+SERVER_BIN     := $(BUILD_DIR)/structbx-server
+DOXYGEN_DIR    := $(BUILD_DIR)/doc_doxygen
+RELEASE_SCRIPT := $(SOURCE_DIR)/release.sh
 
 # --- Packaging ---------------------------------------------------------------
 DOCKER_IMAGE     ?= structbx:latest
@@ -42,7 +43,7 @@ cmake -S "$(SOURCE_DIR)" -B "$(1)" -DCMAKE_BUILD_TYPE="$(2)" -DBUILD_STATIC="$(B
 endef
 
 .PHONY: help deps configure dev dev-run dev-db-init release run run-db-init clean \
-	clean-dev install doxygen web-deps docker-image docker-run release-tag version
+	clean-dev install doxygen web-deps docker-image docker-run changelog release-tag version
 
 help: ## Show this help
 	@echo "StructBX task runner"
@@ -61,6 +62,8 @@ help: ## Show this help
 	@echo "  INSTALL_PREFIX install prefix                    ($(INSTALL_PREFIX))"
 	@echo "  SUDO           installer command                 ($(SUDO))"
 	@echo "  VERSION        release version (X.Y.Z)           (-)"
+	@echo "  DRY_RUN        print the changelog without writing it (changelog)"
+	@echo "  ASSUME_YES     skip the release confirmation     (release-tag)"
 
 # --- Dependencies ------------------------------------------------------------
 
@@ -153,52 +156,17 @@ docker-run: ## Run the Docker image with the local build volumes
 		$(DOCKER_IMAGE)
 
 # --- Release tagging ---------------------------------------------------------
+#
+# Releases are a two step process:
+#   1. make changelog VERSION=X.Y.Z   writes the entry built from the commits
+#   2. review it with `git diff CHANGELOG.md` and fix the wording if needed
+#   3. make release-tag VERSION=X.Y.Z commits the entry and creates the tag
+#
+# The changelog is derived from the commit messages (feat:, fix:, chore:, doc:,
+# refactor: plus `Rel: #NNN`); no external tool is involved.
 
-release-tag: ## Generate the changelog and create a git tag (VERSION=X.Y.Z)
-	@set -e; \
-	if [ -z "$(VERSION)" ]; then \
-		echo "Error: VERSION is required. Usage: make release-tag VERSION=0.3.0"; exit 1; \
-	fi; \
-	if ! printf '%s' "$(VERSION)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$$'; then \
-		echo "Error: invalid version '$(VERSION)'. Expected format: X.Y.Z"; exit 1; \
-	fi; \
-	if git rev-parse "$(TAG)" >/dev/null 2>&1; then \
-		echo "Error: tag '$(TAG)' already exists"; exit 1; \
-	fi; \
-	if ! command -v opencode >/dev/null 2>&1; then \
-		echo "Error: opencode is not installed (https://opencode.ai)"; exit 1; \
-	fi; \
-	previous=$$(git describe --tags --abbrev=0 HEAD 2>/dev/null || true); \
-	if [ -z "$$previous" ]; then \
-		previous=$$(git rev-list --max-parents=0 HEAD | head -1); \
-		echo "Warning: no previous tag found, using initial commit $$previous"; \
-	fi; \
-	count=$$(git rev-list --count "$$previous..HEAD"); \
-	if [ "$$count" -eq 0 ]; then \
-		echo "Warning: no commits since $$previous"; exit 0; \
-	fi; \
-	echo "New version:  $(TAG)"; \
-	echo "Previous tag: $$previous"; \
-	echo "Commits:      $$count"; \
-	echo ""; \
-	git log "$$previous..HEAD" --oneline --reverse; \
-	echo ""; \
-	printf 'Continue with release? (y/N) '; \
-	read -r reply; \
-	case "$$reply" in \
-		y|Y) ;; \
-		*) echo "Release cancelled."; exit 0 ;; \
-	esac; \
-	echo "- Generating changelog"; \
-	opencode run --command changelog "$$previous" "$(TAG)"; \
-	if git diff --quiet -- CHANGELOG.md; then \
-		echo "Warning: CHANGELOG.md was not modified"; exit 0; \
-	fi; \
-	git add CHANGELOG.md; \
-	git commit -m "chore: update CHANGELOG.md for $(TAG)"; \
-	git tag -a "$(TAG)" -m "Release $(TAG)"; \
-	echo ""; \
-	echo "Release $(TAG) created."; \
-	echo "Next steps:"; \
-	echo "  git push origin $$(git rev-parse --abbrev-ref HEAD)"; \
-	echo "  git push origin $(TAG)"
+changelog: ## Generate the CHANGELOG.md entry for a release (VERSION=X.Y.Z)
+	@"$(RELEASE_SCRIPT)" changelog "$(VERSION)" $(if $(filter-out 0,$(DRY_RUN)),--dry-run)
+
+release-tag: ## Create the git tag for a reviewed changelog entry (VERSION=X.Y.Z)
+	@"$(RELEASE_SCRIPT)" tag "$(VERSION)" $(if $(filter-out 0,$(ASSUME_YES)),--yes)

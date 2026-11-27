@@ -16,9 +16,17 @@
   ```
 - **Every other task goes through the `Makefile`** — `make help` lists the targets:
   `deps`, `configure`, `dev`, `release`, `run`, `run-db-init`, `clean`, `clean-dev`,
-  `install`, `doxygen`, `web-deps`, `docker-image`, `docker-run`, `release-tag`, `version`.
+  `install`, `doxygen`, `web-deps`, `docker-image`, `docker-run`, `changelog`, `release-tag`, `version`.
   Overridable variables: `BUILD_DIR`, `RELEASE_DIR`, `BUILD_TYPE`, `BUILD_STATIC`, `JOBS`,
   `INSTALL_PREFIX`, `SUDO`, `VERSION`.
+- **Releasing** is a two step process driven by `release.sh` (git + awk only, no external tool):
+  1. `make changelog VERSION=X.Y.Z` — writes the `CHANGELOG.md` entry built from the commit
+     messages between the previous tag and `HEAD` (`DRY_RUN=1` only prints it).
+  2. Review the draft with `git diff CHANGELOG.md` and adjust the wording if needed.
+  3. `make release-tag VERSION=X.Y.Z` — commits `CHANGELOG.md` and creates the annotated tag
+     (`ASSUME_YES=1` skips the confirmation prompt).
+  Entries are grouped by commit type (`feat:`, `fix:`, `refactor:`, `doc:`, `chore:`), so commit
+  subjects must stay descriptive and issue references belong in a `Rel: #NNN` body line.
 - **No in-source builds** — CMake enforces this (`cmake/build.cmake`).
 - **Run**: `make run` (or `make run-db-init` to initialize the schema)
 - **Port**: 3001 (HTTPS, configurable in YAML).
