@@ -2,22 +2,25 @@
 
 ## Build & dev
 
-- **Build system**: CMake 3.16+ with Conan (`conanfile.txt`) for C++ deps.
+- **Build system**: CMake 3.16+ with Conan (`conanfile.txt`) for C++ deps, driven by the root `Makefile`.
 - **Static linking**: Enabled by default (`BUILD_STATIC=ON`). The binary is self-contained.
-  - To disable (faster dev iterations): `cmake ... -DBUILD_STATIC=OFF`
-- **Dev setup** (required order):
-  1. `./init_envDev.sh` — creates `build/Debug/`, runs `conan install`
-  2. `cmake -S . -B build/Debug -DCMAKE_BUILD_TYPE=Debug`
-  3. `cmake --build build/Debug`
-- **Release build**: `./build.sh` (destroys/recreates `build/`, fresh cmake + install).
+  - To disable (faster dev iterations): `make dev BUILD_STATIC=OFF`
+- **Dev setup**:
+  1. `make deps` — runs `conan install` into `build/Debug`
+  2. `make dev` — configures + builds `build/Debug` (equivalent to `make configure` + build)
+- **Release build**: `make release` — clears the CMake cache in `build/` and builds a static Release binary.
 - **Quick build** (without Conan, using system packages):
   ```
   sudo apt install cmake g++ libpoco-dev libmariadb-dev libyaml-cpp-dev libssl-dev zlib1g-dev
-  cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-  cmake --build build --parallel $(nproc)
+  make release BUILD_STATIC=OFF
   ```
+- **Every other task goes through the `Makefile`** — `make help` lists the targets:
+  `deps`, `configure`, `dev`, `release`, `run`, `run-db-init`, `clean`, `clean-dev`,
+  `install`, `doxygen`, `web-deps`, `docker-image`, `docker-run`, `release-tag`, `version`.
+  Overridable variables: `BUILD_DIR`, `RELEASE_DIR`, `BUILD_TYPE`, `BUILD_STATIC`, `JOBS`,
+  `INSTALL_PREFIX`, `SUDO`, `VERSION`.
 - **No in-source builds** — CMake enforces this (`cmake/build.cmake`).
-- **Run**: `build/Debug/structbx-server --config build/Debug/config-files/properties.yaml`
+- **Run**: `make run` (or `make run-db-init` to initialize the schema)
 - **Port**: 3001 (HTTPS, configurable in YAML).
 - **Config**: CMake generates `properties.yaml`, `cert.pem`, `key.pem` from templates in `conf/`.
 - **Version**: auto-derived via `git describe --tags`.
@@ -32,6 +35,7 @@
 - `src/structbx-server.cpp` — entrypoint
 - `src/` — C++ server (controllers/, core/, handlers/, http/, query/, security/, sessions/, tools/)
 - `web/` — jQuery + Bootstrap 5 frontend (static files served by the C++ server)
+- `Makefile` — central task runner for every workflow (deps, build, run, install, docs, docker, release)
 - `cmake/` — CMake modules (build, find_packages, version, source, install)
 - `conf/` — YAML config templates, DB schema (`db.sql`), SSL cert/key templates
 - `.continue/rules/rules.md` — detailed coding standards (Allman style, Poco conventions, DB naming, commit format)
@@ -125,5 +129,5 @@ already exist, though it is not destructive.
 ## Git conventions
 
 - Branch: `iss[number]` (features/fixes), merge into `dev` via PR.
-- Commit: `[feat|chore|doc|fix]: title \n\n body \n\n Rel: iss[number]`
+- Commit: `[feat|chore|doc|fix]: title \n\n body \n\n Rel: #[issue number]`
 - Versioning: semver via git tags.

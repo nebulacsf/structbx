@@ -44,18 +44,12 @@ jobs:
             ${{ runner.os }}-conan-
 
       - name: Install dependencies via Conan
-        run: |
-          conan install . --build=missing -s build_type=Release --output-folder=build-static
+        run: make deps BUILD_DIR=build-static BUILD_TYPE=Release
 
       - name: Configure and build (static release, build-static is a dir)
         run: |
-          cmake -S . -B build-static \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_STATIC=ON \
-            -DCMAKE_INSTALL_PREFIX=/tmp/structbx-install \
-            -DCMAKE_TOOLCHAIN_FILE=build-static/conan_toolchain.cmake
-          cmake --build build-static --parallel $(nproc)
-          cmake --install build-static --prefix /tmp/structbx-install
+          make release RELEASE_DIR=build-static BUILD_STATIC=ON INSTALL_PREFIX=/tmp/structbx-install
+          make install BUILD_DIR=build-static INSTALL_PREFIX=/tmp/structbx-install SUDO=
 
       - name: Package binary
         run: |

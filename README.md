@@ -50,12 +50,11 @@ cd structbx
 # Install build dependencies (Debian/Ubuntu)
 sudo apt install cmake g++ libpoco-dev libmariadb-dev libyaml-cpp-dev libssl-dev zlib1g-dev
 
-# Build
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_STATIC=OFF
-cmake --build build --parallel $(nproc)
+# Build (all tasks are driven by the Makefile — see `make help`)
+make release BUILD_STATIC=OFF
 
 # Install
-sudo cmake --install build
+make install BUILD_DIR=build
 ```
 
 ## Quick start
