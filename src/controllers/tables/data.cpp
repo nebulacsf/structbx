@@ -827,15 +827,10 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
 
     // Action: Get table columns info
     auto table_columns = function->AddAction_("table_columns");
-    GetTableColumns(table_columns);
 
     // Action: Link to table info
     auto link_to_action = function->AddAction_("link_to_action");
     LinkToAction(link_to_action);
-
-    // Action: Get default view
-    auto default_view = function->AddAction_("default_view");
-    GetDefaultView(default_view);
 
     // Table permissions verifications
     auto fpv = function->AddAction_("fpv");
@@ -846,7 +841,7 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
 
     // Setup Custom Process
     auto id_database = get_database_id();
-    function->SetupCustomProcess_([id_database, default_view, link_to_action, table_columns, fpv, fpv2](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([id_database, link_to_action, table_columns, fpv, fpv2](StructBX::Functions::Function& self)
     {
         // Get table IDENTIFIER
         auto table_identifier = self.GetParameter_("table-identifier");
@@ -856,27 +851,44 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
             return;
         }
 
-        // Get View Identifier
+        // Get View Identifier — optional: if not provided, skip view dependency
         auto view_identifier = self.GetParameter_("view-identifier");
-        if(view_identifier == self.get_parameters().end())
+        bool has_view = (view_identifier != self.get_parameters().end());
+
+        // Configure columns query based on view availability
+        if(has_view)
         {
-            if(!default_view->Work_())
-            {
-                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
-                return;
-            }
-            auto default_view_identifier = default_view->get_results()->First_();
-            if(default_view_identifier->IsNull_())
-            {
-                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
-                return;
-            }
-            Query::Parameter::Ptr param(
-                new Query::Parameter("view-identifier", Tools::DValue::Ptr(new Tools::DValue(default_view_identifier->ToString_())), false));
-            self.get_parameters().push_back(param);
-            view_identifier = self.GetParameter_("view-identifier");
-            table_identifier = self.GetParameter_("table-identifier");
-            table_columns->ReplaceParamater_(param);
+            table_columns->set_sql_code(
+                "SELECT " \
+                    "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
+                    ",(SELECT name FROM tables WHERE id = fc.link_to) AS link_to_table_name " \
+                    ",COALESCE(vc.visible, 1) AS visible " \
+                    ",COALESCE(vc.position, fc.position) AS final_position " \
+                "FROM tables_columns fc " \
+                "JOIN tables f ON f.identifier = fc.id_table " \
+                "LEFT JOIN views_columns vc ON vc.id_column = fc.identifier AND vc.id_view = ? " \
+                "WHERE f.identifier = ? " \
+                "ORDER BY COALESCE(vc.position, fc.position) ASC "
+            );
+            table_columns->set_final(false);
+            table_columns->AddParameter_("view-identifier", view_identifier->get()->ToString_(), true);
+            table_columns->AddParameter_("table-identifier", table_identifier->get()->ToString_(), true);
+        }
+        else
+        {
+            table_columns->set_sql_code(
+                "SELECT " \
+                    "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
+                    ",(SELECT name FROM tables WHERE id = fc.link_to) AS link_to_table_name " \
+                    ",1 AS visible " \
+                    ",fc.position AS final_position " \
+                "FROM tables_columns fc " \
+                "JOIN tables f ON f.identifier = fc.id_table " \
+                "WHERE f.identifier = ? " \
+                "ORDER BY fc.position ASC "
+            );
+            table_columns->set_final(false);
+            table_columns->AddParameter_("table-identifier", table_identifier->get()->ToString_(), true);
         }
 
         if(!table_columns->Work_())
@@ -1049,9 +1061,14 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
             return;
         }
 
-        // Filters and Sorts
-        std::string filters_query = GetFilters().Get(self, view_identifier->get()->ToString_());
-        std::string sorts_query = GetSorts().Get(self, view_identifier->get()->ToString_());
+        // Filters and Sorts (only from view when view is provided)
+        std::string filters_query = "";
+        std::string sorts_query = "";
+        if(has_view)
+        {
+            filters_query = GetFilters().Get(self, view_identifier->get()->ToString_());
+            sorts_query = GetSorts().Get(self, view_identifier->get()->ToString_());
+        }
 
         // Dynamic filters from query parameters
         {
@@ -1220,22 +1237,6 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
     });
 
     get_functions()->push_back(function);
-}
-
-void Tables::Data::Read::GetDefaultView(StructBX::Functions::Action::Ptr action)
-{
-    action->set_sql_code("SELECT identifier FROM views WHERE id_table = ? LIMIT 1");
-
-    action->AddParameter_("table-identifier", "", true)
-    ->SetupCondition_("condition-identifier-table", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
-    {
-        if(param->get_value()->ToString_() == "")
-        {
-            param->set_error("The table identifier cannot be empty.");
-            return false;
-        }
-        return true;
-    });
 }
 
 void Tables::Data::Read::GetTableColumns(StructBX::Functions::Action::Ptr action)

@@ -188,7 +188,6 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
 
             Read(Tools::FunctionData& function_data);
 
-            void GetDefaultView(StructBX::Functions::Action::Ptr action);
             void GetTableColumns(StructBX::Functions::Action::Ptr action);
             void LinkToAction(StructBX::Functions::Action::Ptr action);
         };
