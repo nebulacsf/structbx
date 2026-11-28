@@ -4,6 +4,10 @@ import * as DOME from '../classes/dom_elements.js';
 import { ResponseManager } from '../classes/response_manager.js';
 
 import { Session } from '../models/Session.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { SelectOptions, OptionValue } from '../core/select.js';
+import { UIElementsPackage } from '../core/ui.js';
+import { MenuManager } from '../core/menu.js';
 
 export class StartController extends BaseController {
     constructor() {
@@ -17,11 +21,11 @@ export class StartController extends BaseController {
 
     build(){
         // Wait animation
-        let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         super.verifySession().then((result) => {
             if(!result){
-                new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+                new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
                 window.location.href = "/login/";
                 return;
             }
@@ -30,7 +34,7 @@ export class StartController extends BaseController {
         new DOME.Sidebars().sidebarMenu();
         new DOME.Headers().header();
         new DOME.Footers().footer();
-        new wtools.MenuManager('#menu_main', true);
+        new MenuManager('#menu_main', true);
 
         super.hideWithoutPermission();
         super.readInstanceName();
@@ -71,18 +75,18 @@ export class StartController extends BaseController {
         super.bindEvents();
 
         // SELECT options
-        const options_states = new wtools.SelectOptions
+        const options_states = new SelectOptions
         ([
-            new wtools.OptionValue("activo", window.structbxI18n.t('start.active'), true)
-            ,new wtools.OptionValue("inactivo", window.structbxI18n.t('start.inactive'))
+            new OptionValue("activo", window.structbxI18n.t('start.active'), true)
+            ,new OptionValue("inactivo", window.structbxI18n.t('start.inactive'))
         ]);
         options_states.Build_('#component_tables_add select[name="state"]');
         options_states.Build_('#component_tables_modify select[name="state"]');
 
-        const options_privacity = new wtools.SelectOptions
+        const options_privacity = new SelectOptions
         ([
-            new wtools.OptionValue("publico", window.structbxI18n.t('start.public'), true)
-            ,new wtools.OptionValue("interno", window.structbxI18n.t('start.internal'))
+            new OptionValue("publico", window.structbxI18n.t('start.public'), true)
+            ,new OptionValue("interno", window.structbxI18n.t('start.internal'))
         ]);
         options_privacity.Build_('#component_tables_add select[name="privacity"]');
         options_privacity.Build_('#component_tables_modify select[name="privacity"]');
@@ -131,7 +135,7 @@ export class StartController extends BaseController {
 
     readTables(){
         // Wait animation
-        let wait = new wtools.ElementState('#component_tables_read .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        let wait = new ElementState('#component_tables_read .notifications', false, 'block', new WaitAnimation().for_block);
 
         // Request
         this.table.readAll().then((response_data) => {
@@ -202,7 +206,7 @@ export class StartController extends BaseController {
                 }
                 else
                 {
-                    let ui_element = new wtools.UIElementsPackage('<div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4"></div>', elements).Pack_();
+                    let ui_element = new UIElementsPackage('<div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4"></div>', elements).Pack_();
                     $('#component_tables_read .contents').append(ui_element);
                     cont = 0;
                     elements = [];
@@ -210,7 +214,7 @@ export class StartController extends BaseController {
             }
             if(elements.length > 0)
             {
-                let ui_element = new wtools.UIElementsPackage('<div class="row"></div>', elements).Pack_();
+                let ui_element = new UIElementsPackage('<div class="row"></div>', elements).Pack_();
                 $('#component_tables_read .contents').append(ui_element);
             }
             super.hideTablesWithoutPermission();

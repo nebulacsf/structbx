@@ -12,6 +12,11 @@ import { Session } from '../models/Session.js';
 import { TableData } from '../models/TableData.js';
 import { DatabaseUser } from '../models/DatabaseUser.js';
 import { Table } from '../models/Table.js';
+import { getUrlSearchParam } from '../core/utils.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
+import { FormChecker } from '../core/forms.js';
+import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 
 export class BaseController {
     constructor(){
@@ -34,13 +39,13 @@ export class BaseController {
         this.table = new Table;
 
         this.notification = {
-            warning: new wtools.Notification('WARNING')
-            ,error: new wtools.Notification('ERROR')
-            ,ok: new wtools.Notification('SUCCESS')
-            ,read: new wtools.Notification('WARNING')
-            ,add: new wtools.Notification('WARNING')
-            ,modify: new wtools.Notification('WARNING')
-            ,delete: new wtools.Notification('WARNING')
+            warning: new Notification('WARNING')
+            ,error: new Notification('ERROR')
+            ,ok: new Notification('SUCCESS')
+            ,read: new Notification('WARNING')
+            ,add: new Notification('WARNING')
+            ,modify: new Notification('WARNING')
+            ,delete: new Notification('WARNING')
         };
     }
 
@@ -67,15 +72,15 @@ export class BaseController {
                 location.hash = hash;
                 location.reload();
             } else {
-                new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+                new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
                 window.location.href = path + hash;
             }
         });
 
         $(document).off('click', '.go-form-button').on('click', '.go-form-button', function(e){
             e.preventDefault();
-            new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
-            window.location.href = `/table?identifier=${wtools.GetUrlSearchParam('identifier')}`;
+            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
+            window.location.href = `/table?identifier=${getUrlSearchParam('identifier')}`;
         });
 
         // Change current database
@@ -101,10 +106,10 @@ export class BaseController {
     handleError(error_message, type = "warning") {
         switch(type){
             case "warning":{
-                new wtools.Notification('WARNING').Show_(message);
+                new Notification('WARNING').Show_(message);
             }
             case "error":{
-                new wtools.ElementState('#wait_animation_page', true, 'block', 
+                new ElementState('#wait_animation_page', true, 'block', 
                     `
                         <div class="d-flex justify-content-center align-items-center position-fixed top-0 w-100 h-100 bg-white" style="z-index: 100000;">
                             <p class="ms-4">
@@ -182,7 +187,7 @@ export class BaseController {
 
     readInstanceName(){
         // Wait animation
-        let wait = new wtools.ElementState('#instance_name', false, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#instance_name', false, 'button', new WaitAnimation().for_button);
 
         this.instance.readName().then(response_data => {
             // Clean
@@ -190,7 +195,7 @@ export class BaseController {
 
             // Manage error
             if(response_data.status == 401 || response_data.status != 200 || response_data.body.data == undefined || response_data.body.data.length < 1){
-                new wtools.Notification('WARNING').Show_('No se pudo acceder al nombre de la instancia.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.instance_name_failed') : 'Could not access the instance name.');
                 return;
             }
             
@@ -202,7 +207,7 @@ export class BaseController {
     // Read current Database
     readCurrentDatabase(){
         // Wait animation
-        let wait = new wtools.ElementState('#database_name', false, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#database_name', false, 'button', new WaitAnimation().for_button);
 
         this.database.current().then((response_data) => {
             // Clean
@@ -211,7 +216,7 @@ export class BaseController {
             // Manage error
             if(response_data.status == 401 || response_data.status != 200 
                 || response_data.body.data == undefined || response_data.body.data.length < 1){
-                new wtools.Notification('WARNING').Show_('No se pudo acceder a la base de datos.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.database_access_failed') : 'Could not access the database.');
                 return;
             }
             
@@ -225,8 +230,8 @@ export class BaseController {
     // Read databases
     readDatabasesSelector(){
         // Wait animation
-        let wait_sidebar = new wtools.ElementState('#component_sidebar_databases .contents', false, 'block', new wtools.WaitAnimation().for_block);
-        let wait_header = new wtools.ElementState('#component_databases_selector', false, 'block', new wtools.WaitAnimation().for_block);
+        let wait_sidebar = new ElementState('#component_sidebar_databases .contents', false, 'block', new WaitAnimation().for_block);
+        let wait_header = new ElementState('#component_databases_selector', false, 'block', new WaitAnimation().for_block);
 
         // Request
         this.database.read().then((response_data) => {
@@ -253,7 +258,7 @@ export class BaseController {
                 this.onDatabaseInfoLoaded();
             
             // Results elements creator (Sidebar)
-            new wtools.UIElementsCreator('#component_sidebar_databases .contents', response_data.body.data)
+            new UIElementsCreator('#component_sidebar_databases .contents', response_data.body.data)
             .Build_((row) => {
                 let element = '';
                 if($('.database_name').html() == row.name){
@@ -274,14 +279,14 @@ export class BaseController {
                         </div>`
                 }
 
-                return new wtools.UIElementsPackage('<li></li>', [element]).Pack_();
+                return new UIElementsPackage('<li></li>', [element]).Pack_();
             });
 
             // Results elements creator (Header)
             if(response_data.body.data.length < 2)
                 $('#component_databases_selector').append('<li class="p-2"><span class="text-white">' + structbxI18n.t('base.no_more_databases') + '</span></li>');
 
-            new wtools.UIElementsCreator('#component_databases_selector', response_data.body.data)
+            new UIElementsCreator('#component_databases_selector', response_data.body.data)
             .Build_((row) => {
                 let element = '';
                 if($('.database_name').html() != row.name){
@@ -293,14 +298,14 @@ export class BaseController {
                         </li>`
                 }
 
-                return new wtools.UIElementsPackage('<li></li>', [element]).Pack_();
+                return new UIElementsPackage('<li></li>', [element]).Pack_();
             });
         });
     };
 
     changeCurrentDatabase(database_id){
         // Wait animation
-        let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Read dashboard to modify
         this.database.change(database_id).then((response_data) => {
@@ -309,7 +314,7 @@ export class BaseController {
             if(!result.Verify_())
                 return;
             
-            new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             location.href = "/";
 
             wait.Off_();
@@ -319,7 +324,7 @@ export class BaseController {
 
     readCurrentUser(){
         // Wait animation
-        let wait = new wtools.ElementState('.username_logued', false, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('.username_logued', false, 'button', new WaitAnimation().for_button);
 
         // Request
         this.user.current().then((response_data) => {
@@ -342,7 +347,7 @@ export class BaseController {
 
     logout(){
         // Wait animation
-        let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Request
         this.session.logout().then((response_data) => {
@@ -350,19 +355,19 @@ export class BaseController {
 
             // Notifications
             if(response_data.status == 200){
-                new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+                new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
                 window.location.href = "/login/";
             }
             else
-                new wtools.Notification('WARNING').Show_('No se pudo cerrar la sesi&oacute;n.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.logout_failed') : 'Could not log out.');
         });
         
     }
 
     getTableIdentifier(){
-        const table_identifier = wtools.GetUrlSearchParam('identifier');
+        const table_identifier = getUrlSearchParam('identifier');
         if(table_identifier == undefined)
-            new wtools.Notification('ERROR').Show_('No se encontr&oacute; el identificador de la tabla.');
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
 
         return table_identifier;
     }
@@ -394,7 +399,7 @@ export class BaseController {
                         element.setValue(row[col_id]);
                 }
             }catch(error){
-                new wtools.Notification('WARNING', 0, target).Show_(error);
+                new Notification('WARNING', 0, target).Show_(error);
             }
         });
     }
@@ -424,15 +429,15 @@ export class BaseController {
                         element.setValue(row.identifier);
                 }
             } catch(error) {
-                new wtools.Notification('WARNING', 0, target).Show_(error);
+                new Notification('WARNING', 0, target).Show_(error);
             }
         });
     }
 
     getTableIdentifier(){
-        const table_identifier = wtools.GetUrlSearchParam('t');
+        const table_identifier = getUrlSearchParam('t');
         if(table_identifier == undefined){
-            new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             window.location.href = "/";
             return;
         }
@@ -440,9 +445,9 @@ export class BaseController {
     }
 
     getViewIdentifier(){
-        const view_identifier = wtools.GetUrlSearchParam('v');
+        const view_identifier = getUrlSearchParam('v');
         if(view_identifier == undefined){
-            new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             window.location.href = "/";
             return;
         }
@@ -451,15 +456,15 @@ export class BaseController {
 
     addTable(e, f = () => {}){
         // Wait animation
-        let wait = new wtools.ElementState('#component_tables_add form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_tables_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check)
         {
             $('#component_tables_add .notifications').html('');
             wait.Off_();
-            new wtools.Notification('WARNING', 5000, '#component_tables_add .notifications').Show_(window.structbxI18n.t('login.invalid_fields'));
+            new Notification('WARNING', 5000, '#component_tables_add .notifications').Show_(window.structbxI18n.t('login.invalid_fields'));
             return;
         }
 
@@ -474,7 +479,7 @@ export class BaseController {
             if(!result.Verify_())
                 return;
             
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n.t('start.table_created'));
+            new Notification('SUCCESS').Show_(window.structbxI18n.t('start.table_created'));
             $('#component_tables_add').modal('hide');
             tools.CleanForm('#component_tables_add form');
             f();
@@ -483,7 +488,7 @@ export class BaseController {
 
     readCurrentTableInfo(){
         // Wait animation
-        let wait = new wtools.ElementState('.table_title', false, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('.table_title', false, 'button', new WaitAnimation().for_button);
 
         // Get Form identifier
         const table_identifier = this.getTableIdentifier();
@@ -498,7 +503,7 @@ export class BaseController {
             // Manage response
             const result = new ResponseManager(response_data, '#wait_animation_page', 'target.data_add');
             if(!result.Verify_()){
-                new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+                new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
                 window.location.href = "/";
                 return;
             }
@@ -508,7 +513,7 @@ export class BaseController {
             const table_name = row.name;
             const identifier = row.identifier;
             if(table_name == undefined){
-                new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+                new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
                 window.location.href = "/";
             }else{
                 const state_badge_class = row.state == 'active' ? 'bg-success' : 'bg-secondary';
@@ -523,7 +528,7 @@ export class BaseController {
 
     readSidebarTables(){
         // Wait animation
-        let wait = new wtools.ElementState('#component_sidebar_tables .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        let wait = new ElementState('#component_sidebar_tables .notifications', false, 'block', new WaitAnimation().for_block);
 
         // Get Form identifier
         const table_identifier = this.getTableIdentifier();
@@ -540,7 +545,7 @@ export class BaseController {
 
             // Handle zero results
             if(response_data.body.data == undefined || response_data.body.data.length < 1){
-                new wtools.Notification('SUCCESS', 0, '#component_sidebar_tables .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                new Notification('SUCCESS', 0, '#component_sidebar_tables .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
 
@@ -557,7 +562,7 @@ export class BaseController {
                 `);
             }
 
-            let ui_element = new wtools.UIElementsPackage('<div class="nav-item"></div>', elements).Pack_();
+            let ui_element = new UIElementsPackage('<div class="nav-item"></div>', elements).Pack_();
             $('#component_sidebar_tables .contents').append(ui_element);
 
             this.hideTablesWithoutPermission();

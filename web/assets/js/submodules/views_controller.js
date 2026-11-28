@@ -10,16 +10,21 @@ import { ColumnsController } from '../submodules/columns_controller.js';
 import { FiltersController } from '../submodules/filters_controller.js';
 import { SortsController } from '../submodules/sorts_controller.js';
 import { DataController } from '../submodules/data_controller.js';
+import { getUrlSearchParam } from '../core/utils.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
+import { FormChecker } from '../core/forms.js';
+import { UIElementsCreator } from '../core/ui.js';
 
 export class ViewsController extends BaseController{
     constructor() {
         super();
         this.view = new View;
 
-        this.notification.read = new wtools.Notification('WARNING', 5000, '#component_views_read .notifications');
-        this.notification.add = new wtools.Notification('WARNING', 5000, '#component_views_add .notifications');
-        this.notification.modify = new wtools.Notification('WARNING', 5000, '#component_views_modify .notifications');
-        this.notification.delete = new wtools.Notification('WARNING', 5000, '#component_views_delete .notifications');
+        this.notification.read = new Notification('WARNING', 5000, '#component_views_read .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_views_add .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_views_modify .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_views_delete .notifications');
 
         this.columns_controller = new ColumnsController(() => {this.refreshAll()});
         this.filters_controller = new FiltersController(() => {this.refreshData()});
@@ -103,7 +108,7 @@ export class ViewsController extends BaseController{
     }
     read(){
         // Wait animation
-        let wait = new wtools.ElementState('#component_views_read .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        let wait = new ElementState('#component_views_read .notifications', false, 'block', new WaitAnimation().for_block);
 
         const table_identifier = this.getTableIdentifier();
 
@@ -123,7 +128,7 @@ export class ViewsController extends BaseController{
             wait.Off_();
             $('#component_views_read .notifications').html('');
             $('#component_views_read .contents').html('');
-            new wtools.UIElementsCreator('#component_views_read .contents', response_data.body.data).Build_((row) => {
+            new UIElementsCreator('#component_views_read .contents', response_data.body.data).Build_((row) => {
                 return `
                     <div class="p-0 dropdown-item d-flex align-items-center" style="cursor:pointer;">
                         <a class="py-2 ps-4 text-dark text-decoration-none flex-fill me-2" view-identifier="${row.identifier}" href="#">
@@ -141,7 +146,7 @@ export class ViewsController extends BaseController{
             $('.view_name').html("");
 
             // Set current view as active
-            const view_identifier = wtools.GetUrlSearchParam('v');
+            const view_identifier = getUrlSearchParam('v');
             if(view_identifier != undefined) {
                 this.selectView(view_identifier);
             } else {
@@ -200,13 +205,13 @@ export class ViewsController extends BaseController{
         $('#component_views_add .notifications').html('');
 
         // Wait animation
-        let wait = new wtools.ElementState(
+        let wait = new ElementState(
             '#component_views_add form button[type=submit]'
-            , true, 'button', new wtools.WaitAnimation().for_button
+            , true, 'button', new WaitAnimation().for_button
         );
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_views_add .notifications').html('');
             wait.Off_();
@@ -240,14 +245,14 @@ export class ViewsController extends BaseController{
         $('#component_views_modify .notifications').html('');
 
         // Wait animation
-        let wait = new wtools.ElementState('#component_views_modify form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_views_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_views_modify .notifications').html('');
             wait.Off_();
-            new wtools.Notification('WARNING', 5000, '#component_views_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_views_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -265,7 +270,7 @@ export class ViewsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('views.updated') : 'View updated successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('views.updated') : 'View updated successfully.');
             $('#component_views_modify').modal('hide');
             this.read();
         });
@@ -274,10 +279,10 @@ export class ViewsController extends BaseController{
     delete(e)
     {
         // Wait animation
-        let wait = new wtools.ElementState('#component_views_delete form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_views_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_views_delete .notifications').html('');
             wait.Off_();
@@ -286,7 +291,7 @@ export class ViewsController extends BaseController{
         }
 
         // Request
-        const current_view = wtools.GetUrlSearchParam('v');
+        const current_view = getUrlSearchParam('v');
         const view_identifier = $('#component_views_delete input[name="identifier"]').val();
         this.view.delete(view_identifier).then((response_data) =>
         {
@@ -297,7 +302,7 @@ export class ViewsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('views.deleted') : 'View deleted successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('views.deleted') : 'View deleted successfully.');
             $('#component_views_delete').modal('hide');
             this.read();
             if(current_view == view_identifier)

@@ -25,19 +25,6 @@ export class FormChecker
     }
 }
 
-// Validation helpers
-
-export function isValid(target)
-{
-    return new FormChecker(target).Check_();
-}
-
-export function resetValidation(target)
-{
-    for (const form of dom.toElements(target))
-        form.classList.remove('was-validated');
-}
-
 // Resets the form and clears the Bootstrap validation state.
 export function cleanForm(target)
 {
@@ -49,26 +36,5 @@ export function cleanForm(target)
         form.classList.remove('was-validated');
         for (const field of dom.qsa('.is-invalid', form))
             field.classList.remove('is-invalid');
-    }
-}
-
-// Clears every value of a form without firing a native reset.
-export function clearFormValues(target)
-{
-    for (const form of dom.toElements(target))
-    {
-        for (const field of dom.qsa('input, select, textarea', form))
-        {
-            if (field.type === 'button' || field.type === 'submit' || field.type === 'reset' || field.type === 'hidden')
-                continue;
-
-            if (field.type === 'checkbox' || field.type === 'radio')
-            {
-                field.checked = false;
-                continue;
-            }
-
-            field.value = '';
-        }
     }
 }

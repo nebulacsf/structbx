@@ -1,4 +1,5 @@
 import { ColumnType } from '../constants/column_types.js';
+import { ifUndefined } from '../core/utils.js';
 
 export class TableElements
 {
@@ -17,10 +18,10 @@ export class TableElements
             {
                 return_element = this.Text_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.length, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.length, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -28,10 +29,10 @@ export class TableElements
             {
                 return_element = this.LongText_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.length, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.length, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -39,10 +40,10 @@ export class TableElements
             {
                 return_element = this.IntNumber_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.length, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.length, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -50,10 +51,10 @@ export class TableElements
             {
                 return_element = this.DecimalNumber_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.length, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.length, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -61,9 +62,9 @@ export class TableElements
             {
                 return_element = this.Date_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -71,9 +72,9 @@ export class TableElements
             {
                 return_element = this.Time_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -81,9 +82,9 @@ export class TableElements
             {
                 return_element = this.File_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -91,9 +92,9 @@ export class TableElements
             {
                 return_element = this.Image_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }
@@ -101,8 +102,8 @@ export class TableElements
             {
                 return_element = this.Selection_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.required, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
                 );
                 break;
             }
@@ -110,8 +111,8 @@ export class TableElements
             {
                 return_element = this.User_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.required, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
                 );
                 break;
             }
@@ -119,10 +120,10 @@ export class TableElements
             {
                 return_element = this.Text_
                 (
-                    wtools.IFUndefined(this.data.identifier, "")
-                    ,wtools.IFUndefined(this.data.length, "")
-                    ,wtools.IFUndefined(this.data.required, "")
-                    ,wtools.IFUndefined(this.data.value, "")
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.length, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
                 );
                 break;
             }

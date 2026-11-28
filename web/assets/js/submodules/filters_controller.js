@@ -9,6 +9,8 @@ import { ViewFilter } from '../models/ViewFilter.js';
 import { TableColumn } from '../models/TableColumn.js';
 
 import { ColumnType } from '../constants/column_types.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
 
 const OPERATORS_BY_TYPE = {
     [ColumnType.Text]: ['LIKE', '=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
@@ -65,10 +67,10 @@ export class FiltersController extends BaseController{
         this.viewFilter = new ViewFilter;
         this.tableColumn = new TableColumn;
 
-        this.notification.read = new wtools.Notification('WARNING', 5000, '#component_filters_read .notifications');
-        this.notification.add = new wtools.Notification('WARNING', 5000, '#component_filters_add .notifications');
-        this.notification.modify = new wtools.Notification('WARNING', 5000, '#component_filters_modify .notifications');
-        this.notification.delete = new wtools.Notification('WARNING', 5000, '#component_filters_delete .notifications');
+        this.notification.read = new Notification('WARNING', 5000, '#component_filters_read .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_filters_add .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_filters_modify .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_filters_delete .notifications');
     }
 
     build(){
@@ -327,7 +329,7 @@ export class FiltersController extends BaseController{
 
     read(){
         // Wait animation
-        let wait = new wtools.ElementState('#component_filters_read .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        let wait = new ElementState('#component_filters_read .notifications', false, 'block', new WaitAnimation().for_block);
 
         // Request
         this.viewFilter.readAll(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) =>
@@ -363,9 +365,9 @@ export class FiltersController extends BaseController{
 
     add(e){
         // Wait animation
-        let wait = new wtools.ElementState(
+        let wait = new ElementState(
             e.currentTarget
-            , true, 'button', new wtools.WaitAnimation().for_button
+            , true, 'button', new WaitAnimation().for_button
         );
 
         // Clean notifications
@@ -380,7 +382,7 @@ export class FiltersController extends BaseController{
 
         // Validate inputs
         if (column_identifier === "" || op === "" || value === ""){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.all_fields_required') : 'All filter fields are required.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.all_fields_required') : 'All filter fields are required.');
             return;
         }
         
@@ -413,7 +415,7 @@ export class FiltersController extends BaseController{
         const filter_element = $(e.currentTarget).parent();
         const filter_identifier = filter_element.attr('filter-identifier');
         if(filter_identifier == undefined){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.identifier_not_found') : 'Filter identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.identifier_not_found') : 'Filter identifier not found.');
             return;
         }
 
@@ -426,7 +428,7 @@ export class FiltersController extends BaseController{
 
         // Validate inputs
         if (column_identifier === "" || op === "" || value === ""){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.all_fields_required') : 'All filter fields are required.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.all_fields_required') : 'All filter fields are required.');
             return;
         }
         
@@ -468,7 +470,7 @@ export class FiltersController extends BaseController{
         const filter_element = $(e.currentTarget).parent();
         const filter_identifier = filter_element.attr('filter-identifier');
         if(filter_identifier == undefined){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.identifier_not_found') : 'Filter identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.identifier_not_found') : 'Filter identifier not found.');
             return;
         }
 

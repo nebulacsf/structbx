@@ -9,6 +9,11 @@ import { TablePermission } from '../models/TablePermission.js';
 import { RowPolicy } from '../models/RowPolicy.js';
 import { User } from '../models/User.js';
 import { Group } from '../models/Group.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
+import { FormChecker } from '../core/forms.js';
+import { SelectOptions, OptionValue } from '../core/select.js';
+import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 
 export class TableSettingsController extends BaseController{
     constructor() {
@@ -21,17 +26,17 @@ export class TableSettingsController extends BaseController{
         this.user = new User;
         this.group = new Group;
 
-        this.notification.read = new wtools.Notification('WARNING', 5000, '#component_settings_general .notifications');
-        this.notification.add = new wtools.Notification('WARNING', 5000, '#component_settings_permissions_add .notifications');
-        this.notification.modify = new wtools.Notification('WARNING', 5000, '#component_settings_permissions_modify .notifications');
-        this.notification.delete = new wtools.Notification('WARNING', 5000, '#component_settings_delete .notifications');
-        this.notification.row_policy_add = new wtools.Notification('WARNING', 5000, '#component_settings_row_policies_add .notifications');
-        this.notification.row_policy_modify = new wtools.Notification('WARNING', 5000, '#component_settings_row_policies_modify .notifications');
-        this.notification.row_policy_delete = new wtools.Notification('WARNING', 5000, '#component_settings_row_policies_delete .notifications');
+        this.notification.read = new Notification('WARNING', 5000, '#component_settings_general .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_settings_permissions_add .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_settings_permissions_modify .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_settings_delete .notifications');
+        this.notification.row_policy_add = new Notification('WARNING', 5000, '#component_settings_row_policies_add .notifications');
+        this.notification.row_policy_modify = new Notification('WARNING', 5000, '#component_settings_row_policies_modify .notifications');
+        this.notification.row_policy_delete = new Notification('WARNING', 5000, '#component_settings_row_policies_delete .notifications');
 
-        this.options_permissions = new wtools.SelectOptions([
-            new wtools.OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true),
-            new wtools.OptionValue("1", window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
+        this.options_permissions = new SelectOptions([
+            new OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true),
+            new OptionValue("1", window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
         ]);
 
         const perm_selectors = ['read', 'add', 'modify', 'delete'];
@@ -40,15 +45,15 @@ export class TableSettingsController extends BaseController{
             this.options_permissions.Build_(`#component_settings_permissions_modify select[name="${perm}"]`);
         }
 
-        this.options_public_form = new wtools.SelectOptions([
-            new wtools.OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true),
-            new wtools.OptionValue("1", window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
+        this.options_public_form = new SelectOptions([
+            new OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true),
+            new OptionValue("1", window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
         ]);
         this.options_public_form.Build_('#component_settings_general select[name="public_form"]');
 
-        this.options_state = new wtools.SelectOptions([
-            new wtools.OptionValue("active", window.structbxI18n ? window.structbxI18n.t('table_settings.state_active') : 'Active', true),
-            new wtools.OptionValue("inactive", window.structbxI18n ? window.structbxI18n.t('table_settings.state_inactive') : 'Inactive')
+        this.options_state = new SelectOptions([
+            new OptionValue("active", window.structbxI18n ? window.structbxI18n.t('table_settings.state_active') : 'Active', true),
+            new OptionValue("inactive", window.structbxI18n ? window.structbxI18n.t('table_settings.state_inactive') : 'Inactive')
         ]);
         this.options_state.Build_('#component_settings_general select[name="state"]');
     }
@@ -124,7 +129,7 @@ export class TableSettingsController extends BaseController{
     }
 
     readSettings(){
-        const wait = new wtools.ElementState('#component_settings_general .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        const wait = new ElementState('#component_settings_general .notifications', false, 'block', new WaitAnimation().for_block);
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
@@ -137,7 +142,7 @@ export class TableSettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_settings_general .notifications', 'target.settings_general');
             if(!result.Verify_()) return;
             if(response.body.data.length < 1){
-                new wtools.Notification('SUCCESS', 5000, '#component_settings_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                new Notification('SUCCESS', 5000, '#component_settings_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
             this.readPermissions();
@@ -178,20 +183,20 @@ export class TableSettingsController extends BaseController{
     modifySettings(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_general form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_general form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
             $('#component_settings_general .notifications').html('');
-            new wtools.Notification('WARNING', 5000, '#component_settings_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_settings_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
@@ -206,7 +211,7 @@ export class TableSettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_settings_general .notifications', 'target.table_edit');
             if(!result.Verify_()) return;
             $('#component_settings_general .notifications').html('');
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_updated') : 'Table updated successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_updated') : 'Table updated successfully.');
             this.readSettings();
             this.readCurrentTableInfo();
             this.readSidebarTables();
@@ -224,12 +229,12 @@ export class TableSettingsController extends BaseController{
     deleteTable(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_delete form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
@@ -237,13 +242,13 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_delete .notifications', 'target.table_delete');
             if(!result.Verify_()) return;
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_deleted') : 'Table deleted successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_deleted') : 'Table deleted successfully.');
             window.location.href = `/`;
         });
     }
 
     readPermissions(){
-        const wait = new wtools.ElementState('#component_settings_permissions .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        const wait = new ElementState('#component_settings_permissions .notifications', false, 'block', new WaitAnimation().for_block);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
@@ -260,11 +265,11 @@ export class TableSettingsController extends BaseController{
             if(!result.Verify_()) return;
 
             if(response.body.data.length < 1){
-                new wtools.Notification('SUCCESS', 5000, '#component_settings_permissions .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                new Notification('SUCCESS', 5000, '#component_settings_permissions .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
 
-            new wtools.UIElementsCreator('#component_settings_permissions table tbody', response.body.data).Build_(row => {
+            new UIElementsCreator('#component_settings_permissions table tbody', response.body.data).Build_(row => {
                 const elements = [
                     `<th scope="row">${row.username}</th>`,
                     `<td scope="row">${this.options_permissions.ValueToOption_(row.read)}</td>`,
@@ -272,7 +277,7 @@ export class TableSettingsController extends BaseController{
                     `<td scope="row">${this.options_permissions.ValueToOption_(row.modify)}</td>`,
                     `<td scope="row">${this.options_permissions.ValueToOption_(row.delete)}</td>`
                 ];
-                return new wtools.UIElementsPackage(`<tr permission-identifier="${row.identifier}"></tr>`, elements).Pack_();
+                return new UIElementsPackage(`<tr permission-identifier="${row.identifier}"></tr>`, elements).Pack_();
             });
         });
     }
@@ -280,19 +285,19 @@ export class TableSettingsController extends BaseController{
     preAddPermission(){
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
-        const select = new wtools.SelectOptions();
+        const select = new SelectOptions();
         this.tablePermission.readUsersOut(table_identifier).then(response => {
             try {
                 const tmp = [];
                 if(response.body.data.length < 1){
-                    tmp.push(new wtools.OptionValue("", window.structbxI18n ? window.structbxI18n.t('settings.no_users_available') : 'No users available.'));
+                    tmp.push(new OptionValue("", window.structbxI18n ? window.structbxI18n.t('settings.no_users_available') : 'No users available.'));
                 } else {
                     for(const row of response.body.data){
-                        tmp.push(new wtools.OptionValue(row.identifier, row.username));
+                        tmp.push(new OptionValue(row.identifier, row.username));
                     }
                 }
                 select.options = tmp;
@@ -304,8 +309,8 @@ export class TableSettingsController extends BaseController{
                 $('#component_settings_permissions_add form select[name="delete"]').val("1");
                 $('#component_settings_permissions_add').modal('show');
             } catch(error){
-                new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.db_users_failed') : 'Could not access database users.');
-                new wtools.Notification('WARNING', 0, '#component_settings_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.db_users_failed') : 'Could not access database users.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.db_users_failed') : 'Could not access database users.');
+                new Notification('WARNING', 0, '#component_settings_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.db_users_failed') : 'Could not access database users.');
             }
         });
     }
@@ -313,13 +318,13 @@ export class TableSettingsController extends BaseController{
     addPermission(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_permissions_add form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_permissions_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_settings_permissions_add .notifications').html('');
             wait.Off_();
-            new wtools.Notification('WARNING', 5000, '#component_settings_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_settings_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -330,7 +335,7 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_permissions_add .notifications', 'target.table_permissions_add');
             if(!result.Verify_()) return;
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_created') : 'Table permission created successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_created') : 'Table permission created successfully.');
             this.readPermissions();
             CleanForm($('#component_settings_permissions_add form'));
             $('#component_settings_permissions_add').modal('hide');
@@ -338,19 +343,19 @@ export class TableSettingsController extends BaseController{
     }
 
     preModifyPermission(e){
-        const wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        const wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
         const identifier = $(e.currentTarget).attr('permission-identifier');
         if(identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_identifier_not_found') : 'Table permission identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_identifier_not_found') : 'Table permission identifier not found.');
             return;
         }
 
@@ -362,7 +367,7 @@ export class TableSettingsController extends BaseController{
             }
 
             if(response.body.data.length < 1){
-                new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_not_found') : 'Table permission not found.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_not_found') : 'Table permission not found.');
                 wait.Off_();
                 return;
             }
@@ -383,13 +388,13 @@ export class TableSettingsController extends BaseController{
     modifyPermission(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_permissions_modify form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_permissions_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_settings_permissions_modify .notifications').html('');
             wait.Off_();
-            new wtools.Notification('WARNING', 5000, '#component_settings_permissions_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_settings_permissions_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -400,7 +405,7 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_permissions_modify .notifications', 'target.table_permission_modify');
             if(!result.Verify_()) return;
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_updated') : 'Table permission updated successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_updated') : 'Table permission updated successfully.');
             $('#component_settings_permissions_modify').modal('hide');
             this.readPermissions();
         });
@@ -416,12 +421,12 @@ export class TableSettingsController extends BaseController{
     deletePermission(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_permissions_delete form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_permissions_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
@@ -431,7 +436,7 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_permissions_delete .notifications', 'target.table_permission_delete');
             if(!result.Verify_()) return;
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_deleted') : 'Table permission deleted.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_deleted') : 'Table permission deleted.');
             $('#component_settings_permissions_delete').modal('hide');
             $('#component_settings_permissions_modify').modal('hide');
             this.readPermissions();
@@ -439,7 +444,7 @@ export class TableSettingsController extends BaseController{
     }
 
     readRowPolicies(){
-        const wait = new wtools.ElementState('#component_settings_row_policies .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        const wait = new ElementState('#component_settings_row_policies .notifications', false, 'block', new WaitAnimation().for_block);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
@@ -456,7 +461,7 @@ export class TableSettingsController extends BaseController{
             if(!result.Verify_()) return;
 
             if(response.body.data.length < 1){
-                new wtools.Notification('SUCCESS', 5000, '#component_settings_row_policies .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                new Notification('SUCCESS', 5000, '#component_settings_row_policies .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
 
@@ -592,7 +597,7 @@ export class TableSettingsController extends BaseController{
                 }
 
                 const doRender = (optionsMap) => {
-                new wtools.UIElementsCreator('#component_settings_row_policies table tbody', policies).Build_(row => {
+                new UIElementsCreator('#component_settings_row_policies table tbody', policies).Build_(row => {
                     const target_label = row.target_type == 'all'
                         ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_target_all') : 'All')
                         : row.target_type == 'user'
@@ -625,7 +630,7 @@ export class TableSettingsController extends BaseController{
                         `<td>${condition}</td>`,
                         `<td>${active}</td>`
                     ];
-                    return new wtools.UIElementsPackage(`<tr policy-identifier="${row.identifier}"></tr>`, elements).Pack_();
+                    return new UIElementsPackage(`<tr policy-identifier="${row.identifier}"></tr>`, elements).Pack_();
                 });
                 };
 
@@ -657,7 +662,7 @@ export class TableSettingsController extends BaseController{
     preAddRowPolicy(){
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
@@ -898,13 +903,13 @@ export class TableSettingsController extends BaseController{
     addRowPolicy(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_row_policies_add form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_row_policies_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_settings_row_policies_add .notifications').html('');
             wait.Off_();
-            new wtools.Notification('WARNING', 5000, '#component_settings_row_policies_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_settings_row_policies_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -915,7 +920,7 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_row_policies_add .notifications', 'target.row_policy_add');
             if(!result.Verify_()) return;
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_created') : 'Row policy created successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_created') : 'Row policy created successfully.');
             this.readRowPolicies();
             CleanForm($('#component_settings_row_policies_add form'));
             $('#component_settings_row_policies_add').modal('hide');
@@ -923,19 +928,19 @@ export class TableSettingsController extends BaseController{
     }
 
     preModifyRowPolicy(e){
-        const wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        const wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
         const identifier = $(e.currentTarget).attr('policy-identifier');
         if(identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.policy_identifier_not_found') : 'Row policy identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.policy_identifier_not_found') : 'Row policy identifier not found.');
             return;
         }
 
@@ -947,7 +952,7 @@ export class TableSettingsController extends BaseController{
             }
 
             if(response.body.data.length < 1){
-                new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.policy_not_found') : 'Row policy not found.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.policy_not_found') : 'Row policy not found.');
                 wait.Off_();
                 return;
             }
@@ -1002,13 +1007,13 @@ export class TableSettingsController extends BaseController{
     modifyRowPolicy(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_row_policies_modify form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_row_policies_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_settings_row_policies_modify .notifications').html('');
             wait.Off_();
-            new wtools.Notification('WARNING', 5000, '#component_settings_row_policies_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_settings_row_policies_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -1019,7 +1024,7 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_row_policies_modify .notifications', 'target.row_policy_modify');
             if(!result.Verify_()) return;
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_updated') : 'Row policy updated successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_updated') : 'Row policy updated successfully.');
             $('#component_settings_row_policies_modify').modal('hide');
             this.readRowPolicies();
         });
@@ -1035,12 +1040,12 @@ export class TableSettingsController extends BaseController{
     deleteRowPolicy(e){
         e.preventDefault();
 
-        const wait = new wtools.ElementState('#component_settings_row_policies_delete form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_settings_row_policies_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 
@@ -1050,7 +1055,7 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_row_policies_delete .notifications', 'target.row_policy_delete');
             if(!result.Verify_()) return;
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_deleted') : 'Row policy deleted.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_deleted') : 'Row policy deleted.');
             $('#component_settings_row_policies_delete').modal('hide');
             $('#component_settings_row_policies_modify').modal('hide');
             this.readRowPolicies();

@@ -6,6 +6,9 @@ import { I18n } from '../i18n/i18n.js';
 
 import { TableData } from '../models/TableData.js';
 import { TableColumn } from '../models/TableColumn.js';
+import { getUrlSearchParam } from '../core/utils.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
 
 export class DataImportController extends BaseController{
     constructor() {
@@ -42,7 +45,7 @@ export class DataImportController extends BaseController{
         new CSVReader(file, separator).Read((state, data) => {
             if(state == "ERROR"){
                 $('#component_data_import .notifications').html('');
-                new wtools.Notification('WARNING', 5000, '#component_data_import .notifications').Show_(data);
+                new Notification('WARNING', 5000, '#component_data_import .notifications').Show_(data);
                 return;
             }
 
@@ -54,7 +57,7 @@ export class DataImportController extends BaseController{
     setupMapColumns(){
         $('#component_data_import table.map tbody').html('');
 
-        const view_identifier = wtools.GetUrlSearchParam('v');
+        const view_identifier = getUrlSearchParam('v');
         this.tableColumn.read(this.getTableIdentifier(), view_identifier || '').then(response => {
             const columns = response.body.data || [];
             let options = '';
@@ -141,12 +144,12 @@ export class DataImportController extends BaseController{
 
         $('#component_data_import_message .contents').html('');
 
-        const wait = new wtools.ElementState('#component_data_import form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_data_import form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('import.table_identifier_not_found') : 'Table identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('import.table_identifier_not_found') : 'Table identifier not found.');
             return;
         }
 

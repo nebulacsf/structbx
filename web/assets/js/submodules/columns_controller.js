@@ -9,6 +9,12 @@ import { Table } from '../models/Table.js';
 import { TableColumn } from '../models/TableColumn.js';
 
 import { ColumnType } from '../constants/column_types.js';
+import { Request } from '../core/http.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
+import { FormChecker } from '../core/forms.js';
+import { SelectOptions, OptionValue } from '../core/select.js';
+import { UIElementsCreator } from '../core/ui.js';
 
 export class ColumnsController extends BaseController{
     constructor(onChangedCallback = () => {}) {
@@ -18,47 +24,47 @@ export class ColumnsController extends BaseController{
         this.table = new Table;
         this.tableColumn = new TableColumn;
 
-        this.notification.read = new wtools.Notification('WARNING', 5000, '#component_columns_read .notifications');
-        this.notification.add = new wtools.Notification('WARNING', 5000, '#component_columns_add .notifications');
-        this.notification.modify = new wtools.Notification('WARNING', 5000, '#component_columns_modify .notifications');
-        this.notification.delete = new wtools.Notification('WARNING', 5000, '#component_columns_delete .notifications');
+        this.notification.read = new Notification('WARNING', 5000, '#component_columns_read .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_columns_add .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_columns_modify .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_columns_delete .notifications');
 
         this.columns = []
 
-        this.options_required = new wtools.SelectOptions([
-            new wtools.OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true)
-            ,new wtools.OptionValue("1", window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
+        this.options_required = new SelectOptions([
+            new OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true)
+            ,new OptionValue("1", window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
         ]);
         this.options_required.Build_('#component_columns_add select[name="required"]');
         this.options_required.Build_('#component_columns_modify select[name="required"]');
 
-        this.options_column_type = new wtools.SelectOptions([
-            new wtools.OptionValue(ColumnType.Text, window.structbxI18n ? window.structbxI18n.t('columns.type_text') : 'Text', true),
-            new wtools.OptionValue(ColumnType.LongText, window.structbxI18n ? window.structbxI18n.t('columns.type_long_text') : 'Long Text', false),
-            new wtools.OptionValue(ColumnType.IntNumber, window.structbxI18n ? window.structbxI18n.t('columns.type_integer') : 'Integer', false),
-            new wtools.OptionValue(ColumnType.DecimalNumber, window.structbxI18n ? window.structbxI18n.t('columns.type_decimal') : 'Decimal', false),
-            new wtools.OptionValue(ColumnType.Date, window.structbxI18n ? window.structbxI18n.t('columns.type_date') : 'Date', false),
-            new wtools.OptionValue(ColumnType.Time, window.structbxI18n ? window.structbxI18n.t('columns.type_time') : 'Time', false),
-            new wtools.OptionValue(ColumnType.File, window.structbxI18n ? window.structbxI18n.t('columns.type_file') : 'File', false),
-            new wtools.OptionValue(ColumnType.Image, window.structbxI18n ? window.structbxI18n.t('columns.type_image') : 'Image', false),
-            new wtools.OptionValue(ColumnType.Selection, window.structbxI18n ? window.structbxI18n.t('columns.type_select') : 'Selection', false),
-            new wtools.OptionValue(ColumnType.User, window.structbxI18n ? window.structbxI18n.t('columns.type_user') : 'User', false),
-            new wtools.OptionValue(ColumnType.CurrentUser, window.structbxI18n ? window.structbxI18n.t('columns.type_current_user') : 'Current User', false),
-            new wtools.OptionValue(ColumnType.CreatedDate, window.structbxI18n ? window.structbxI18n.t('columns.type_created_at') : 'Created At', false),
-            new wtools.OptionValue(ColumnType.UpdatedDate, window.structbxI18n ? window.structbxI18n.t('columns.type_updated_at') : 'Updated At', false)
+        this.options_column_type = new SelectOptions([
+            new OptionValue(ColumnType.Text, window.structbxI18n ? window.structbxI18n.t('columns.type_text') : 'Text', true),
+            new OptionValue(ColumnType.LongText, window.structbxI18n ? window.structbxI18n.t('columns.type_long_text') : 'Long Text', false),
+            new OptionValue(ColumnType.IntNumber, window.structbxI18n ? window.structbxI18n.t('columns.type_integer') : 'Integer', false),
+            new OptionValue(ColumnType.DecimalNumber, window.structbxI18n ? window.structbxI18n.t('columns.type_decimal') : 'Decimal', false),
+            new OptionValue(ColumnType.Date, window.structbxI18n ? window.structbxI18n.t('columns.type_date') : 'Date', false),
+            new OptionValue(ColumnType.Time, window.structbxI18n ? window.structbxI18n.t('columns.type_time') : 'Time', false),
+            new OptionValue(ColumnType.File, window.structbxI18n ? window.structbxI18n.t('columns.type_file') : 'File', false),
+            new OptionValue(ColumnType.Image, window.structbxI18n ? window.structbxI18n.t('columns.type_image') : 'Image', false),
+            new OptionValue(ColumnType.Selection, window.structbxI18n ? window.structbxI18n.t('columns.type_select') : 'Selection', false),
+            new OptionValue(ColumnType.User, window.structbxI18n ? window.structbxI18n.t('columns.type_user') : 'User', false),
+            new OptionValue(ColumnType.CurrentUser, window.structbxI18n ? window.structbxI18n.t('columns.type_current_user') : 'Current User', false),
+            new OptionValue(ColumnType.CreatedDate, window.structbxI18n ? window.structbxI18n.t('columns.type_created_at') : 'Created At', false),
+            new OptionValue(ColumnType.UpdatedDate, window.structbxI18n ? window.structbxI18n.t('columns.type_updated_at') : 'Updated At', false)
         ]);
         this.options_column_type.Build_('#component_columns_add select[name="column_type"]');
         this.options_column_type.Build_('#component_columns_modify select[name="column_type"]');
 
-        this.options_link_to = new wtools.SelectOptions();
+        this.options_link_to = new SelectOptions();
         this.options_link_to_init = (options, callback) => this.table.readAll().then((response_data) =>
         {
             try
             {
                 let tmp_options = [];
-                tmp_options.push(new wtools.OptionValue('', window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --', true));
+                tmp_options.push(new OptionValue('', window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --', true));
                 for(let row of response_data.body.data)
-                    tmp_options.push(new wtools.OptionValue(row.identifier, row.name));
+                    tmp_options.push(new OptionValue(row.identifier, row.name));
 
                 options.options = tmp_options;
                 options.Build_('#component_columns_add select[name="link_to"]');
@@ -66,9 +72,9 @@ export class ColumnsController extends BaseController{
                 callback();
             }
             catch(error){
-                new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_tables_failed') : 'Could not access tables to link.');
-                new wtools.Notification('WARNING', 0, '#component_columns_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_tables_failed') : 'Could not access tables to link.');
-                new wtools.Notification('WARNING', 0, '#component_columns_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_tables_failed') : 'Could not access tables to link.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_tables_failed') : 'Could not access tables to link.');
+                new Notification('WARNING', 0, '#component_columns_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_tables_failed') : 'Could not access tables to link.');
+                new Notification('WARNING', 0, '#component_columns_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_tables_failed') : 'Could not access tables to link.');
             }
         });
         this.options_link_to_init(this.options_link_to, () => {})
@@ -170,8 +176,8 @@ export class ColumnsController extends BaseController{
     read()
     {
         // Wait animation
-        let wait = new wtools.ElementState('#component_columns_read .notifications'
-            ,false, 'block', new wtools.WaitAnimation().for_block);
+        let wait = new ElementState('#component_columns_read .notifications'
+            ,false, 'block', new WaitAnimation().for_block);
 
         // Fetch table info to get id_column_display
         this.table.read(this.getTableIdentifier()).then((table_response) => {
@@ -194,7 +200,7 @@ export class ColumnsController extends BaseController{
 
                 // Handle zero results
                 if(response_data.body.data.length < 1){
-                    new wtools.Notification('SUCCESS', 0, '#component_columns_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                    new Notification('SUCCESS', 0, '#component_columns_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                     return;
                 }
 
@@ -202,7 +208,7 @@ export class ColumnsController extends BaseController{
                 $('#component_columns_read .notifications').html('');
                 $(`#component_columns_read .contents`).html('');
 
-                new wtools.UIElementsCreator(`#component_columns_read .contents`, response_data.body.data).Build_((row) =>{
+                new UIElementsCreator(`#component_columns_read .contents`, response_data.body.data).Build_((row) =>{
                     let table_icon = new TableElements(row.column_type, undefined, '').GetIcon_();
                     let description_title = row.description ? row.description : row.column_type;
                     let required_mark = row.required == 1 ? ' <span class="text-danger fw-bold">*</span>' : '';
@@ -237,10 +243,10 @@ export class ColumnsController extends BaseController{
 
     add(e){
         // Wait animation
-        let wait = new wtools.ElementState('#component_columns_add form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_columns_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             $('#component_columns_add .notifications').html('');
             wait.Off_();
@@ -259,7 +265,7 @@ export class ColumnsController extends BaseController{
         // Verify if column type is selection then link_to is required
         if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined)){
             wait.Off_();
-            this.notification.add.Show_('Debe especificar la tabla a enlazar.');
+            this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_table_required') : 'You must specify the table to link.');
             return;
         }
 
@@ -312,13 +318,13 @@ export class ColumnsController extends BaseController{
 
     preModify(e){
         // Wait animation
-        let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Get ID
         let identifier = $(e.currentTarget).attr('column-identifier');
         if(identifier == undefined){
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_identifier_not_found') : 'Column identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_identifier_not_found') : 'Column identifier not found.');
             return;
         }
 
@@ -332,7 +338,7 @@ export class ColumnsController extends BaseController{
 
             // Handle no results or zero results
             if(response_data.body.data.length < 1){
-                new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
 
@@ -359,14 +365,14 @@ export class ColumnsController extends BaseController{
     modify(e)
     {
         // Wait animation
-        let wait = new wtools.ElementState('#component_columns_modify form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_columns_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
             $('#component_columns_modify .notifications').html('');
-            new wtools.Notification('WARNING', 5000, '#component_columns_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_columns_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -399,18 +405,18 @@ export class ColumnsController extends BaseController{
             data.append("link_to", link_to);
             data.append("confirm_data_loss", "1");
 
-            let new_wait = new wtools.ElementState('#component_columns_modify form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+            let new_wait = new ElementState('#component_columns_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-            new wtools.Request("/api/tables/columns/modify", "PUT", data, false).Exec_().then((response_data2) => {
+            new Request("/api/tables/columns/modify", "PUT", data, false).Exec_().then((response_data2) => {
                 new_wait.Off_();
                 const result = new ResponseManager(response_data2, '#component_columns_modify .notifications', 'target.columns_modify');
                 if(!result.Verify_())
                     return;
 
-                new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
+                new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
                 const oldType = $('#component_columns_modify select[name="column_type"]').data('old-type');
                 if(oldType && oldType !== column_type){
-                    new wtools.Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
+                    new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
                         window.structbxI18n ? window.structbxI18n.t('columns.type_change_filters_warning') : 'Some filters on this column may have been deactivated due to the type change.'
                     );
                 }
@@ -443,10 +449,10 @@ export class ColumnsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
             const oldType = $('#component_columns_modify select[name="column_type"]').data('old-type');
             if(oldType && oldType !== column_type){
-                new wtools.Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
+                new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
                     window.structbxI18n ? window.structbxI18n.t('columns.type_change_filters_warning') : 'Some filters on this column may have been deactivated due to the type change.'
                 );
             }
@@ -459,7 +465,7 @@ export class ColumnsController extends BaseController{
     preDelete()
     {
         // Wait animation
-        let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Data
         const identifier = $('#component_columns_modify input[name=identifier]').val();
@@ -475,7 +481,7 @@ export class ColumnsController extends BaseController{
     delete()
     {
         // Wait animation
-        let wait = new wtools.ElementState('#component_columns_delete form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_columns_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Data
         const identifier = $('#component_columns_delete input[name=identifier]').val();
@@ -490,7 +496,7 @@ export class ColumnsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_deleted') : 'Column deleted.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_deleted') : 'Column deleted.');
             $('#component_columns_delete').modal('hide');
             $('#component_columns_modify').modal('hide');
             this.read();

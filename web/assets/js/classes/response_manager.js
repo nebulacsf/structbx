@@ -1,5 +1,6 @@
 
 import * as tools from '../classes/tools.js';
+import { Notification } from '../core/notification.js';
 
 export class ResponseManager
 {
@@ -210,15 +211,15 @@ export class ResponseManager
     Warning_()
     {
         if(this.component == '')
-            return new wtools.Notification('WARNING');
+            return new Notification('WARNING');
         else
-            return new wtools.Notification('WARNING', 0, this.component);
+            return new Notification('WARNING', 0, this.component);
     }
     Error_()
     {
         if(this.component == '')
-            return new wtools.Notification('ERROR');
+            return new Notification('ERROR');
         else
-            return new wtools.Notification('ERROR', 0, this.component);
+            return new Notification('ERROR', 0, this.component);
     }
 }

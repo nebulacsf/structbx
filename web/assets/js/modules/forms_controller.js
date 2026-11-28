@@ -7,13 +7,18 @@ import { Form } from '../models/Form.js';
 import { I18n } from '../i18n/i18n.js';
 
 import { ColumnType } from '../constants/column_types.js';
+import { ifUndefined, getUrlSearchParam } from '../core/utils.js';
+import { ElementState, WaitAnimation, FullScreenMessage } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
+import { FormChecker } from '../core/forms.js';
+import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 
 export class FormsController extends BaseController
 {
     constructor()
     {
         super();
-        this.notification.warning = new wtools.Notification('WARNING', 5000, '#component_form_addData .notifications');
+        this.notification.warning = new Notification('WARNING', 5000, '#component_form_addData .notifications');
         this.form = new Form();
     }
 
@@ -33,9 +38,9 @@ export class FormsController extends BaseController
 
     getTableIdentifier()
     {
-        const table_identifier = wtools.GetUrlSearchParam('identifier');
+        const table_identifier = getUrlSearchParam('identifier');
         if(table_identifier == undefined)
-            new wtools.Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('forms.identifier_not_found') : 'Form identifier not found.');
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('forms.identifier_not_found') : 'Form identifier not found.');
         return table_identifier;
     }
 
@@ -46,7 +51,7 @@ export class FormsController extends BaseController
 
     readTableInfo()
     {
-        let wait = new wtools.ElementState('.form-title', false, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('.form-title', false, 'button', new WaitAnimation().for_button);
 
         try
         {
@@ -79,8 +84,8 @@ export class FormsController extends BaseController
         catch(error)
         {
             wait.Off_();
-            new wtools.ElementState('#wait_animation_page', true, 'block',
-                new wtools.FullScreenMessage(`
+            new ElementState('#wait_animation_page', true, 'block',
+                new FullScreenMessage(`
                     <img src="/assets/images/logo.png" alt="StructBX Logo" width="50" height="50" class="d-inline-block align-text-top me-2">
                     ${window.structbxI18n ? window.structbxI18n.t('forms.cannot_access') : 'Cannot access the form, go to <a href="/">Home</a>'}
                 `).message
@@ -95,7 +100,7 @@ export class FormsController extends BaseController
         {
             $('#component_form_addData .notifications').html('');
 
-            let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+            let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
             const table_identifier = this.getTableIdentifier();
             if(table_identifier == undefined)
@@ -123,12 +128,12 @@ export class FormsController extends BaseController
                     }
                 }
 
-                new wtools.UIElementsCreator('#component_form_addData table tbody', data).Build_((row) =>
+                new UIElementsCreator('#component_form_addData table tbody', data).Build_((row) =>
                 {
                     if(row.identifier == "identifier" || row.column_type == ColumnType.CreatedDate || row.column_type == ColumnType.UpdatedDate)
                         return undefined;
 
-                    const column_type = wtools.IFUndefined(row.column_type, ColumnType.Text);
+                    const column_type = ifUndefined(row.column_type, ColumnType.Text);
                     let table_element_object = new TableElements(column_type, row, table_identifier);
                     let table_element = $(table_element_object.Get_());
                     let table_icon = table_element_object.GetIcon_();
@@ -156,7 +161,7 @@ export class FormsController extends BaseController
                         ,table_element
                     ];
 
-                    return new wtools.UIElementsPackage('<tr></tr>', elements).Pack_();
+                    return new UIElementsPackage('<tr></tr>', elements).Pack_();
                 });
 
                 wait.Off_();
@@ -165,8 +170,8 @@ export class FormsController extends BaseController
         }
         catch(error)
         {
-            new wtools.ElementState('#wait_animation_page', true, 'block',
-                new wtools.FullScreenMessage(`
+            new ElementState('#wait_animation_page', true, 'block',
+                new FullScreenMessage(`
                     <img src="/assets/images/logo.png" alt="StructBX Logo" width="50" height="50" class="d-inline-block align-text-top me-2">
                     ${window.structbxI18n ? window.structbxI18n.t('forms.cannot_access') : 'Cannot access the form, go to <a href="/">Home</a>'}
                 `).message
@@ -179,14 +184,14 @@ export class FormsController extends BaseController
     {
         e.preventDefault();
 
-        let wait = new wtools.ElementState('#component_form_addData form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_form_addData form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check)
         {
             wait.Off_();
             $('#component_form_addData .notifications').html('');
-            new wtools.Notification('WARNING', 5000, '#component_form_addData .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_form_addData .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 

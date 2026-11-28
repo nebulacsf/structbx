@@ -18,8 +18,9 @@ export function qsa(selector, root = document)
     return Array.from(root.querySelectorAll(selector));
 }
 
-// Accepts a selector, an Element, a NodeList or an Array of nodes and always
-// returns a plain Array of Elements. Keeps call sites tolerant to missing nodes.
+// Accepts a selector, an Element, an array-like collection of nodes or an Array
+// and always returns a plain Array of Elements. Keeps call sites tolerant to
+// missing nodes.
 export function toElements(target, root = document)
 {
     if (!target)
@@ -31,7 +32,7 @@ export function toElements(target, root = document)
     if (typeof target === 'string')
         return qsa(target, root);
 
-    if (target instanceof NodeList || Array.isArray(target))
+    if (typeof target.length === 'number')
         return Array.from(target).filter(node => node instanceof Element);
 
     return [];
@@ -122,6 +123,19 @@ function eventTargets_(target)
     return [];
 }
 
+// Handlers registered through on() receive the matched element in
+// event.delegateTarget, the same property jQuery exposes. event.currentTarget
+// stays native (the element the listener is attached to) and cannot be
+// reassigned, so delegated handlers must read delegateTarget instead.
+function setDelegateTarget_(event, element)
+{
+    // Always overwritten: during the same event several delegated listeners
+    // may fire (nested containers) and each one must see its own match.
+    event.delegateTarget = element;
+
+    return event.delegateTarget;
+}
+
 // attachEventListener(target, 'click', handler)
 // attachEventListener(target, 'click', '.selector', handler) -> delegation
 export function on(target, type, selectorOrHandler, handler)
@@ -136,6 +150,7 @@ export function on(target, type, selectorOrHandler, handler)
         {
             if (!selector)
             {
+                setDelegateTarget_(event, element);
                 listener.call(element, event);
                 return;
             }
@@ -145,6 +160,7 @@ export function on(target, type, selectorOrHandler, handler)
             if (!match || !element.contains(match))
                 return;
 
+            setDelegateTarget_(event, match);
             listener.call(match, event);
         };
 

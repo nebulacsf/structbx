@@ -1,9 +1,11 @@
+import { Request } from '../core/http.js';
+
 export class Table{
     async readAll(){
-        return await new wtools.Request("/api/tables/read").Exec_();
+        return await new Request("/api/tables/read").Exec_();
     }
     async read(identifier){
-        return await new wtools.Request(`/api/tables/read/identifier?identifier=${identifier}`).Exec_();
+        return await new Request(`/api/tables/read/identifier?identifier=${identifier}`).Exec_();
     }
     async add(name, description){
         // Data collection
@@ -11,7 +13,7 @@ export class Table{
         data.append('name', name);
         data.append('description', description);
 
-        return await new wtools.Request("/api/tables/add", "POST", data, false).Exec_();
+        return await new Request("/api/tables/add", "POST", data, false).Exec_();
     }
     async modify(identifier, name, public_form, description, id_column_display, state){
         const data = new FormData();
@@ -22,9 +24,9 @@ export class Table{
         data.append('id_column_display', id_column_display);
         data.append('state', state);
 
-        return await new wtools.Request("/api/tables/modify", "PUT", data, false).Exec_();
+        return await new Request("/api/tables/modify", "PUT", data, false).Exec_();
     }
     async delete(identifier){
-        return await new wtools.Request(`/api/tables/delete?identifier=${identifier}`, "DEL").Exec_();
+        return await new Request(`/api/tables/delete?identifier=${identifier}`, "DEL").Exec_();
     }
 }

@@ -1,3 +1,5 @@
+import { Request } from '../core/http.js';
+
 export class Session{
     async login(username, password){
         // Data collection
@@ -6,9 +8,9 @@ export class Session{
         data.append('password', password);
 
         // Request
-        return await new wtools.Request("/api/auth/login", "POST", data, false).Exec_();
+        return await new Request("/api/auth/login", "POST", data, false).Exec_();
     }
     async logout(){
-        return await new wtools.Request("/api/auth/logout", "POST").Exec_();
+        return await new Request("/api/auth/logout", "POST").Exec_();
     }
 }

@@ -10,6 +10,12 @@ import { TableColumn } from '../models/TableColumn.js';
 import { Table } from '../models/Table.js';
 
 import { ColumnType } from '../constants/column_types.js';
+import { Request } from '../core/http.js';
+import { ifUndefined } from '../core/utils.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
+import { FormChecker } from '../core/forms.js';
+import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 
 export class DataController extends BaseController{
     constructor(onChangedCallback = () => {}) {
@@ -20,10 +26,10 @@ export class DataController extends BaseController{
         this.tableColumn = new TableColumn;
         this.table = new Table;
 
-        this.notification.read = new wtools.Notification('WARNING', 5000, '#component_data_read .notifications');
-        this.notification.add = new wtools.Notification('WARNING', 5000, '#component_data_add .notifications');
-        this.notification.modify = new wtools.Notification('WARNING', 5000, '#component_data_modify .notifications');
-        this.notification.delete = new wtools.Notification('WARNING', 5000, '#component_data_delete .notifications');
+        this.notification.read = new Notification('WARNING', 5000, '#component_data_read .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_data_add .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_data_modify .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_data_delete .notifications');
         
         this.changeInt = 0;
         this.changeIntInit = false;
@@ -531,7 +537,7 @@ export class DataController extends BaseController{
         );
 
         // Setup columns meta
-        new wtools.UIElementsCreator('#component_data_read #headerRow', keys)
+        new UIElementsCreator('#component_data_read #headerRow', keys)
         .Build_((column) => {
             if(column.identifier == "identifier")
                 return undefined;
@@ -540,7 +546,7 @@ export class DataController extends BaseController{
                 return undefined;
 
             // Setup columns and icon
-            let table_element_object = new TableElements(wtools.IFUndefined(column.column_type, ColumnType.Text), column, this.getTableIdentifier());
+            let table_element_object = new TableElements(ifUndefined(column.column_type, ColumnType.Text), column, this.getTableIdentifier());
             let table_icon = table_element_object.GetIcon_(false);
 
             // Display column star indicator
@@ -688,10 +694,10 @@ export class DataController extends BaseController{
                 }
 
                 // Results elements creator (Rows)
-                new wtools.UIElementsCreator('#component_data_read #tableBody', data).Build_((row) => {
+                new UIElementsCreator('#component_data_read #tableBody', data).Build_((row) => {
                     // Create rows
                     const elements = this.createRow(response_data, row);
-                    return new wtools.UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}"></div>`, elements).Pack_();
+                    return new UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}"></div>`, elements).Pack_();
                 });
 
                 // Restore selection state for existing rows
@@ -714,7 +720,7 @@ export class DataController extends BaseController{
             // Free mutex
             this.freeMutex();
 
-            new wtools.Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_occurred') : 'An error occurred.');
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_occurred') : 'An error occurred.');
             return;
         }
     };
@@ -723,7 +729,7 @@ export class DataController extends BaseController{
         try{
             // Get Data Identifier
             if(row_identifier == undefined){
-                new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_identifier_not_found') : 'Record identifier not found.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_identifier_not_found') : 'Record identifier not found.');
                 return;
             }
 
@@ -759,7 +765,7 @@ export class DataController extends BaseController{
 
         }
         catch(error){
-            new wtools.Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_with_detail', {error: error}) : `An error occurred: ${error}.`);
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_with_detail', {error: error}) : `An error occurred: ${error}.`);
             return;
         }
     };
@@ -972,7 +978,7 @@ export class DataController extends BaseController{
         const text = lines.join('\n');
 
         navigator.clipboard.writeText(text).then(() => {
-            new wtools.Notification('SUCCESS').Show_(
+            new Notification('SUCCESS').Show_(
                 window.structbxI18n ? window.structbxI18n.t('data.copied') : 'Copied to clipboard.'
             );
         }).catch(() => {
@@ -984,7 +990,7 @@ export class DataController extends BaseController{
             ta.select();
             document.execCommand('copy');
             document.body.removeChild(ta);
-            new wtools.Notification('SUCCESS').Show_(
+            new Notification('SUCCESS').Show_(
                 window.structbxI18n ? window.structbxI18n.t('data.copied') : 'Copied to clipboard.'
             );
         });
@@ -1009,7 +1015,7 @@ export class DataController extends BaseController{
             if(!result.Verify_()) return;
 
             if(response_data.body.data.length < 1){
-                new wtools.Notification('WARNING').Show_(
+                new Notification('WARNING').Show_(
                     window.structbxI18n ? window.structbxI18n.t('data.create_columns_first') : 'You must create columns to add records.');
                 return;
             }
@@ -1023,7 +1029,7 @@ export class DataController extends BaseController{
             this.colorSelectBatchEdit.hiddenInput.attr('name', '_structbx_column_colorHeader');
 
             // Build rows: checkbox + field for each column
-            new wtools.UIElementsCreator('#component_data_batch_edit table tbody', response_data.body.data)
+            new UIElementsCreator('#component_data_batch_edit table tbody', response_data.body.data)
             .Build_((row) => {
                 if(row.identifier == "identifier"
                     || row.column_type == ColumnType.CreatedDate
@@ -1034,7 +1040,7 @@ export class DataController extends BaseController{
                     return undefined;
 
                 let table_element_object = new TableElements(
-                    wtools.IFUndefined(row.column_type, ColumnType.Text), row, this.getTableIdentifier());
+                    ifUndefined(row.column_type, ColumnType.Text), row, this.getTableIdentifier());
                 let table_icon = table_element_object.GetIcon_();
                 let table_element = $(table_element_object.Get_());
                 let elements = [];
@@ -1057,7 +1063,7 @@ export class DataController extends BaseController{
                 elements.push(`<th scope="row" class="batch-col-field">${table_icon}${row.name}</th>`);
                 elements.push($('<td class="batch-col-field"></td>').append(table_element));
 
-                return new wtools.UIElementsPackage('<tr></tr>', elements).Pack_();
+                return new UIElementsPackage('<tr></tr>', elements).Pack_();
             });
 
             $('#component_data_batch_edit form').removeClass('was-validated');
@@ -1076,12 +1082,12 @@ export class DataController extends BaseController{
 
         if(checkedColumns.length === 0){
             $('#component_data_batch_edit .notifications').html('');
-            new wtools.Notification('WARNING', 5000, '#component_data_batch_edit .notifications').Show_(
+            new Notification('WARNING', 5000, '#component_data_batch_edit .notifications').Show_(
                 window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'Select at least one column to modify.');
             return;
         }
 
-        let wait = new wtools.ElementState('#component_data_batch_edit form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_data_batch_edit form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
         const color_header = formData.get('_structbx_column_colorHeader') || '';
@@ -1096,13 +1102,13 @@ export class DataController extends BaseController{
                 $('#component_data_batch_edit').modal('hide');
                 tools.CleanForm($('#component_data_batch_edit form'));
                 if(success > 0){
-                    new wtools.Notification('SUCCESS').Show_(
+                    new Notification('SUCCESS').Show_(
                         window.structbxI18n ? window.structbxI18n.t('table.batch_edit_success', {success: success}) : `${success} records updated.`);
                     this.deselectAll();
                     this.changeIntVerification();
                 }
                 if(errorDetails.length > 0){
-                    new wtools.Notification('WARNING', 8000, '#component_data_batch_edit .notifications').Show_(
+                    new Notification('WARNING', 8000, '#component_data_batch_edit .notifications').Show_(
                         errorDetails.join('; '));
                 }
                 return;
@@ -1150,7 +1156,7 @@ export class DataController extends BaseController{
         const table_identifier = this.getTableIdentifier();
         let success = 0;
         let errors = 0;
-        let wait = new wtools.ElementState('#component_data_delete form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_data_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const processNext = (index) => {
             if(index >= identifiers.length){
@@ -1160,13 +1166,13 @@ export class DataController extends BaseController{
                 $('.single-delete-msg').removeClass('d-none');
                 $('#component_data_delete form').removeAttr('data-batch-mode');
                 if(success > 0){
-                    new wtools.Notification('SUCCESS').Show_(
+                    new Notification('SUCCESS').Show_(
                         window.structbxI18n ? window.structbxI18n.t('table.batch_delete_success', {success: success}) : `${success} records deleted.`);
                     this.deselectAll();
                     this.changeIntVerification();
                 }
                 if(errors > 0){
-                    new wtools.Notification('WARNING', 8000, '#component_data_delete .notifications').Show_(
+                    new Notification('WARNING', 8000, '#component_data_delete .notifications').Show_(
                         `${errors} deletion errors.`);
                 }
                 return;
@@ -1189,12 +1195,12 @@ export class DataController extends BaseController{
 
     setupColumn(row, elements, first, target, value = undefined, id_column_display = ''){
         // If column type is a NORMAL type
-        let table_element_object = new TableElements(wtools.IFUndefined(row.column_type, ColumnType.Text), row, this.getTableIdentifier());
+        let table_element_object = new TableElements(ifUndefined(row.column_type, ColumnType.Text), row, this.getTableIdentifier());
         let table_element = $(table_element_object.Get_());
         let table_icon = table_element_object.GetIcon_();
 
         if(table_element == undefined){
-            new wtools.Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.table_element_create_error') : 'Error creating a table element.');
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.table_element_create_error') : 'Error creating a table element.');
             return false;
         }
 
@@ -1237,7 +1243,7 @@ export class DataController extends BaseController{
             $('#component_data_add .notifications').html('');
 
             // Wait animation
-            let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+            let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
             // Setup data columns
             $('#component_data_add .form_input_header').html('');
@@ -1261,7 +1267,7 @@ export class DataController extends BaseController{
                     // Handle zero results
                     if(response_data.body.data.length < 1){
                         wait.Off_();
-                        new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.create_columns_first') : 'You must create columns to add records.');
+                        new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.create_columns_first') : 'You must create columns to add records.');
                         return;
                     }
 
@@ -1277,7 +1283,7 @@ export class DataController extends BaseController{
                     
                     // Results elements creator
                     let first = true;
-                    new wtools.UIElementsCreator('#component_data_add table tbody', data)
+                    new UIElementsCreator('#component_data_add table tbody', data)
                     .Build_((row) => {
                         if(row.identifier == "identifier" || row.column_type == ColumnType.CreatedDate || row.column_type == ColumnType.UpdatedDate || row.column_type == ColumnType.CurrentUser)
                             return undefined;
@@ -1288,7 +1294,7 @@ export class DataController extends BaseController{
                             return;
                         }
 
-                        return new wtools.UIElementsPackage('<tr></tr>', elements).Pack_();
+                        return new UIElementsPackage('<tr></tr>', elements).Pack_();
                     });
 
                     wait.Off_();
@@ -1298,21 +1304,21 @@ export class DataController extends BaseController{
             });
 
         } catch(error) {
-            new wtools.Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_with_detail', {error: error}) : `An error occurred: ${error}.`);
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_with_detail', {error: error}) : `An error occurred: ${error}.`);
             return;
         }
     };
 
     add(e){
         // Wait animation
-        let wait = new wtools.ElementState('#component_data_add form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_data_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
             $('#component_data_add .notifications').html('');
-            new wtools.Notification('WARNING', 5000, '#component_data_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_data_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -1330,7 +1336,7 @@ export class DataController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_saved') : 'Record saved.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_saved') : 'Record saved.');
             $('#component_data_add').modal('hide');
             tools.CleanForm($('#component_data_add form'));
             this.changeIntVerification();
@@ -1340,13 +1346,13 @@ export class DataController extends BaseController{
     preModify(e){
         try{
             // Wait animation   
-            let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+            let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
             // Get Data ID
             let identifier = $(e.currentTarget).attr('identifier');
             if(identifier == undefined){
                 wait.Off_();
-                new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_identifier_not_found') : 'Record identifier not found.');
+                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_identifier_not_found') : 'Record identifier not found.');
                 return;
             }
             $('#component_data_modify input[name="identifier"]').val(identifier);
@@ -1376,7 +1382,7 @@ export class DataController extends BaseController{
                     // Handle no results or zero results
                     if(response_data.body.data.length < 1){
                         wait.Off_();
-                        new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                        new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                         return;
                     }
 
@@ -1399,7 +1405,7 @@ export class DataController extends BaseController{
 
                     // Results elements creator
                     let first = true;
-                    new wtools.UIElementsCreator('#component_data_modify table tbody', data)
+                    new UIElementsCreator('#component_data_modify table tbody', data)
                     .Build_((row) => {
                         if(row.column_type == ColumnType.CreatedDate || row.column_type == ColumnType.UpdatedDate || row.column_type == ColumnType.CurrentUser)
                             return;
@@ -1410,7 +1416,7 @@ export class DataController extends BaseController{
                             return;
                         }
                         
-                        return new wtools.UIElementsPackage('<tr></tr>', elements).Pack_();
+                        return new UIElementsPackage('<tr></tr>', elements).Pack_();
                     });
 
                     wait.Off_();
@@ -1420,21 +1426,21 @@ export class DataController extends BaseController{
             });
 
         } catch(error) {
-            new wtools.Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_with_detail', {error: error}) : `An error occurred: ${error}.`);
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_with_detail', {error: error}) : `An error occurred: ${error}.`);
             return;
         }
     }
 
     modify(e){
         // Wait animation
-        let wait = new wtools.ElementState('#component_data_modify form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_data_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new wtools.FormChecker(e.target).Check_();
+        const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
             $('#component_data_modify .notifications').html('');
-            new wtools.Notification('WARNING', 5000, '#component_data_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_data_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
@@ -1451,7 +1457,7 @@ export class DataController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_updated') : 'Record updated.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_updated') : 'Record updated.');
             $('#component_data_modify').modal('hide');
             this.changeIntVerification();
         });
@@ -1459,7 +1465,7 @@ export class DataController extends BaseController{
 
     preDelete(){
         // Wait animation
-        let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Data
         let data = new FormData($('#component_data_modify form')[0]);
@@ -1474,7 +1480,7 @@ export class DataController extends BaseController{
 
     delete(){
         // Wait animation
-        let wait = new wtools.ElementState('#component_data_delete form button[type=submit]', true, 'button', new wtools.WaitAnimation().for_button);
+        let wait = new ElementState('#component_data_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Data
         const identifier = $('#component_data_delete input[name=identifier]').val();
@@ -1489,7 +1495,7 @@ export class DataController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_deleted') : 'Record deleted.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_deleted') : 'Record deleted.');
             $('#component_data_delete').modal('hide');
             $('#component_data_modify').modal('hide');
             this.changeIntVerification();
@@ -1497,7 +1503,7 @@ export class DataController extends BaseController{
     }
 
     async export(){
-        const wait = new wtools.ElementState('#component_data_export .export', false, 'button', new wtools.WaitAnimation().for_button);
+        const wait = new ElementState('#component_data_export .export', false, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
         if(table_identifier == undefined){
@@ -1506,7 +1512,7 @@ export class DataController extends BaseController{
         }
 
         try {
-            const response = await new wtools.Request(`/api/tables/data/read?table-identifier=${this.getTableIdentifier()}&view-identifier=${this.getViewIdentifier()}&export=true`).MakeHTTPRequest();
+            const response = await new Request(`/api/tables/data/read?table-identifier=${this.getTableIdentifier()}&view-identifier=${this.getViewIdentifier()}&export=true`).MakeHTTPRequest();
             const blob = await response.blob();
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -1520,10 +1526,10 @@ export class DataController extends BaseController{
             document.body.removeChild(a);
 
             wait.Off_();
-            new wtools.Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.export_successful') : 'Export successful.');
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.export_successful') : 'Export successful.');
         } catch(error) {
             wait.Off_();
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.download_error', {error: error}) : `Error downloading file: ${error}.`);
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.download_error', {error: error}) : `Error downloading file: ${error}.`);
         }
     }
 }

@@ -9,6 +9,7 @@ import { Session } from '../models/Session.js';
 import { ViewsController } from '../submodules/views_controller.js';
 import { TableSettingsController } from '../submodules/table_settings_controller.js';
 import { DataImportController } from '../submodules/data_import_controller.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
 
 export class TableController extends BaseController {
     constructor() {
@@ -22,11 +23,11 @@ export class TableController extends BaseController {
 
     build(){
         // Wait animation
-        let wait = new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+        let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         super.verifySession().then((result) => {
             if(!result){
-                new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+                new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
                 window.location.href = "/login/";
                 return;
             }
@@ -60,7 +61,7 @@ export class TableController extends BaseController {
             e.preventDefault();
 
             const table_identifier = super.getTableIdentifier();
-            new wtools.ElementState('#wait_animation_page', true, 'block', new wtools.WaitAnimation().for_page);
+            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             document.location.href = `/table?t=${table_identifier}`;
         });
 

@@ -7,6 +7,8 @@ import { I18n } from '../i18n/i18n.js';
 
 import { ViewSort } from '../models/ViewSort.js';
 import { TableColumn } from '../models/TableColumn.js';
+import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
 
 export class SortType
 {
@@ -26,10 +28,10 @@ export class SortsController extends BaseController{
         this.viewSort = new ViewSort;
         this.tableColumn = new TableColumn;
 
-        this.notification.read = new wtools.Notification('WARNING', 5000, '#component_sorts_read .notifications');
-        this.notification.add = new wtools.Notification('WARNING', 5000, '#component_sorts_add .notifications');
-        this.notification.modify = new wtools.Notification('WARNING', 5000, '#component_sorts_modify .notifications');
-        this.notification.delete = new wtools.Notification('WARNING', 5000, '#component_sorts_delete .notifications');
+        this.notification.read = new Notification('WARNING', 5000, '#component_sorts_read .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_sorts_add .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_sorts_modify .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_sorts_delete .notifications');
     }
 
     build(){
@@ -152,7 +154,7 @@ export class SortsController extends BaseController{
 
     read(){
         // Wait animation
-        let wait = new wtools.ElementState('#component_sorts_read .notifications', false, 'block', new wtools.WaitAnimation().for_block);
+        let wait = new ElementState('#component_sorts_read .notifications', false, 'block', new WaitAnimation().for_block);
 
         // Request
         this.viewSort.readAll(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) =>
@@ -188,9 +190,9 @@ export class SortsController extends BaseController{
 
     add(e){
         // Wait animation
-        let wait = new wtools.ElementState(
+        let wait = new ElementState(
             e.currentTarget
-            , true, 'button', new wtools.WaitAnimation().for_button
+            , true, 'button', new WaitAnimation().for_button
         );
 
         // Clean notifications
@@ -203,14 +205,14 @@ export class SortsController extends BaseController{
 
         // Validate inputs
         if (column_identifier === "" || sort === ""){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.all_fields_required') : 'All sort fields are required.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.all_fields_required') : 'All sort fields are required.');
             wait.Off_();
             return;
         }
         
         // Validate sort value (ASC or DESC)
         if (sort !== 'ASC' && sort !== 'DESC'){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.invalid_type') : 'Sort type must be ASC or DESC.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.invalid_type') : 'Sort type must be ASC or DESC.');
             wait.Off_();
             return;
         }
@@ -244,7 +246,7 @@ export class SortsController extends BaseController{
         const sort_element = $(e.currentTarget).parent();
         const sort_identifier = sort_element.attr('sort-identifier');
         if(sort_identifier === undefined){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
             return;
         }
 
@@ -255,13 +257,13 @@ export class SortsController extends BaseController{
 
         // Validate inputs
         if (column_identifier === "" || sort === ""){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.all_fields_required') : 'All sort fields are required.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.all_fields_required') : 'All sort fields are required.');
             return;
         }
         
         // Validate sort value (ASC or DESC)
         if (sort !== 'ASC' && sort !== 'DESC'){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.invalid_type') : 'Sort type must be ASC or DESC.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.invalid_type') : 'Sort type must be ASC or DESC.');
             return;
         }
         
@@ -303,7 +305,7 @@ export class SortsController extends BaseController{
         const sort_element = $(e.currentTarget).parent();
         const sort_identifier = sort_element.attr('sort-identifier');
         if(sort_identifier === undefined){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
             return;
         }
 
@@ -329,7 +331,7 @@ export class SortsController extends BaseController{
         const sort_element = $(e.currentTarget).parent();
         const sort_identifier = sort_element.attr('sort-identifier');
         if(sort_identifier === undefined){
-            new wtools.Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
             return;
         }
 

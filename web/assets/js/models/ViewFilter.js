@@ -1,6 +1,8 @@
+import { Request } from '../core/http.js';
+
 export class ViewFilter{
     async readAll(table_identifier, view_identifier){
-        return await new wtools.Request(`/api/tables/filters/read?table-identifier=${table_identifier}&view-identifier=${view_identifier}`).Exec_();
+        return await new Request(`/api/tables/filters/read?table-identifier=${table_identifier}&view-identifier=${view_identifier}`).Exec_();
     }
     async add(table_identifier, view_identifier, column_identifier, op, value, is_active){
         const data = new FormData();
@@ -11,7 +13,7 @@ export class ViewFilter{
         data.append('value', value);
         data.append('is-active', is_active ? 1 : 0);
 
-        return await new wtools.Request("/api/tables/filters/add", "POST", data, false).Exec_();
+        return await new Request("/api/tables/filters/add", "POST", data, false).Exec_();
     }
     async modify(identifier, table_identifier, view_identifier, column_identifier, op, value, is_active){
         const data = new FormData();
@@ -23,7 +25,7 @@ export class ViewFilter{
         data.append('value', value);
         data.append('is-active', is_active ? 1 : 0);
 
-        return await new wtools.Request("/api/tables/filters/modify", "PUT", data, false).Exec_();
+        return await new Request("/api/tables/filters/modify", "PUT", data, false).Exec_();
     }
     async modifyPosition(identifier, view_identifier, filterPrev, filterNext){
         const data = new FormData();
@@ -34,9 +36,9 @@ export class ViewFilter{
         if(filterNext != undefined)
             data.append('filterNext', filterNext);
 
-        return await new wtools.Request("/api/tables/filters/position/modify", "PUT", data, false).Exec_();
+        return await new Request("/api/tables/filters/position/modify", "PUT", data, false).Exec_();
     }
     async delete(identifier, view_identifier){
-        return await new wtools.Request(`/api/tables/filters/delete?identifier=${identifier}&view-identifier=${view_identifier}`, 'DEL').Exec_();
+        return await new Request(`/api/tables/filters/delete?identifier=${identifier}&view-identifier=${view_identifier}`, 'DEL').Exec_();
     }
 }

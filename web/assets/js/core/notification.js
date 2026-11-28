@@ -56,6 +56,11 @@ export class Notification
 
     Show_(message, close = true)
     {
+        // An empty selector means "no target", the caller only wants the
+        // returned notification object.
+        if (!this.element)
+            return this;
+
         const target = dom.toElements(this.element)[0];
         if (!target)
         {

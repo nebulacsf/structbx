@@ -1,12 +1,10 @@
+// Shared UI helpers.
+
+import { cleanForm } from '../core/forms.js';
+
 export function CleanForm(formSelector)
 {
-    const forms = $(formSelector);
-    forms.each((i, form) => {
-        form.reset();
-        const $form = $(form);
-        $form.removeClass('was-validated');
-        $form.find('.is-invalid').removeClass('is-invalid');
-    });
+    cleanForm(formSelector);
 }
 
 export function randomGenerator(l)
