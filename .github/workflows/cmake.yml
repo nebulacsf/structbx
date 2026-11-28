@@ -7,6 +7,10 @@ on:
   pull_request:
     branches: [dev, main]
 
+env:
+  BUILD_DIR: build-static
+  INSTALL_PREFIX: /tmp/structbx-install
+
 jobs:
   build:
     runs-on: ubuntu-22.04
@@ -24,7 +28,6 @@ jobs:
             cmake g++ \
             libssl-dev zlib1g-dev \
             python3-pip
-          sudo npm install -g npm
 
       - name: Install web dependencies
         working-directory: ./web
@@ -44,34 +47,38 @@ jobs:
             ${{ runner.os }}-conan-
 
       - name: Install dependencies via Conan
-        run: make deps BUILD_DIR=build-static BUILD_TYPE=Release
+        run: make deps BUILD_DIR="$BUILD_DIR" BUILD_TYPE=Release
 
-      - name: Configure and build (static release, build-static is a dir)
+      - name: Configure and build (static release)
         run: |
-          make release RELEASE_DIR=build-static BUILD_STATIC=ON INSTALL_PREFIX=/tmp/structbx-install
-          make install BUILD_DIR=build-static INSTALL_PREFIX=/tmp/structbx-install SUDO=
+          make release RELEASE_DIR="$BUILD_DIR" BUILD_STATIC=ON INSTALL_PREFIX="$INSTALL_PREFIX"
+          make install BUILD_DIR="$BUILD_DIR" INSTALL_PREFIX="$INSTALL_PREFIX" SUDO=
 
       - name: Package binary
         run: |
-          cp /tmp/structbx-install/bin/structbx-server /tmp/structbx-server-linux-amd64
+          cp "$INSTALL_PREFIX/bin/structbx-server" /tmp/structbx-server-linux-amd64
           strip /tmp/structbx-server-linux-amd64
 
       - name: Package web files
-        run: |
-          tar czf /tmp/structbx-web.tar.gz -C web .
+        run: tar czf /tmp/structbx-web.tar.gz -C web .
 
-      - name: Smoke test (manual trigger only)
-        if: github.event_name == 'workflow_dispatch'
-        run: /tmp/structbx-server-linux-amd64 --version
+      - name: Smoke test
+        run: |
+          /tmp/structbx-server-linux-amd64 --version
+          /tmp/structbx-server-linux-amd64 --help > /dev/null
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
         with:
           name: structbx-server
           path: /tmp/structbx-server-linux-amd64
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload web artifact
         uses: actions/upload-artifact@v4
         with:
           name: structbx-web
           path: /tmp/structbx-web.tar.gz
+          if-no-files-found: error
+          retention-days: 7

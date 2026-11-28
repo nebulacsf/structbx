@@ -10,11 +10,18 @@ jobs:
     runs-on: ubuntu-22.04
     permissions:
       contents: write
+      actions: read
     if: >
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'release'
 
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
       - name: Download binary artifact
         uses: actions/download-artifact@v4
         with:
@@ -31,11 +38,49 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           run-id: ${{ github.event.workflow_run.id }}
 
+      - name: Resolve release tag
+        id: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+
+          tag=""
+
+          # The name reported by the trigger is the release tag when the build was
+          # started by a `release: published` event.
+          if [ -n "${HEAD_BRANCH}" ] && gh release view "${HEAD_BRANCH}" --repo "${REPO}" >/dev/null 2>&1; then
+            tag="${HEAD_BRANCH}"
+          else
+            # Fall back to the newest published release whose tag points at the built commit.
+            while read -r name; do
+              [ -n "${name}" ] || continue
+              if [ "$(git rev-parse "${name}^{commit}" 2>/dev/null)" = "${HEAD_SHA}" ]; then
+                tag="${name}"
+                break
+              fi
+            done < <(gh release list --repo "${REPO}" --limit 50 --json tagName --jq '.[].tagName')
+          fi
+
+          if [ -z "${tag}" ]; then
+            echo "No published release found for commit ${HEAD_SHA}" >&2
+            exit 1
+          fi
+
+          echo "Resolved release tag: ${tag}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
       - name: Upload assets to release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.release.outputs.tag }}
         run: |
-          gh release upload "${{ github.event.workflow_run.head_branch }}" \
+          gh release upload "${TAG}" \
             /tmp/structbx-server-linux-amd64 \
             /tmp/structbx-web.tar.gz \
+            install.sh \
+            LICENSE \
             --clobber
