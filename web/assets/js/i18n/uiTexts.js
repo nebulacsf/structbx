@@ -1022,6 +1022,10 @@ export const uiTexts = {
         en: "Please wait...",
         es: "Espere..."
     },
+    "common.drag_to_reorder": {
+        en: "Drag to reorder",
+        es: "Arrastra para reordenar"
+    },
 
     // Custom Select
     "custom_select.select_option": {

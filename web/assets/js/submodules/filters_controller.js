@@ -11,6 +11,7 @@ import { TableColumn } from '../models/TableColumn.js';
 import { ColumnType } from '../constants/column_types.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
+import { createSortable } from '../core/sortable.js';
 
 const OPERATORS_BY_TYPE = {
     [ColumnType.Text]: ['LIKE', '=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
@@ -106,9 +107,12 @@ export class FiltersController extends BaseController{
         });
 
         // Sort filters position in view
-        $(`#component_filters_read .contents`).sortable({
-            update: ( event, ui) => {
-                this.modifyPosition(ui);
+        if(this.sortable)
+            this.sortable.destroy();
+
+        this.sortable = createSortable('#component_filters_read .contents', {
+            onUpdate: (info) => {
+                this.modifyPosition(info);
             }
         });
 
@@ -145,9 +149,10 @@ export class FiltersController extends BaseController{
         for(const option of new FilterType().array){
             options += `<option value="${option.value}">${option.title}</option>`;
         }
+        const drag_title = window.structbxI18n ? window.structbxI18n.t('common.drag_to_reorder') : 'Drag to reorder';
         return $(`
-            <div class="input-group ui-state-default mb-2">
-                <a class="btn me-2"><i class="fas fa-sort"></i></a>
+            <div class="input-group mb-2">
+                <a class="btn me-2"><i class="fas fa-sort" title="${drag_title}" aria-label="${drag_title}"></i></a>
                 <div class="form-check d-flex align-items-center">
                     <input class="form-check-input" type="checkbox" name="is_active"/>
                 </div>
@@ -445,10 +450,10 @@ export class FiltersController extends BaseController{
         });
     }
 
-    modifyPosition(ui){
-        let filter_identifier = $(ui.item).attr('filter-identifier');
-        let filterPrev = $(ui.item).prev().attr('filter-identifier');
-        let filterNext = $(ui.item).next().attr('filter-identifier');
+    modifyPosition({ item, previous, next }){
+        let filter_identifier = item.getAttribute('filter-identifier');
+        let filterPrev = previous ? previous.getAttribute('filter-identifier') : undefined;
+        let filterNext = next ? next.getAttribute('filter-identifier') : undefined;
 
         // Request
         this.viewFilter.modifyPosition(filter_identifier, this.getViewIdentifier(), filterPrev, filterNext).then((response_data) =>{

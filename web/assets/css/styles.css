@@ -680,3 +680,16 @@ blockquote {
     color: var(--text-color);
     box-shadow: var(--shadow);
 }
+
+/* Drag & drop reordering (core/sortable.js) */
+.structbx-sortable-dragging {
+    opacity: .5;
+}
+
+[draggable="true"] {
+    cursor: grab;
+}
+
+[draggable="true"]:active {
+    cursor: grabbing;
+}

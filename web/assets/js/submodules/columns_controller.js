@@ -15,6 +15,7 @@ import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsCreator } from '../core/ui.js';
+import { createSortable } from '../core/sortable.js';
 
 export class ColumnsController extends BaseController{
     constructor(onChangedCallback = () => {}) {
@@ -87,9 +88,12 @@ export class ColumnsController extends BaseController{
 
     bindEvents(){
         // Sort columns position in view
-        $(`#component_columns_read .contents`).sortable({
-            update: ( event, ui) => {
-                this.setPosition(ui);
+        if(this.sortable)
+            this.sortable.destroy();
+
+        this.sortable = createSortable('#component_columns_read .contents', {
+            onUpdate: (info) => {
+                this.setPosition(info);
             }
         });
 
@@ -224,10 +228,12 @@ export class ColumnsController extends BaseController{
                     this.columns.push({identifier: row.identifier, name: row.name, icon: table_icon});
 
                     // DOM element
+                    let drag_title = window.structbxI18n ? window.structbxI18n.t('common.drag_to_reorder') : 'Drag to reorder';
+
                     return `
-                        <div column-identifier="${row.identifier}" class="ui-state-default p-0 dropdown-item d-flex align-items-center" style="cursor:pointer;">
+                        <div column-identifier="${row.identifier}" class="p-0 dropdown-item d-flex align-items-center" style="cursor:pointer;">
                             <a column-identifier="${row.identifier}" href="#" class="py-2 ps-4 text-dark text-decoration-none flex-fill me-2" title="${description_title}">
-                                <i class="fas fa-sort me-2"></i>${table_icon}${row.name}${required_mark}${display_mark}
+                                <i class="fas fa-sort me-2" title="${drag_title}" aria-label="${drag_title}"></i>${table_icon}${row.name}${required_mark}${display_mark}
                                 <small class="text-muted ms-1">(${row.column_type})</small>${default_text}
                             </a>
                             <div class="form-check form-switch pe-4">
@@ -301,10 +307,10 @@ export class ColumnsController extends BaseController{
         });
     }
 
-    setPosition(ui){
-        let column_identifier = $(ui.item).attr('column-identifier');
-        let columnPrev = $(ui.item).prev().attr('column-identifier');
-        let columnNext = $(ui.item).next().attr('column-identifier');
+    setPosition({ item, previous, next }){
+        let column_identifier = item.getAttribute('column-identifier');
+        let columnPrev = previous ? previous.getAttribute('column-identifier') : undefined;
+        let columnNext = next ? next.getAttribute('column-identifier') : undefined;
 
         // Request
         this.tableColumn.modifyPosition(column_identifier, this.getViewIdentifier(), columnPrev, columnNext).then((response_data) =>{

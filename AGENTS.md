@@ -53,7 +53,7 @@
 | Layer | Manager | Install |
 |-------|---------|---------|
 | C++ (Poco, yaml-cpp, MariaDB) | Conan or system packages | `apt install cmake g++ libssl-dev libpoco-dev libmariadb-dev libyaml-cpp-dev` |
-| JS (Bootstrap 5, jQuery, jQuery UI) | npm | Run `npm install` in `web/` |
+| JS (Bootstrap 5, jQuery) | npm | Run `npm install` in `web/` |
 
 ## Tests, lint, format
 

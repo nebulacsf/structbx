@@ -3,7 +3,6 @@
     "@fontsource/inter": "^5.2.8",
     "@fortawesome/fontawesome-free": "^5.9.0",
     "bootstrap": "^5.3.8",
-    "jquery": "^3.7.1",
-    "jquery-ui": "^1.14.2"
+    "jquery": "^3.7.1"
   }
 }

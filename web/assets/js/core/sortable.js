@@ -29,6 +29,7 @@ export function createSortable(container_target, options = {})
     let dragged = null;
     let start_index = -1;
     let moved = false;
+    let press_target = null;
 
     const items = () => Array.from(container.children);
 
@@ -45,6 +46,15 @@ export function createSortable(container_target, options = {})
     // The item itself must be draggable for the native API to fire dragstart.
     // When a handle is configured, drags started outside it are rejected in
     // onDragStart instead of relying on per-child draggable attributes.
+    // Links and images inside an item have their own native drag behaviour, so
+    // the drag origin must be the item itself. Marking them as not draggable
+    // keeps dragstart on the row even when the gesture starts over them.
+    const markDescendants = (item) =>
+    {
+        for (const descendant of item.querySelectorAll('a[href], img'))
+            descendant.setAttribute('draggable', 'false');
+    };
+
     const markItems = () =>
     {
         for (const item of items())
@@ -53,6 +63,8 @@ export function createSortable(container_target, options = {})
 
             if (!item.hasAttribute('tabindex'))
                 item.setAttribute('tabindex', '0');
+
+            markDescendants(item);
         }
     };
 
@@ -62,20 +74,27 @@ export function createSortable(container_target, options = {})
             config.onUpdate({ item, from, to, previous: items()[to - 1] || null, next: items()[to + 1] || null });
     };
 
-    const allowedFrom = (event) =>
+    const onPointerDown = (event) =>
+    {
+        press_target = event.target instanceof Element ? event.target : null;
+    };
+
+    // dragstart cannot tell where the gesture started, so the element pressed
+    // first is remembered and used to validate the configured handle.
+    const allowedFrom = () =>
     {
         if (!config.handle)
             return true;
 
-        const origin = event.target instanceof Element ? event.target : null;
-        return origin ? origin.closest(config.handle) !== null : false;
+        return press_target ? press_target.closest(config.handle) !== null : false;
     };
 
     const onDragStart = (event) =>
     {
         const item = itemFrom(event.target);
-        if (!item || !allowedFrom(event))
+        if (!item || !allowedFrom())
         {
+            press_target = null;
             event.preventDefault();
             return;
         }
@@ -169,6 +188,7 @@ export function createSortable(container_target, options = {})
         notify(item, index, target_index);
     };
 
+    container.addEventListener('pointerdown', onPointerDown);
     container.addEventListener('dragstart', onDragStart);
     container.addEventListener('dragover', onDragOver);
     container.addEventListener('drop', onDrop);
@@ -187,14 +207,22 @@ export function createSortable(container_target, options = {})
         destroy()
         {
             observer.disconnect();
+            container.removeEventListener('pointerdown', onPointerDown);
             container.removeEventListener('dragstart', onDragStart);
             container.removeEventListener('dragover', onDragOver);
             container.removeEventListener('drop', onDrop);
             container.removeEventListener('dragend', onDragEnd);
             container.removeEventListener('keydown', onKeyDown);
 
+            press_target = null;
+
             for (const item of items())
+            {
                 item.removeAttribute('draggable');
+
+                for (const descendant of item.querySelectorAll('a[href][draggable="false"], img[draggable="false"]'))
+                    descendant.removeAttribute('draggable');
+            }
         }
     };
 }

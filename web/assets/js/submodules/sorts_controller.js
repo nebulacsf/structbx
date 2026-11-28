@@ -9,6 +9,7 @@ import { ViewSort } from '../models/ViewSort.js';
 import { TableColumn } from '../models/TableColumn.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
+import { createSortable } from '../core/sortable.js';
 
 export class SortType
 {
@@ -67,9 +68,12 @@ export class SortsController extends BaseController{
         });
 
         // Sort filters position in view
-        $(`#component_sorts_read .contents`).sortable({
-            update: ( event, ui) => {
-                this.modifyPosition(ui);
+        if(this.sortable)
+            this.sortable.destroy();
+
+        this.sortable = createSortable('#component_sorts_read .contents', {
+            onUpdate: (info) => {
+                this.modifyPosition(info);
             }
         });
 
@@ -96,9 +100,10 @@ export class SortsController extends BaseController{
         for(const option of new SortType().array){
             options += `<option value="${option.value}">${option.title}</option>`;
         }
+        const drag_title = window.structbxI18n ? window.structbxI18n.t('common.drag_to_reorder') : 'Drag to reorder';
         return $(`
-            <div class="input-group ui-state-default mb-2">
-                <a class="btn me-2"><i class="fas fa-sort"></i></a>
+            <div class="input-group mb-2">
+                <a class="btn me-2"><i class="fas fa-sort" title="${drag_title}" aria-label="${drag_title}"></i></a>
                 <div class="form-check d-flex align-items-center">
                     <input class="form-check-input" type="checkbox" name="is_active"/>
                 </div>
@@ -280,10 +285,10 @@ export class SortsController extends BaseController{
         });
     }
 
-    modifyPosition(ui){
-        let sort_identifier = $(ui.item).attr('sort-identifier');
-        let sortPrev = $(ui.item).prev().attr('sort-identifier');
-        let sortNext = $(ui.item).next().attr('sort-identifier');
+    modifyPosition({ item, previous, next }){
+        let sort_identifier = item.getAttribute('sort-identifier');
+        let sortPrev = previous ? previous.getAttribute('sort-identifier') : undefined;
+        let sortNext = next ? next.getAttribute('sort-identifier') : undefined;
 
         // Request
         this.viewSort.modifyPosition(sort_identifier, this.getViewIdentifier(), sortPrev, sortNext).then((response_data) =>{
