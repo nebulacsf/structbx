@@ -1013,6 +1013,16 @@ export const uiTexts = {
         es: "No se pudo acceder a los usuarios de la base de datos."
     },
 
+    // Common
+    "common.close": {
+        en: "Close",
+        es: "Cerrar"
+    },
+    "common.please_wait": {
+        en: "Please wait...",
+        es: "Espere..."
+    },
+
     // Custom Select
     "custom_select.select_option": {
         en: "Select an Option...",

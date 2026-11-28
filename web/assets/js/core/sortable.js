@@ -1,0 +1,200 @@
+// Drag & drop reordering with the native HTML5 API.
+// Replaces the three $(...).sortable({ update }) calls that were the only
+// reason jQuery UI was loaded.
+//
+// Usage:
+//   const sortable = createSortable('#component_columns_read .contents', {
+//       onUpdate: ({ item, from, to }) => persist(item)
+//   });
+//   sortable.destroy();
+//
+// Items are the direct children of the container. Keyboard support: focus an
+// item and press Alt + Arrow keys to move it.
+
+const DRAGGING_CLASS = 'structbx-sortable-dragging';
+
+export function createSortable(container_target, options = {})
+{
+    const container = Array.isArray(container_target)
+        ? container_target[0]
+        : (typeof container_target === 'string' ? document.querySelector(container_target) : container_target);
+
+    if (!container)
+    {
+        console.warn('Sortable container not found:', container_target);
+        return { refresh: () => {}, destroy: () => {} };
+    }
+
+    const config = { handle: '', onUpdate: null, ...options };
+    let dragged = null;
+    let start_index = -1;
+    let moved = false;
+
+    const items = () => Array.from(container.children);
+
+    const itemFrom = (target) =>
+    {
+        let node = target instanceof Element ? target : null;
+
+        while (node && node.parentNode !== container)
+            node = node.parentNode;
+
+        return node && node.parentNode === container ? node : null;
+    };
+
+    // The item itself must be draggable for the native API to fire dragstart.
+    // When a handle is configured, drags started outside it are rejected in
+    // onDragStart instead of relying on per-child draggable attributes.
+    const markItems = () =>
+    {
+        for (const item of items())
+        {
+            item.setAttribute('draggable', 'true');
+
+            if (!item.hasAttribute('tabindex'))
+                item.setAttribute('tabindex', '0');
+        }
+    };
+
+    const notify = (item, from, to) =>
+    {
+        if (typeof config.onUpdate === 'function' && from !== to && from > -1 && to > -1)
+            config.onUpdate({ item, from, to, previous: items()[to - 1] || null, next: items()[to + 1] || null });
+    };
+
+    const allowedFrom = (event) =>
+    {
+        if (!config.handle)
+            return true;
+
+        const origin = event.target instanceof Element ? event.target : null;
+        return origin ? origin.closest(config.handle) !== null : false;
+    };
+
+    const onDragStart = (event) =>
+    {
+        const item = itemFrom(event.target);
+        if (!item || !allowedFrom(event))
+        {
+            event.preventDefault();
+            return;
+        }
+
+        dragged = item;
+        moved = false;
+        start_index = items().indexOf(item);
+
+        item.classList.add(DRAGGING_CLASS);
+        event.dataTransfer.effectAllowed = 'move';
+        // Required by Firefox to start a drag.
+        event.dataTransfer.setData('text/plain', '');
+    };
+
+    const onDragOver = (event) =>
+    {
+        if (!dragged)
+            return;
+
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+
+        const over = itemFrom(event.target);
+        if (!over || over === dragged)
+            return;
+
+        const rect = over.getBoundingClientRect();
+        const vertical = rect.height >= rect.width;
+        const after = vertical
+            ? (event.clientY - rect.top) > rect.height / 2
+            : (event.clientX - rect.left) > rect.width / 2;
+
+        container.insertBefore(dragged, after ? over.nextSibling : over);
+        moved = true;
+    };
+
+    const onDrop = (event) =>
+    {
+        if (dragged)
+            event.preventDefault();
+    };
+
+    const onDragEnd = () =>
+    {
+        if (!dragged)
+            return;
+
+        const item = dragged;
+        dragged.classList.remove(DRAGGING_CLASS);
+        dragged = null;
+
+        const end_index = items().indexOf(item);
+
+        if (moved)
+            notify(item, start_index, end_index);
+        else
+            start_index = -1;
+    };
+
+    const onKeyDown = (event) =>
+    {
+        if (!event.altKey)
+            return;
+
+        const directions = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+        const step = directions[event.key];
+
+        if (!step)
+            return;
+
+        const item = itemFrom(event.target);
+        if (!item)
+            return;
+
+        const list = items();
+        const index = list.indexOf(item);
+        const target_index = index + step;
+
+        if (target_index < 0 || target_index >= list.length)
+            return;
+
+        event.preventDefault();
+
+        const reference = list[target_index];
+        if (step > 0)
+            container.insertBefore(item, reference.nextSibling);
+        else
+            container.insertBefore(item, reference);
+
+        item.focus();
+        notify(item, index, target_index);
+    };
+
+    container.addEventListener('dragstart', onDragStart);
+    container.addEventListener('dragover', onDragOver);
+    container.addEventListener('drop', onDrop);
+    container.addEventListener('dragend', onDragEnd);
+    container.addEventListener('keydown', onKeyDown);
+
+    // The lists are re-rendered on every request, so new children must be
+    // marked as draggable too.
+    const observer = new MutationObserver(() => markItems());
+    observer.observe(container, { childList: true });
+
+    markItems();
+
+    return {
+        refresh: markItems,
+        destroy()
+        {
+            observer.disconnect();
+            container.removeEventListener('dragstart', onDragStart);
+            container.removeEventListener('dragover', onDragOver);
+            container.removeEventListener('drop', onDrop);
+            container.removeEventListener('dragend', onDragEnd);
+            container.removeEventListener('keydown', onKeyDown);
+
+            for (const item of items())
+                item.removeAttribute('draggable');
+        }
+    };
+}
