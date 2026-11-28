@@ -16,6 +16,8 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
+import * as dom from '../core/dom.js';
+import { showModal, hideModal } from '../core/modal.js';
 
 export class DataController extends BaseController{
     constructor(onChangedCallback = () => {}) {
@@ -30,7 +32,7 @@ export class DataController extends BaseController{
         this.notification.add = new Notification('WARNING', 5000, '#component_data_add .notifications');
         this.notification.modify = new Notification('WARNING', 5000, '#component_data_modify .notifications');
         this.notification.delete = new Notification('WARNING', 5000, '#component_data_delete .notifications');
-        
+
         this.changeInt = 0;
         this.changeIntInit = false;
         this.data_read_page = 1;
@@ -42,11 +44,11 @@ export class DataController extends BaseController{
         this.batchEditIdentifiers = [];
         this.columnWidths = {};
         this.isDraggingCells = false;
-        this.$dragStartCell = null;
+        this.dragStartCell = null;
         this.cellSelectionRows = [];
         this.cellSelectionCols = [];
         this._justDraggedCells = false;
-        this.colorsSelect = 
+        this.colorsSelect =
         [
             {color: '#4361ee', html: `<span class='small' style='background-color:#4361ee;color:#fff;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.primary_blue') : 'Primary Blue'}</span>`},
             {color: '#3a0ca3', html: `<span class='small' style='background-color:#3a0ca3;color:#fff;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.dark_blue') : 'Dark Blue'}</span>`},
@@ -62,7 +64,7 @@ export class DataController extends BaseController{
             {color: '#073b4c', html: `<span class='small' style='background-color:#073b4c;color:#fff;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.night_blue') : 'Night Blue'}</span>`},
             {color: '#ef476f', html: `<span class='small' style='background-color:#ef476f;color:#fff;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.coral') : 'Coral'}</span>`},
             {color: '#9b5de5', html: `<span class='small' style='background-color:#9b5de5;color:#fff;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.lilac') : 'Lilac'}</span>`},
-            {color: '#00bbf9', html: `<span class='small' style='background-color:#00bbf9;color:#fff;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.sky_blue') : 'Sky Blue'}</span>`},
+            {color: '#00bbf9', html: `<span class='small' style='background-color:#00bbf9;color:#000;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.sky_blue') : 'Sky Blue'}</span>`},
             {color: '#00f5d4', html: `<span class='small' style='background-color:#00f5d4;color:#000;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.cyan') : 'Cyan'}</span>`},
             {color: '#fee440', html: `<span class='small' style='background-color:#fee440;color:#000;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.lime_yellow') : 'Lime Yellow'}</span>`},
             {color: '#f15bb5', html: `<span class='small' style='background-color:#f15bb5;color:#fff;padding:2px 8px;border-radius:4px;'>${window.structbxI18n ? window.structbxI18n.t('color.hot_pink') : 'Hot Pink'}</span>`},
@@ -160,7 +162,7 @@ export class DataController extends BaseController{
         this.basic_row = (elements, row, column, link_color = undefined, columnIdentifier = '') => {
             // Get the header value from the row object using the specified column name.
             let header = row[column];
-            
+
             // If a specific link color is provided and not an empty string, apply it to the header.
             if(link_color != undefined && link_color != "")
                 header = tools.headerRowColor(link_color, row[column]);
@@ -173,7 +175,7 @@ export class DataController extends BaseController{
         this.header_row = (elements, row, column, columnIdentifier = '') => {
             // Create a span element for the header.
             let header = `<span class="row-header">${row[column]}</span>`;
-            
+
             // If there's specific color metadata for this column, apply it to the header.
             if(row["_structbx_column_colorHeader"] != undefined && row["_structbx_column_colorHeader"] != "")
                 header = tools.headerRowColor(row["_structbx_column_colorHeader"], row[column]);
@@ -229,73 +231,76 @@ export class DataController extends BaseController{
             this.colorSelectAdd.AddOption_(colorOption.color, colorOption.html);
             this.colorSelectModify.AddOption_(colorOption.color, colorOption.html);
         });
-        this.colorSelectAdd.hiddenInput.attr('name', '_structbx_column_colorHeader');
-        this.colorSelectModify.hiddenInput.attr('name', '_structbx_column_colorHeader');
+        this.colorSelectAdd.hiddenInput.setAttribute('name', '_structbx_column_colorHeader');
+        this.colorSelectModify.hiddenInput.setAttribute('name', '_structbx_column_colorHeader');
 
         this._loadUsersInDatabase();
     }
 
     bindEvents(){
         // Pagination
-        $('#component_data_read .dynamic-table-wrapper').on("scroll", (e) => {
-            if(e.currentTarget.scrollTop + e.currentTarget.clientHeight >= e.currentTarget.scrollHeight){
-                if($('#component_data_read #tableBody').children().length > 0)
+        dom.on('#component_data_read .dynamic-table-wrapper', 'scroll', (e) => {
+            const wrapper = e.currentTarget;
+            if(wrapper.scrollTop + wrapper.clientHeight >= wrapper.scrollHeight){
+                const body = dom.qs('#component_data_read #tableBody');
+                if(body && body.children.length > 0)
                     this.read();
             }
         });
-        
+
         // Data reload button
-        $('#component_data_reload').click(() => this.read(true));
-        
+        dom.on('#component_data_reload', 'click', () => this.read(true));
+
         // Click on add data button
-        $('.data_add').click((e) => {
+        dom.on(document, 'click', '.data_add', (e) => {
             e.preventDefault();
             this.preAdd();
         });
 
         // Add record
-        $('#component_data_add form').submit((e) => {
+        dom.on('#component_data_add form', 'submit', (e) => {
             e.preventDefault();
             this.add(e);
         });
-        
+
         // Read columns and data to modify (ignore checkbox clicks and cell drag selection)
-        $(document).on("click", '#component_data_read .data-row', (e) => {
-            if($(e.target).is('.row-selector, .row-selector *, .checkbox-cell, .checkbox-cell *'))
+        dom.on(document, 'click', '#component_data_read .data-row', (e) => {
+            if(e.target instanceof Element && e.target.closest('.row-selector, .checkbox-cell'))
                 return;
             if(this._justDraggedCells) return;
             e.preventDefault();
             this.preModify(e);
         });
-        
+
         // Modify record
-        $('#component_data_modify form').submit((e) => {
+        dom.on('#component_data_modify form', 'submit', (e) => {
             e.preventDefault();
             this.modify(e);
         });
 
         // Read record to Delete
-        $('#component_data_modify .delete').click((e) => {
+        dom.on('#component_data_modify .delete', 'click', (e) => {
             e.preventDefault();
             this.preDelete(e);
         });
-        
+
         // Delete record (single or batch)
-        $('#component_data_delete form').submit((e) => {
+        dom.on('#component_data_delete form', 'submit', (e) => {
             e.preventDefault();
-            if($('#component_data_delete form').attr('data-batch-mode') === '1')
+            const form = dom.qs('#component_data_delete form');
+            if(form && form.getAttribute('data-batch-mode') === '1')
                 this.batchDeleteRecords();
             else
                 this.delete();
         });
-        
+
         // Export Data
-        $('.data_export').click((e) => {
+        dom.on(document, 'click', '.data_export', (e) => {
             e.preventDefault();
-            $('#component_data_export').modal('show');
+            showModal('#component_data_export');
         });
 
-        $('#component_data_export .export').click((e) => {
+        dom.on('#component_data_export .export', 'click', (e) => {
             e.preventDefault();
             this.export();
         });
@@ -303,13 +308,13 @@ export class DataController extends BaseController{
         // ── Selection events ────────────────────────────────────────────────
 
         // Row checkbox toggle
-        $(document).on('change', '#tableBody .row-selector', (e) => {
-            const cb = e.target;
-            this.toggleSelection($(cb).val(), cb.checked);
+        dom.on(document, 'change', '#tableBody .row-selector', (e) => {
+            const cb = e.delegateTarget;
+            this.toggleSelection(cb.value, cb.checked);
         });
 
-        // Select all checkbox
-        $(document).on('change', '#selectAll', (e) => {
+        // Select all checkbox (rendered with the header row, hence delegated)
+        dom.on(document, 'change', '#selectAll', (e) => {
             if(e.target.checked)
                 this.selectAll();
             else
@@ -317,31 +322,31 @@ export class DataController extends BaseController{
         });
 
         // Batch Edit button
-        $('#batchActionsBar .batch-edit-mass').click((e) => {
+        dom.on('#batchActionsBar .batch-edit-mass', 'click', (e) => {
             e.preventDefault();
             this.preBatchEdit();
         });
 
         // Batch Edit form submit
-        $('#component_data_batch_edit form').submit((e) => {
+        dom.on('#component_data_batch_edit form', 'submit', (e) => {
             e.preventDefault();
             this.batchEdit(e);
         });
 
         // Batch Delete button
-        $('#batchActionsBar .batch-delete-mass').click((e) => {
+        dom.on('#batchActionsBar .batch-delete-mass', 'click', (e) => {
             e.preventDefault();
             this.preBatchDelete();
         });
 
         // Batch Clear button
-        $('#batchActionsBar .batch-clear').click((e) => {
+        dom.on('#batchActionsBar .batch-clear', 'click', (e) => {
             e.preventDefault();
             this.deselectAll();
         });
 
         // Batch Copy button
-        $('#batchActionsBar .batch-copy').click((e) => {
+        dom.on('#batchActionsBar .batch-copy', 'click', (e) => {
             e.preventDefault();
             this.copySelectedCells();
         });
@@ -351,23 +356,31 @@ export class DataController extends BaseController{
         let dragStartPos = null;
         let hasDraggedCells = false;
 
-        $(document).on('mousedown', '#tableBody .data-cell:not(.checkbox-cell)', (e) => {
-            if($(e.target).is('.row-selector, .row-selector *, .editable *')) return;
-            const $cell = $(e.currentTarget);
-            const $row = $cell.closest('.data-row');
-            const rowIndex = $('#tableBody .data-row').index($row);
-            const colIndex = $row.find('.data-cell:not(.checkbox-cell)').index($cell);
+        dom.on(document, 'mousedown', '#tableBody .data-cell:not(.checkbox-cell)', (e) => {
+            // jQuery: $(e.target).is('.row-selector, .row-selector *, .editable *')
+            // Only strict descendants of an .editable element cancel the drag.
+            if(e.target instanceof Element && e.target.closest('.row-selector'))
+                return;
+            if(e.target instanceof Element && e.target !== e.delegateTarget && e.target.closest('.editable'))
+                return;
+
+            const cell = e.delegateTarget;
+            const row = cell.closest('.data-row');
+            const rows = dom.qsa('#tableBody .data-row');
+            const rowIndex = rows.indexOf(row);
+            const row_cells = row ? dom.qsa('.data-cell:not(.checkbox-cell)', row) : [];
+            const colIndex = row_cells.indexOf(cell);
 
             dragStartPos = { x: e.clientX, y: e.clientY };
             hasDraggedCells = false;
             this.isDraggingCells = true;
-            this.$dragStartCell = { row: rowIndex, col: colIndex };
+            this.dragStartCell = { row: rowIndex, col: colIndex };
             this.cellSelectionRows = [rowIndex];
             this.cellSelectionCols = [colIndex];
             e.preventDefault();
         });
 
-        $(document).on('mousemove', (e) => {
+        dom.on(document, 'mousemove', (e) => {
             if(!this.isDraggingCells) return;
             if(!hasDraggedCells && dragStartPos) {
                 const dx = Math.abs(e.clientX - dragStartPos.x);
@@ -377,12 +390,14 @@ export class DataController extends BaseController{
                 this._applyCellSelection();
             }
             if(!hasDraggedCells) return;
-            const $target = $(e.target).closest('.data-cell:not(.checkbox-cell)');
-            if(!$target.length) return;
-            const $row = $target.closest('.data-row');
-            const rowIndex = $('#tableBody .data-row').index($row);
-            const colIndex = $row.find('.data-cell:not(.checkbox-cell)').index($target);
-            const start = this.$dragStartCell;
+            const target_cell = e.target instanceof Element ? e.target.closest('.data-cell:not(.checkbox-cell)') : null;
+            if(!target_cell) return;
+            const row = target_cell.closest('.data-row');
+            const rows = dom.qsa('#tableBody .data-row');
+            const rowIndex = rows.indexOf(row);
+            const row_cells = row ? dom.qsa('.data-cell:not(.checkbox-cell)', row) : [];
+            const colIndex = row_cells.indexOf(target_cell);
+            const start = this.dragStartCell;
 
             const minRow = Math.min(start.row, rowIndex);
             const maxRow = Math.max(start.row, rowIndex);
@@ -396,14 +411,14 @@ export class DataController extends BaseController{
             this._applyCellSelection();
         });
 
-        $(document).on('mouseup', () => {
+        dom.on(document, 'mouseup', () => {
             if(!this.isDraggingCells) return;
             this.isDraggingCells = false;
             if(!hasDraggedCells) {
                 this._clearCellSelection();
                 this.updateBatchActions();
             } else {
-                $('#dynamicTable').removeClass('is-cell-selecting');
+                dom.removeClass('#dynamicTable', 'is-cell-selecting');
                 this._syncRowCheckboxesFromCellSelection();
                 this._justDraggedCells = true;
                 setTimeout(() => { this._justDraggedCells = false; }, 0);
@@ -414,7 +429,7 @@ export class DataController extends BaseController{
 
         window.addEventListener('keydown', (e) => {
             if((e.ctrlKey || e.metaKey) && e.key === 'c') {
-                if($('#tableBody .data-cell.cell-selected').length > 0) {
+                if(dom.qsa('#tableBody .data-cell.cell-selected').length > 0) {
                     e.preventDefault();
                     this.copySelectedCells();
                 }
@@ -424,10 +439,12 @@ export class DataController extends BaseController{
             }
         }, true);
 
-        $(document).on('mouseleave', '#dynamicTable', () => {
+        // mouseleave does not bubble, so the (static) #dynamicTable element is
+        // bound directly instead of delegating through document.
+        dom.on('#dynamicTable', 'mouseleave', () => {
             if(this.isDraggingCells && hasDraggedCells) {
                 this.isDraggingCells = false;
-                $('#dynamicTable').removeClass('is-cell-selecting');
+                dom.removeClass('#dynamicTable', 'is-cell-selecting');
                 this._syncRowCheckboxesFromCellSelection();
                 this._justDraggedCells = true;
                 setTimeout(() => { this._justDraggedCells = false; }, 0);
@@ -440,49 +457,47 @@ export class DataController extends BaseController{
 
         let resizeData = null;
 
-        $(document).on('mousedown', '#component_data_read .resize-handle', (e) => {
+        dom.on(document, 'mousedown', '#component_data_read .resize-handle', (e) => {
             e.preventDefault();
-            const $handle = $(e.currentTarget);
-            const $headerCell = $handle.closest('.header-cell');
-            const colIdentifier = $headerCell.attr('column-identifier');
+            const handle = e.delegateTarget;
+            const headerCell = handle.closest('.header-cell');
+            const colIdentifier = headerCell ? headerCell.getAttribute('column-identifier') : null;
             if(!colIdentifier) return;
 
             const startX = e.clientX;
-            const startWidth = $headerCell.outerWidth();
+            const startWidth = headerCell.offsetWidth;
 
             resizeData = {
-                $headerCell,
+                headerCell,
                 colIdentifier,
                 startX,
                 startWidth
             };
 
-            $handle.addClass('active');
-            $('body').css('cursor', 'col-resize');
-            $('body').css('user-select', 'none');
+            handle.classList.add('active');
+            document.body.style.cursor = 'col-resize';
+            document.body.style.userSelect = 'none';
         });
 
-        $(document).on('mousemove', (e) => {
+        dom.on(document, 'mousemove', (e) => {
             if(!resizeData) return;
 
             const diff = e.clientX - resizeData.startX;
             let newWidth = resizeData.startWidth + diff;
             if(newWidth < 50) newWidth = 50;
 
-            resizeData.$headerCell.css({
-                width: newWidth,
-                flex: `0 0 ${newWidth}px`
-            });
+            resizeData.headerCell.style.width = `${newWidth}px`;
+            resizeData.headerCell.style.flex = `0 0 ${newWidth}px`;
 
-            $(`#tableBody .data-cell[column-identifier="${resizeData.colIdentifier}"]`).css({
-                width: newWidth,
-                flex: `0 0 ${newWidth}px`
-            });
+            for(const cell of dom.qsa(`#tableBody .data-cell[column-identifier="${resizeData.colIdentifier}"]`)) {
+                cell.style.width = `${newWidth}px`;
+                cell.style.flex = `0 0 ${newWidth}px`;
+            }
 
             resizeData.currentWidth = newWidth;
         });
 
-        $(document).on('mouseup', () => {
+        dom.on(document, 'mouseup', () => {
             if(!resizeData) return;
 
             if(resizeData.colIdentifier && resizeData.currentWidth){
@@ -490,9 +505,11 @@ export class DataController extends BaseController{
                 this._saveColumnWidths();
             }
 
-            resizeData.$headerCell.find('.resize-handle').removeClass('active');
-            $('body').css('cursor', '');
-            $('body').css('user-select', '');
+            const handle = dom.qs('.resize-handle', resizeData.headerCell);
+            if(handle)
+                handle.classList.remove('active');
+            document.body.style.cursor = '';
+            document.body.style.userSelect = '';
             resizeData = null;
         });
 
@@ -513,15 +530,15 @@ export class DataController extends BaseController{
     clear()
     {
         // Clear previous data
-        $('#component_data_read #headerRow').html("");
-        $('#component_data_read #tableBody').html("");
+        dom.empty('#component_data_read #headerRow');
+        dom.empty('#component_data_read #tableBody');
         this._clearCellSelection();
     }
 
     setupPlaceholders(){
         for(let cont = 0; cont < 5; cont++){
-            $('#component_data_read #headerRow').append($(this.column_placeholder()));
-            $('#component_data_read #tableBody').append($(this.row_placeholder()));
+            dom.appendHTML('#component_data_read #headerRow', this.column_placeholder());
+            dom.appendHTML('#component_data_read #tableBody', this.row_placeholder());
         }
     }
 
@@ -530,7 +547,7 @@ export class DataController extends BaseController{
         let keys = response_data.body.columns_meta.data;
 
         // Add checkbox column header as first column
-        $('#component_data_read #headerRow').append(`
+        dom.appendHTML('#component_data_read #headerRow', `
             <div class="header-cell checkbox-cell" style="width:40px;flex:0 0 40px;">
                 <input type="checkbox" id="selectAll" title="${window.structbxI18n ? window.structbxI18n.t('table.select_all') : 'Select all'}">
             </div>`
@@ -653,7 +670,7 @@ export class DataController extends BaseController{
                 let data = this.getBodyData(response_data);
 
                 // Clean
-                $('#component_data_read .notifications').html('');
+                dom.empty('#component_data_read .notifications');
                 if(reload)
                     this.clear();
 
@@ -668,7 +685,8 @@ export class DataController extends BaseController{
                 this._loadColumnWidths();
 
                 // Results elements creator (Columns)
-                if($('#component_data_read #headerRow').html() == "" && response_data.body.columns_meta != undefined){
+                const header_row = dom.qs('#component_data_read #headerRow');
+                if(header_row && header_row.innerHTML === '' && response_data.body.columns_meta != undefined){
                     this.table.read(this.getTableIdentifier()).then((table_response) => {
                         let id_column_display = '';
                         if(table_response.body && table_response.body.data && table_response.body.data.length > 0){
@@ -702,10 +720,11 @@ export class DataController extends BaseController{
 
                 // Restore selection state for existing rows
                 for(const id of this.selectedRecords){
-                    const row = $(`#${id}`);
-                    if(row.length){
-                        row.addClass('selected');
-                        row.find('.row-selector').prop('checked', true);
+                    const row = document.getElementById(id);
+                    if(row){
+                        row.classList.add('selected');
+                        const cb = dom.qs('.row-selector', row);
+                        if(cb) cb.checked = true;
                     }
                 }
 
@@ -733,8 +752,8 @@ export class DataController extends BaseController{
                 return;
             }
 
-            $('#component_data_modify .notifications').html('');
-            
+            dom.empty('#component_data_modify .notifications');
+
             // Request row
             this.tableData.readByIdentifier(row_identifier, this.getTableIdentifier(), this.getViewIdentifier())
             .then((response_data) => {
@@ -742,7 +761,7 @@ export class DataController extends BaseController{
                 const result = new ResponseManager(response_data, '', 'target.data_read_secondary');
                 if(!result.Verify_())
                     return;
-    
+
                 // Handle no results or zero results
                 if(response_data.body.data.length < 1)
                     return;
@@ -751,15 +770,17 @@ export class DataController extends BaseController{
                 const elements = this.createRow(response_data, response_data.body.data[0]);
 
                 // Update row
-                $('#' + row_identifier).html('');
-                for(let element of elements){
-                    $('#' + row_identifier).append(element);
-                }
+                const row = document.getElementById(row_identifier);
+                if(row){
+                    dom.setHTML(row, '');
+                    dom.appendHTML(row, elements.join(''));
 
-                // Preserve selected state after update
-                if(this.selectedRecords.has(row_identifier)){
-                    $('#' + row_identifier).addClass('selected');
-                    $('#' + row_identifier).find('.row-selector').prop('checked', true);
+                    // Preserve selected state after update
+                    if(this.selectedRecords.has(row_identifier)){
+                        row.classList.add('selected');
+                        const cb = dom.qs('.row-selector', row);
+                        if(cb) cb.checked = true;
+                    }
                 }
             });
 
@@ -769,9 +790,11 @@ export class DataController extends BaseController{
             return;
         }
     };
-    
+
     _viewHasFilterOrSort(){
-        return $('#filters_count').text().trim() !== '' || $('#sorts_count').text().trim() !== '';
+        const filters = dom.qs('#filters_count');
+        const sorts = dom.qs('#sorts_count');
+        return (filters && filters.textContent.trim() !== '') || (sorts && sorts.textContent.trim() !== '');
     }
 
     _getColumnWidthsCacheKey(){
@@ -852,7 +875,8 @@ export class DataController extends BaseController{
                         this.read(true);
                     } else {
                         for(const id of deletes){
-                            $(`#${id}`).remove();
+                            const row = document.getElementById(id);
+                            if(row) row.remove();
                             this.selectedRecords.delete(id);
                         }
                         for(const id of updates)
@@ -869,111 +893,115 @@ export class DataController extends BaseController{
     toggleSelection(identifier, checked){
         if(checked){
             this.selectedRecords.add(identifier);
-            $(`#${identifier}`).addClass('selected');
+            const row = document.getElementById(identifier);
+            if(row) row.classList.add('selected');
         } else {
             this.selectedRecords.delete(identifier);
-            $(`#${identifier}`).removeClass('selected');
-            $('#selectAll').prop('checked', false);
+            const row = document.getElementById(identifier);
+            if(row) row.classList.remove('selected');
+            const select_all = dom.qs('#selectAll');
+            if(select_all) select_all.checked = false;
         }
         this.updateBatchActions();
     }
 
     selectAll(){
-        const checkboxes = $('#tableBody .row-selector');
-        checkboxes.each((i, cb) => {
-            $(cb).prop('checked', true);
-            this.toggleSelection($(cb).val(), true);
-        });
+        for(const cb of dom.qsa('#tableBody .row-selector')){
+            cb.checked = true;
+            this.toggleSelection(cb.value, true);
+        }
     }
 
     deselectAll(){
-        const checkboxes = $('#tableBody .row-selector');
-        checkboxes.each((i, cb) => {
-            $(cb).prop('checked', false);
-        });
+        for(const cb of dom.qsa('#tableBody .row-selector')){
+            cb.checked = false;
+        }
         this.selectedRecords.clear();
-        $('#selectAll').prop('checked', false);
-        $('#tableBody .data-row').removeClass('selected');
+        const select_all = dom.qs('#selectAll');
+        if(select_all) select_all.checked = false;
+        dom.removeClass('#tableBody .data-row', 'selected');
         this._clearCellSelection();
         this.updateBatchActions();
     }
 
     updateBatchActions(){
         const rowCount = this.selectedRecords.size;
-        const cellCount = $('#tableBody .data-cell.cell-selected').length;
+        const cellCount = dom.qsa('#tableBody .data-cell.cell-selected').length;
         const displayCount = rowCount || cellCount;
-        const bar = $('#batchActionsBar');
-        const editBtn = bar.find('.batch-edit-mass');
-        const deleteBtn = bar.find('.batch-delete-mass');
-        const copyBtn = bar.find('.batch-copy');
-        const countEl = bar.find('.batch-count-num');
+        const bar = dom.qs('#batchActionsBar');
+        if(!bar) return;
+        const editBtn = dom.qs('.batch-edit-mass', bar);
+        const deleteBtn = dom.qs('.batch-delete-mass', bar);
+        const copyBtn = dom.qs('.batch-copy', bar);
+        const countEl = dom.qs('.batch-count-num', bar);
 
-        countEl.text(displayCount);
+        if(countEl) countEl.textContent = displayCount;
         if(displayCount > 0){
-            bar.removeClass('d-none');
-            editBtn.prop('disabled', rowCount === 0);
-            deleteBtn.prop('disabled', rowCount === 0);
-            copyBtn.prop('disabled', cellCount === 0);
+            bar.classList.remove('d-none');
+            if(editBtn) editBtn.disabled = (rowCount === 0);
+            if(deleteBtn) deleteBtn.disabled = (rowCount === 0);
+            if(copyBtn) copyBtn.disabled = (cellCount === 0);
         } else {
-            bar.addClass('d-none');
-            editBtn.prop('disabled', true);
-            deleteBtn.prop('disabled', true);
-            copyBtn.prop('disabled', true);
+            bar.classList.add('d-none');
+            if(editBtn) editBtn.disabled = true;
+            if(deleteBtn) deleteBtn.disabled = true;
+            if(copyBtn) copyBtn.disabled = true;
         }
     }
 
     // ── Cell selection helpers ────────────────────────────────────────────
 
     _applyCellSelection(){
-        $('#dynamicTable').addClass('is-cell-selecting');
-        $('#tableBody .data-cell').removeClass('cell-selected');
-        const rows = this.cellSelectionRows;
-        const cols = this.cellSelectionCols;
-        const $rows = $('#tableBody .data-row');
-        for(const r of rows){
-            const $cells = $rows.eq(r).find('.data-cell:not(.checkbox-cell)');
-            for(const c of cols){
-                $cells.eq(c).addClass('cell-selected');
+        dom.addClass('#dynamicTable', 'is-cell-selecting');
+        dom.removeClass('#tableBody .data-cell', 'cell-selected');
+        const rows = dom.qsa('#tableBody .data-row');
+        for(const r of this.cellSelectionRows){
+            const row = rows[r];
+            if(!row) continue;
+            const cells = dom.qsa('.data-cell:not(.checkbox-cell)', row);
+            for(const c of this.cellSelectionCols){
+                if(cells[c]) cells[c].classList.add('cell-selected');
             }
         }
         this.updateBatchActions();
     }
 
     _clearCellSelection(){
-        $('#tableBody .data-cell').removeClass('cell-selected');
+        dom.removeClass('#tableBody .data-cell', 'cell-selected');
         this.isDraggingCells = false;
-        this.$dragStartCell = null;
+        this.dragStartCell = null;
         this.cellSelectionRows = [];
         this.cellSelectionCols = [];
     }
 
     _syncRowCheckboxesFromCellSelection(){
-        const rows = this.cellSelectionRows;
-        const $rows = $('#tableBody .data-row');
-        for(const r of rows){
-            const $row = $rows.eq(r);
-            const id = $row.attr('identifier');
+        const rows = dom.qsa('#tableBody .data-row');
+        for(const r of this.cellSelectionRows){
+            const row = rows[r];
+            if(!row) continue;
+            const id = row.getAttribute('identifier');
             if(id && !this.selectedRecords.has(id)){
-                $row.find('.row-selector').prop('checked', true);
+                const cb = dom.qs('.row-selector', row);
+                if(cb) cb.checked = true;
                 this.toggleSelection(id, true);
             }
         }
     }
 
     copySelectedCells(){
-        const $rows = $('#tableBody .data-row');
+        const rows = dom.qsa('#tableBody .data-row');
         const selectedRows = this.cellSelectionRows;
         const selectedCols = this.cellSelectionCols;
         if(!selectedRows.length || !selectedCols.length) return;
 
         const lines = [];
         for(const r of selectedRows){
-            const $cells = $rows.eq(r).find('.data-cell:not(.checkbox-cell)');
-            const cells = [];
+            const cells = dom.qsa('.data-cell:not(.checkbox-cell)', rows[r]);
+            const cellTexts = [];
             for(const c of selectedCols){
-                cells.push($cells.eq(c).text());
+                cellTexts.push(cells[c] ? cells[c].textContent : '');
             }
-            lines.push(cells.join('\t'));
+            lines.push(cellTexts.join('\t'));
         }
         const text = lines.join('\n');
 
@@ -999,14 +1027,15 @@ export class DataController extends BaseController{
     // ── Batch Edit ──────────────────────────────────────────────────────────
 
     preBatchEdit(){
-        $('#component_data_batch_edit .notifications').html('');
-        $('#component_data_batch_edit .batch-count-target').text(this.selectedRecords.size);
+        dom.empty('#component_data_batch_edit .notifications');
+        const count_target = dom.qs('#component_data_batch_edit .batch-count-target');
+        if(count_target) count_target.textContent = this.selectedRecords.size;
 
         this.batchEditIdentifiers = [...this.selectedRecords];
 
         // Setup form
-        $('#component_data_batch_edit .form_input_header').html('');
-        $('#component_data_batch_edit table tbody').html('');
+        dom.empty('#component_data_batch_edit .form_input_header');
+        dom.empty('#component_data_batch_edit table tbody');
 
         // Read columns
         this.tableColumn.read(this.getTableIdentifier(), this.getViewIdentifier())
@@ -1026,7 +1055,7 @@ export class DataController extends BaseController{
             this.colorsSelect.forEach(co => {
                 this.colorSelectBatchEdit.AddOption_(co.color, co.html);
             });
-            this.colorSelectBatchEdit.hiddenInput.attr('name', '_structbx_column_colorHeader');
+            this.colorSelectBatchEdit.hiddenInput.setAttribute('name', '_structbx_column_colorHeader');
 
             // Build rows: checkbox + field for each column
             new UIElementsCreator('#component_data_batch_edit table tbody', response_data.body.data)
@@ -1042,32 +1071,35 @@ export class DataController extends BaseController{
                 let table_element_object = new TableElements(
                     ifUndefined(row.column_type, ColumnType.Text), row, this.getTableIdentifier());
                 let table_icon = table_element_object.GetIcon_();
-                let table_element = $(table_element_object.Get_());
+                let table_element;
                 let elements = [];
 
                 if(row.column_type == ColumnType.Selection){
-                    table_element = $('<td></td>');
+                    table_element = dom.createFromHTML('<td></td>');
                     let cs = new DOME.CustomSelect(table_element);
-                    cs.hiddenInput.attr('name', row.identifier);
+                    cs.hiddenInput.setAttribute('name', row.identifier);
                     this.linkSelectionOptions(cs, row.link_to, row.name, '#component_data_batch_edit .notifications', '');
                 } else if(row.column_type == ColumnType.User || row.column_type == ColumnType.CurrentUser) {
-                    table_element = $('<td></td>');
+                    table_element = dom.createFromHTML('<td></td>');
                     let cs = new DOME.CustomSelect(table_element);
-                    cs.hiddenInput.attr('name', row.identifier);
+                    cs.hiddenInput.setAttribute('name', row.identifier);
                     this.linkUsersInDatabaseOptions(cs, '#component_data_batch_edit .notifications', '');
                 } else {
-                    $(table_element).attr('name', row.identifier);
+                    table_element = dom.createFromHTML(table_element_object.Get_());
+                    table_element.setAttribute('name', row.identifier);
                 }
 
                 elements.push(`<td class="batch-col-check"><input type="checkbox" name="_modify_col_${row.identifier}" value="${row.identifier}"></td>`);
                 elements.push(`<th scope="row" class="batch-col-field">${table_icon}${row.name}</th>`);
-                elements.push($('<td class="batch-col-field"></td>').append(table_element));
+                const field_cell = dom.createFromHTML('<td class="batch-col-field"></td>');
+                field_cell.append(table_element);
+                elements.push(field_cell);
 
                 return new UIElementsPackage('<tr></tr>', elements).Pack_();
             });
 
-            $('#component_data_batch_edit form').removeClass('was-validated');
-            $('#component_data_batch_edit').modal('show');
+            dom.removeClass('#component_data_batch_edit form', 'was-validated');
+            showModal('#component_data_batch_edit');
         });
     }
 
@@ -1081,7 +1113,7 @@ export class DataController extends BaseController{
         });
 
         if(checkedColumns.length === 0){
-            $('#component_data_batch_edit .notifications').html('');
+            dom.empty('#component_data_batch_edit .notifications');
             new Notification('WARNING', 5000, '#component_data_batch_edit .notifications').Show_(
                 window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'Select at least one column to modify.');
             return;
@@ -1099,8 +1131,8 @@ export class DataController extends BaseController{
             if(index >= this.batchEditIdentifiers.length){
                 // Done
                 wait.Off_();
-                $('#component_data_batch_edit').modal('hide');
-                tools.CleanForm($('#component_data_batch_edit form'));
+                hideModal('#component_data_batch_edit');
+                tools.CleanForm('#component_data_batch_edit form');
                 if(success > 0){
                     new Notification('SUCCESS').Show_(
                         window.structbxI18n ? window.structbxI18n.t('table.batch_edit_success', {success: success}) : `${success} records updated.`);
@@ -1144,11 +1176,13 @@ export class DataController extends BaseController{
 
     preBatchDelete(){
         const count = this.selectedRecords.size;
-        $('.batch-delete-msg .batch-count-target').text(count);
-        $('.batch-delete-msg').removeClass('d-none');
-        $('.single-delete-msg').addClass('d-none');
-        $('#component_data_delete form').attr('data-batch-mode', '1');
-        $('#component_data_delete').modal('show');
+        for(const el of dom.qsa('.batch-delete-msg .batch-count-target'))
+            el.textContent = count;
+        dom.removeClass('.batch-delete-msg', 'd-none');
+        dom.addClass('.single-delete-msg', 'd-none');
+        const form = dom.qs('#component_data_delete form');
+        if(form) form.setAttribute('data-batch-mode', '1');
+        showModal('#component_data_delete');
     }
 
     batchDeleteRecords(){
@@ -1161,10 +1195,11 @@ export class DataController extends BaseController{
         const processNext = (index) => {
             if(index >= identifiers.length){
                 wait.Off_();
-                $('#component_data_delete').modal('hide');
-                $('.batch-delete-msg').addClass('d-none');
-                $('.single-delete-msg').removeClass('d-none');
-                $('#component_data_delete form').removeAttr('data-batch-mode');
+                hideModal('#component_data_delete');
+                dom.addClass('.batch-delete-msg', 'd-none');
+                dom.removeClass('.single-delete-msg', 'd-none');
+                const form = dom.qs('#component_data_delete form');
+                if(form) form.removeAttribute('data-batch-mode');
                 if(success > 0){
                     new Notification('SUCCESS').Show_(
                         window.structbxI18n ? window.structbxI18n.t('table.batch_delete_success', {success: success}) : `${success} records deleted.`);
@@ -1196,28 +1231,32 @@ export class DataController extends BaseController{
     setupColumn(row, elements, first, target, value = undefined, id_column_display = ''){
         // If column type is a NORMAL type
         let table_element_object = new TableElements(ifUndefined(row.column_type, ColumnType.Text), row, this.getTableIdentifier());
-        let table_element = $(table_element_object.Get_());
         let table_icon = table_element_object.GetIcon_();
+        let table_element;
 
-        if(table_element == undefined){
-            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.table_element_create_error') : 'Error creating a table element.');
-            return false;
-        }
-
-        // If column type is SELECTION
         if(row.column_type == ColumnType.Selection){
-            table_element = $('<td></td>');
+            table_element = dom.createFromHTML('<td></td>');
             let customSelect = new DOME.CustomSelect(table_element);
-            customSelect.hiddenInput.attr('name', row.identifier);
+            customSelect.hiddenInput.setAttribute('name', row.identifier);
             this.linkSelectionOptions(customSelect, row.link_to, row.name, `${target} .notifications`, value);
         }
         else if(row.column_type == ColumnType.User)
         {
-            table_element = $('<td></td>');
+            table_element = dom.createFromHTML('<td></td>');
             let customSelect = new DOME.CustomSelect(table_element);
-            customSelect.hiddenInput.attr('name', row.identifier);
+            customSelect.hiddenInput.setAttribute('name', row.identifier);
             this.linkUsersInDatabaseOptions(customSelect, `${target} .notifications`, value);
         }
+        else
+        {
+            table_element = dom.createFromHTML(table_element_object.Get_());
+        }
+
+        if(!table_element){
+            new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.table_element_create_error') : 'Error creating a table element.');
+            return false;
+        }
+
         // Display column star indicator
         let display_mark = '';
         if(id_column_display && row.identifier === id_column_display){
@@ -1230,8 +1269,10 @@ export class DataController extends BaseController{
         elements.push(table_element);
 
         if(first){
-            $(`${target} .form_input_header`).append(`<h5 class="mb-2">${table_icon}${row.name}${display_mark}</h5>`);
-            $(`${target} .form_input_header`).append($(table_element).children().first());
+            dom.appendHTML(`${target} .form_input_header`, `<h5 class="mb-2">${table_icon}${row.name}${display_mark}</h5>`);
+            const header_target = dom.qs(`${target} .form_input_header`);
+            if(header_target && table_element.firstElementChild)
+                header_target.append(table_element.firstElementChild);
             return false;
         }
 
@@ -1240,14 +1281,14 @@ export class DataController extends BaseController{
 
     preAdd(){
         try{
-            $('#component_data_add .notifications').html('');
+            dom.empty('#component_data_add .notifications');
 
             // Wait animation
             let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
             // Setup data columns
-            $('#component_data_add .form_input_header').html('');
-            $('#component_data_add table tbody').html('');
+            dom.empty('#component_data_add .form_input_header');
+            dom.empty('#component_data_add table tbody');
 
             // Fetch table info to get id_column_display
             this.table.read(this.getTableIdentifier()).then((table_response) => {
@@ -1262,7 +1303,7 @@ export class DataController extends BaseController{
                     // Manage response
                     const result = new ResponseManager(response_data, '', 'target.data_columns_read');
                     if(!result.Verify_())
-                        return;    
+                        return;
 
                     // Handle zero results
                     if(response_data.body.data.length < 1){
@@ -1280,7 +1321,7 @@ export class DataController extends BaseController{
                             data.unshift(displayCol);
                         }
                     }
-                    
+
                     // Results elements creator
                     let first = true;
                     new UIElementsCreator('#component_data_add table tbody', data)
@@ -1298,8 +1339,8 @@ export class DataController extends BaseController{
                     });
 
                     wait.Off_();
-                    $('#component_data_add form').removeClass('was-validated');
-                    $('#component_data_add').modal('show');
+                    dom.removeClass('#component_data_add form', 'was-validated');
+                    showModal('#component_data_add');
                 });
             });
 
@@ -1317,50 +1358,51 @@ export class DataController extends BaseController{
         const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
-            $('#component_data_add .notifications').html('');
+            dom.empty('#component_data_add .notifications');
             new Notification('WARNING', 5000, '#component_data_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
         // Data collection
-        let data = new FormData($('#component_data_add form')[0]);
+        let data = new FormData(dom.qs('#component_data_add form'));
         data.append('table-identifier', this.getTableIdentifier());
 
         // Request
         this.tableData.add(data).then((response_data) =>
         {
             wait.Off_();
-            
+
             // Manage response
             const result = new ResponseManager(response_data, '#component_data_add .notifications', 'target.data_add');
             if(!result.Verify_())
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_saved') : 'Record saved.');
-            $('#component_data_add').modal('hide');
-            tools.CleanForm($('#component_data_add form'));
+            hideModal('#component_data_add');
+            tools.CleanForm('#component_data_add form');
             this.changeIntVerification();
         });
     }
 
     preModify(e){
         try{
-            // Wait animation   
+            // Wait animation
             let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
             // Get Data ID
-            let identifier = $(e.currentTarget).attr('identifier');
+            let identifier = e.delegateTarget.getAttribute('identifier');
             if(identifier == undefined){
                 wait.Off_();
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_identifier_not_found') : 'Record identifier not found.');
                 return;
             }
-            $('#component_data_modify input[name="identifier"]').val(identifier);
+            const identifier_input = dom.qs('#component_data_modify input[name="identifier"]');
+            if(identifier_input) identifier_input.value = identifier;
 
             // Setup form to modify
-            $('#component_data_modify .form_input_header').html('');
-            $('#component_data_modify table tbody').html('');
-            $('#component_data_modify .notifications').html('');
+            dom.empty('#component_data_modify .form_input_header');
+            dom.empty('#component_data_modify table tbody');
+            dom.empty('#component_data_modify .notifications');
 
             // Fetch table info to get id_column_display
             this.table.read(this.getTableIdentifier()).then((table_response) => {
@@ -1378,7 +1420,7 @@ export class DataController extends BaseController{
                         wait.Off_();
                         return;
                     }
-        
+
                     // Handle no results or zero results
                     if(response_data.body.data.length < 1){
                         wait.Off_();
@@ -1415,13 +1457,13 @@ export class DataController extends BaseController{
                             first = false;
                             return;
                         }
-                        
+
                         return new UIElementsPackage('<tr></tr>', elements).Pack_();
                     });
 
                     wait.Off_();
-                    $('#component_data_modify form').removeClass('was-validated');
-                    $('#component_data_modify').modal('show');
+                    dom.removeClass('#component_data_modify form', 'was-validated');
+                    showModal('#component_data_modify');
                 });
             });
 
@@ -1439,26 +1481,26 @@ export class DataController extends BaseController{
         const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
-            $('#component_data_modify .notifications').html('');
+            dom.empty('#component_data_modify .notifications');
             new Notification('WARNING', 5000, '#component_data_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
         // Data collection
-        let data = new FormData($('#component_data_modify form')[0]);
+        let data = new FormData(dom.qs('#component_data_modify form'));
         data.append('table-identifier', this.getTableIdentifier());
 
         // Request
         this.tableData.modify(data).then((response_data) => {
             wait.Off_();
-            
+
             // Manage response
             const result = new ResponseManager(response_data, '#component_data_modify .notifications', 'target.data_modify');
             if(!result.Verify_())
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_updated') : 'Record updated.');
-            $('#component_data_modify').modal('hide');
+            hideModal('#component_data_modify');
             this.changeIntVerification();
         });
     }
@@ -1468,13 +1510,14 @@ export class DataController extends BaseController{
         let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Data
-        let data = new FormData($('#component_data_modify form')[0]);
+        let data = new FormData(dom.qs('#component_data_modify form'));
         const identifier = data.get('identifier');
 
         // Setup data to delete
-        $('#component_data_delete input[name=identifier]').val(identifier);
-        $('#component_data_delete strong.identifier').html(identifier);
-        $('#component_data_delete').modal('show');
+        const identifier_input = dom.qs('#component_data_delete input[name=identifier]');
+        if(identifier_input) identifier_input.value = identifier;
+        dom.setHTML('#component_data_delete strong.identifier', identifier);
+        showModal('#component_data_delete');
         wait.Off_();
     }
 
@@ -1483,21 +1526,21 @@ export class DataController extends BaseController{
         let wait = new ElementState('#component_data_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Data
-        const identifier = $('#component_data_delete input[name=identifier]').val();
+        const identifier = dom.value('#component_data_delete input[name=identifier]');
 
         // Request
         this.tableData.delete(identifier, this.getTableIdentifier())
         .then((response_data) => {
             wait.Off_();
-            
+
             // Manage response
             const result = new ResponseManager(response_data, '#component_data_delete .notifications', 'target.data_delete');
             if(!result.Verify_())
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_deleted') : 'Record deleted.');
-            $('#component_data_delete').modal('hide');
-            $('#component_data_modify').modal('hide');
+            hideModal('#component_data_delete');
+            hideModal('#component_data_modify');
             this.changeIntVerification();
         });
     }

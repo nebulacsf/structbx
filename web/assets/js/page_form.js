@@ -1,7 +1,8 @@
 import { FormsController } from './modules/forms_controller.js';
 import { I18n } from './i18n/i18n.js';
+import { whenReady } from './core/dom.js';
 
-$(document).ready(() =>
+whenReady(() =>
 {
     if (!window.structbxI18n)
     {

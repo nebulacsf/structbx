@@ -8,6 +8,7 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsPackage } from '../core/ui.js';
 import { MenuManager } from '../core/menu.js';
+import * as dom from '../core/dom.js';
 
 export class StartController extends BaseController {
     constructor() {
@@ -49,26 +50,35 @@ export class StartController extends BaseController {
         if(!this.currentDatabaseFullData) return;
 
         const data = this.currentDatabaseFullData;
-        const $card = $('#database_info_card');
-        const state_dot = $card.find('.database_state_dot');
-        const state_text = $card.find('.database_state_text');
-        if(data.state == 'active'){
-            state_dot.css('color', '#28a745');
-            state_text.text(window.structbxI18n.t('start.state_active'));
-        } else {
-            state_dot.css('color', '#6c757d');
-            state_text.text(window.structbxI18n.t('start.state_inactive'));
-        }
-        $card.find('.database_created_at').text(data.created_at || '-');
-        $card.find('.database_size').text(data.size != null ? data.size + ' MB' : '-');
-        $card.find('.database_directory_size').text(data.directory_size != null ? data.directory_size + ' MB' : '-');
+        const card = dom.qs('#database_info_card');
+        if (!card) return;
+
+        const state_dot = dom.qs('.database_state_dot', card);
+        const state_text = dom.qs('.database_state_text', card);
+        if (state_dot)
+            state_dot.style.color = data.state == 'active' ? '#28a745' : '#6c757d';
+        if (state_text)
+            state_text.textContent = data.state == 'active'
+                ? window.structbxI18n.t('start.state_active')
+                : window.structbxI18n.t('start.state_inactive');
+
+        const setFieldText = (selector, value) => {
+            const field = dom.qs(selector, card);
+            if (field)
+                field.textContent = value;
+        };
+        setFieldText('.database_created_at', data.created_at || '-');
+        setFieldText('.database_size', data.size != null ? data.size + ' MB' : '-');
+        setFieldText('.database_directory_size', data.directory_size != null ? data.directory_size + ' MB' : '-');
+
+        const description_row = dom.qs('.database_description_row', card);
         if(data.description){
-            $card.find('.database_description_row').removeClass('d-none');
-            $card.find('.database_description').text(data.description);
+            dom.removeClass(description_row, 'd-none');
+            setFieldText('.database_description', data.description);
         } else {
-            $card.find('.database_description_row').addClass('d-none');
+            dom.addClass(description_row, 'd-none');
         }
-        $card.removeClass('d-none');
+        dom.removeClass(card, 'd-none');
     }
 
     bindEvents() {
@@ -91,33 +101,34 @@ export class StartController extends BaseController {
         options_privacity.Build_('#component_tables_add select[name="privacity"]');
         options_privacity.Build_('#component_tables_modify select[name="privacity"]');
 
-        $(document).off('submit', '#component_tables_add form').on('submit', '#component_tables_add form', (e) => {
+        dom.bind(document, 'submit', '#component_tables_add form', (e) => {
             e.preventDefault();
             this.addTable(e, () => this.readTables());
         });
 
         // Table search / filter
         const filterTables = () => {
-            const query = $('#table_search').val().toLowerCase().trim();
-            const $items = $('#component_tables_read .contents [table-identifier]');
+            const search = dom.qs('#table_search');
+            const query = search ? search.value.toLowerCase().trim() : '';
+            const items = dom.qsa('#component_tables_read .contents [table-identifier]');
             let visibleCount = 0;
 
-            $items.each(function () {
-                const name = $(this).find('h5').text().toLowerCase();
+            for (const item of items) {
+                const name = (dom.qs('h5', item)?.textContent || '').toLowerCase();
                 const match = name.includes(query);
-                $(this).toggle(match);
+                item.style.display = match ? '' : 'none';
                 if (match) visibleCount++;
-            });
+            }
 
             // Remove existing no-results message
-            $('#component_tables_read .contents .table-search-no-results').remove();
+            dom.remove('#component_tables_read .contents .table-search-no-results');
 
             if (query !== '' && visibleCount === 0) {
-                const total = $items.length;
+                const total = items.length;
                 const note = total === 0
                     ? window.structbxI18n.t('start.no_tables')
                     : window.structbxI18n.t('start.no_search_match');
-                $('#component_tables_read .contents').append(`
+                dom.appendHTML('#component_tables_read .contents', `
                     <div class="table-search-no-results text-center">
                         <i class="fas fa-search mb-2 d-block"></i>
                         <span>${note}</span>
@@ -126,10 +137,16 @@ export class StartController extends BaseController {
             }
         };
 
-        $(document).on('keyup', '#table_search', filterTables);
+        dom.bind(document, 'keyup', '#table_search', filterTables);
 
-        $(document).on('click', '#table_search_clear', function () {
-            $('#table_search').val('').trigger('keyup').focus();
+        dom.bind(document, 'click', '#table_search_clear', function () {
+            const search = dom.qs('#table_search');
+            if (!search)
+                return;
+
+            search.value = '';
+            dom.trigger(search, 'keyup');
+            search.focus();
         });
     }
 
@@ -141,8 +158,8 @@ export class StartController extends BaseController {
         this.table.readAll().then((response_data) => {
             // Clean
             wait.Off_();
-            $('#component_tables_read .notifications').html('');
-            $('#component_tables_read .contents').html('');
+            dom.empty('#component_tables_read .notifications');
+            dom.empty('#component_tables_read .contents');
 
             // Manage response
             const result = new ResponseManager(response_data, '#component_tables_read .notifications', 'target.tables_read');
@@ -151,20 +168,18 @@ export class StartController extends BaseController {
 
             if(response_data.body.data.length < 1)
             {
-                $('#component_tables_read .contents').html('');
-                $('#component_tables_read .contents').append(`
+                dom.appendHTML('#component_tables_read .contents', `
                     <div class="p-2 text-center">
                         <button class="btn btn-primary table_add">
                             <i class="fas fa-plus"></i> ${window.structbxI18n.t('start.create_table')}
                         </button>
                     </div>
-                `)
+                `);
                 return;
             }
             
             // Results elements creator
-            $('#component_tables_read .contents').html('');
-            $('#component_tables_read .contents').hide();
+            dom.addClass('#component_tables_read .contents', 'd-none');
             let elements = []; let cont = 0;
             for(let row of response_data.body.data)
             {
@@ -207,7 +222,7 @@ export class StartController extends BaseController {
                 else
                 {
                     let ui_element = new UIElementsPackage('<div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4"></div>', elements).Pack_();
-                    $('#component_tables_read .contents').append(ui_element);
+                    dom.appendHTML('#component_tables_read .contents', ui_element);
                     cont = 0;
                     elements = [];
                 }
@@ -215,12 +230,13 @@ export class StartController extends BaseController {
             if(elements.length > 0)
             {
                 let ui_element = new UIElementsPackage('<div class="row"></div>', elements).Pack_();
-                $('#component_tables_read .contents').append(ui_element);
+                dom.appendHTML('#component_tables_read .contents', ui_element);
             }
             super.hideTablesWithoutPermission();
-            $('#component_tables_read .contents').show();
-            if ($('#table_search').val().trim() !== '') {
-                $('#table_search').trigger('keyup');
+            dom.removeClass('#component_tables_read .contents', 'd-none');
+            const search = dom.qs('#table_search');
+            if (search && search.value.trim() !== '') {
+                dom.trigger(search, 'keyup');
             }
         });
     };

@@ -10,6 +10,7 @@ import { ViewsController } from '../submodules/views_controller.js';
 import { TableSettingsController } from '../submodules/table_settings_controller.js';
 import { DataImportController } from '../submodules/data_import_controller.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
+import * as dom from '../core/dom.js';
 
 export class TableController extends BaseController {
     constructor() {
@@ -57,7 +58,7 @@ export class TableController extends BaseController {
         this.data_import_controller.bindEvents();
 
         // Go to table
-        $(document).on('click', '.go_table', (e) => {
+        dom.bind(document, 'click', '.go_table', (e) => {
             e.preventDefault();
 
             const table_identifier = super.getTableIdentifier();
@@ -65,31 +66,32 @@ export class TableController extends BaseController {
             document.location.href = `/table?t=${table_identifier}`;
         });
 
-        $(document).off('submit', '#component_tables_add form').on('submit', '#component_tables_add form', (e) => {
+        dom.bind(document, 'submit', '#component_tables_add form', (e) => {
             e.preventDefault();
             this.addTable(e, () => this.readSidebarTables());
         });
 
         // Sidebar table search / filter
         const filterSidebarTables = () => {
-            const query = $('#sidebar_table_search').val().toLowerCase().trim();
-            const $items = $('#component_sidebar_tables .contents a.menu_table');
+            const search = dom.qs('#sidebar_table_search');
+            const query = search ? search.value.toLowerCase().trim() : '';
+            const items = dom.qsa('#component_sidebar_tables .contents a.menu_table');
             let visibleCount = 0;
 
-            $items.each(function () {
-                const name = $(this).find('span').text().toLowerCase();
+            for (const item of items) {
+                const name = (dom.qs('span', item)?.textContent || '').toLowerCase();
                 const match = name.includes(query);
-                $(this).toggle(match);
+                item.style.display = match ? '' : 'none';
                 if (match) visibleCount++;
-            });
+            }
 
-            $('#component_sidebar_tables .contents .sidebar-search-no-results').remove();
+            dom.remove('#component_sidebar_tables .contents .sidebar-search-no-results');
 
             if (query !== '' && visibleCount === 0) {
-                const note = $items.length === 0
+                const note = items.length === 0
                     ? window.structbxI18n ? window.structbxI18n.t('table.no_tables') : 'No tables available.'
                     : window.structbxI18n ? window.structbxI18n.t('table.no_search_match') : 'No tables match.';
-                $('#component_sidebar_tables .contents').append(`
+                dom.appendHTML('#component_sidebar_tables .contents', `
                     <div class="sidebar-search-no-results text-muted small text-center py-2">
                         ${note}
                     </div>
@@ -97,14 +99,14 @@ export class TableController extends BaseController {
             }
         };
 
-        $(document).on('keyup', '#sidebar_table_search', filterSidebarTables);
+        dom.bind(document, 'keyup', '#sidebar_table_search', filterSidebarTables);
 
         // Click on TABLE (sidebar menu)
-        $(document).on('click', '#component_sidebar_tables .contents a.menu_table', (e) => {
+        dom.bind(document, 'click', '#component_sidebar_tables .contents a.menu_table', (e) => {
             e.preventDefault();
 
             // Get table identifier
-            const new_table_identifier = $(e.currentTarget).attr('table-identifier');
+            const new_table_identifier = e.delegateTarget.getAttribute('table-identifier');
 
             // Reset URL parameters and set new table identifier
             const url = new URL(window.location.href);
@@ -120,8 +122,8 @@ export class TableController extends BaseController {
             this.table_settings_controller.readPermissions();
 
             // Set to active current tab
-            $('#component_sidebar_tables .contents a.menu_table').removeClass('active');
-            $(e.currentTarget).addClass('active');
+            dom.removeClass('#component_sidebar_tables .contents a.menu_table', 'active');
+            e.delegateTarget.classList.add('active');
         });
     }
 }

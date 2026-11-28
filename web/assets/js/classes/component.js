@@ -1,3 +1,8 @@
+// Base building block for page components (modals, blocks, dropdowns).
+
+import * as dom from '../core/dom.js';
+import { hideModal } from '../core/modal.js';
+
 export class ComponentTypes
 {
     static get BLOCK() { return 'block'; }
@@ -16,16 +21,20 @@ export class Component
 
     ClearNotifications_()
     {
-        $(this.notifications).html('');
+        dom.empty(this.notifications);
     }
 
     CloseModal_()
     {
-        $(this.identifier).modal('hide');
+        hideModal(this.identifier);
     }
 
     ResetForms_()
     {
-        $(`${this.identifier} form`).each((i, form) => form.reset());
+        for (const form of dom.qsa(`${this.identifier} form`))
+        {
+            if (typeof form.reset === 'function')
+                form.reset();
+        }
     }
 }

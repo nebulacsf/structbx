@@ -12,6 +12,8 @@ import { ElementState, WaitAnimation, FullScreenMessage } from '../core/loading.
 import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
+import * as dom from '../core/dom.js';
+import { showModal } from '../core/modal.js';
 
 export class FormsController extends BaseController
 {
@@ -30,7 +32,7 @@ export class FormsController extends BaseController
     bindEvents()
     {
         super.bindEvents();
-        $('#component_form_addData form').submit((e) =>
+        dom.on('#component_form_addData form', 'submit', (e) =>
         {
             this.addData(e);
         });
@@ -62,7 +64,7 @@ export class FormsController extends BaseController
             this.form.readTableInfo(table_identifier).then((response_data) =>
             {
                 wait.Off_();
-                $('.form-title').html('');
+                dom.empty('.form-title');
 
                 const result = new ResponseManager(response_data, '#wait_animation_page', 'target.data_add');
                 if(!result.Verify_())
@@ -77,7 +79,7 @@ export class FormsController extends BaseController
 
                 const id_column_display = response_data.body.data[0].id_column_display || '';
 
-                $('.form-title').html(form);
+                dom.setHTML('.form-title', form);
                 this.readDataColumns(id_column_display);
             });
         }
@@ -98,7 +100,7 @@ export class FormsController extends BaseController
     {
         try
         {
-            $('#component_form_addData .notifications').html('');
+            dom.empty('#component_form_addData .notifications');
 
             let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
@@ -106,7 +108,7 @@ export class FormsController extends BaseController
             if(table_identifier == undefined)
                 throw new Error('Identificador de formulario no proporcionado.');
 
-            $('#component_form_addData table tbody').html('');
+            dom.empty('#component_form_addData table tbody');
 
             this.form.readColumns(table_identifier).then((response_data) =>
             {
@@ -135,7 +137,7 @@ export class FormsController extends BaseController
 
                     const column_type = ifUndefined(row.column_type, ColumnType.Text);
                     let table_element_object = new TableElements(column_type, row, table_identifier);
-                    let table_element = $(table_element_object.Get_());
+                    let table_element = dom.toNode(table_element_object.Get_());
                     let table_icon = table_element_object.GetIcon_();
 
                     if(table_element == undefined)
@@ -143,16 +145,16 @@ export class FormsController extends BaseController
 
                     if(row.column_type == ColumnType.Selection)
                     {
-                        table_element = $('<td></td>');
+                        table_element = document.createElement('td');
                         let customSelect = new DOME.CustomSelect(table_element);
-                        customSelect.hiddenInput.attr('name', row.identifier);
+                        customSelect.hiddenInput.setAttribute('name', row.identifier);
                         this.linkSelectionOptions(customSelect, row.link_to, row.name, '#component_form_addData .notifications', undefined, '/forms');
                     }
                     else if(row.column_type == ColumnType.User)
                     {
-                        table_element = $('<td></td>');
+                        table_element = document.createElement('td');
                         let customSelect = new DOME.CustomSelect(table_element);
-                        customSelect.hiddenInput.attr('name', row.identifier);
+                        customSelect.hiddenInput.setAttribute('name', row.identifier);
                         this.linkUsersInDatabaseOptions(customSelect, '#component_form_addData .notifications', undefined, '/forms', this.getTableIdentifier());
                     }
 
@@ -165,7 +167,7 @@ export class FormsController extends BaseController
                 });
 
                 wait.Off_();
-                $('#component_form_addData form').removeClass('was-validated');
+                dom.removeClass('#component_form_addData form', 'was-validated');
             });
         }
         catch(error)
@@ -190,7 +192,7 @@ export class FormsController extends BaseController
         if(!check)
         {
             wait.Off_();
-            $('#component_form_addData .notifications').html('');
+            dom.empty('#component_form_addData .notifications');
             new Notification('WARNING', 5000, '#component_form_addData .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
@@ -202,7 +204,7 @@ export class FormsController extends BaseController
             return;
         }
 
-        let new_data = new FormData($('#component_form_addData form')[0]);
+        let new_data = new FormData(dom.qs('#component_form_addData form'));
         new_data.append('table-identifier', table_identifier);
 
         this.form.addData(new_data).then((response_data) =>
@@ -213,8 +215,8 @@ export class FormsController extends BaseController
             if(!result.Verify_())
                 return;
 
-            CleanForm($('#component_form_addData form'));
-            $('#component_form_successModal').modal('show');
+            CleanForm(dom.qs('#component_form_addData form'));
+            showModal('#component_form_successModal');
         });
     }
 }

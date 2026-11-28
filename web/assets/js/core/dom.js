@@ -61,14 +61,31 @@ export function setHTML(target, content)
         if (content === '' || content === null || content === undefined)
             continue;
 
-        element.append(content instanceof Element ? content : toNode(content));
+        if (content instanceof Node)
+        {
+            element.append(content);
+            continue;
+        }
+
+        // jQuery .html(string) parses the markup and keeps every resulting
+        // node, plain text included. toNode() alone would drop text only
+        // strings, so the whole fragment content is moved instead.
+        const template = document.createElement('template');
+        template.innerHTML = String(content);
+        element.append(...template.content.childNodes);
     }
 }
 
 export function appendHTML(target, html)
 {
     for (const element of toElements(target))
-        element.insertAdjacentHTML('beforeend', html);
+    {
+        // Nodes are moved (same as jQuery append), strings are parsed as HTML.
+        if (html instanceof Node)
+            element.append(html);
+        else
+            element.insertAdjacentHTML('beforeend', String(html ?? ''));
+    }
 }
 
 export function empty(target)
@@ -202,6 +219,15 @@ export function emit(target, name, detail = undefined)
         return;
 
     element.dispatchEvent(new CustomEvent(name, { detail, bubbles: true }));
+}
+
+// Minimal replacement for jQuery's .trigger(type). The synthetic event bubbles
+// so delegated handlers registered through on() still receive it. Use
+// element.focus() instead of trigger('focus') when focusing is the goal.
+export function trigger(target, type)
+{
+    for (const element of toElements(target))
+        element.dispatchEvent(new Event(type, { bubbles: true }));
 }
 
 export function closest(element, selector)

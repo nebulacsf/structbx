@@ -10,6 +10,8 @@ import { TableColumn } from '../models/TableColumn.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { createSortable } from '../core/sortable.js';
+import * as dom from '../core/dom.js';
+import { showModal } from '../core/modal.js';
 
 export class SortType
 {
@@ -30,9 +32,9 @@ export class SortsController extends BaseController{
         this.tableColumn = new TableColumn;
 
         this.notification.read = new Notification('WARNING', 5000, '#component_sorts_read .notifications');
-        this.notification.add = new Notification('WARNING', 5000, '#component_sorts_add .notifications');
-        this.notification.modify = new Notification('WARNING', 5000, '#component_sorts_modify .notifications');
-        this.notification.delete = new Notification('WARNING', 5000, '#component_sorts_delete .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_sorts_read .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_sorts_read .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_sorts_read .notifications');
     }
 
     build(){
@@ -40,34 +42,34 @@ export class SortsController extends BaseController{
     }
 
     bindEvents(){
-        // Show filter modal
+        // Show sort modal
         const show_modal = (e) => {
             e.preventDefault();
-            $('#component_sorts_read').modal('show');
+            showModal('#component_sorts_read');
         }
-        $('.sorts_read').click(e => show_modal(e));
+        dom.bind('.sorts_read', 'click', e => show_modal(e));
 
-        $('#component_sorts_read .add').click(e => {
+        dom.bind('#component_sorts_read .add', 'click', e => {
             e.preventDefault();
             this.setupNewSortElement("save");
         });
 
-        $(document).on('click', '#component_sorts_read .save', e => {
+        dom.bind(document, 'click', '#component_sorts_read .save', e => {
             e.preventDefault();
             this.add(e);
         });
 
-        $(document).on('click', '#component_sorts_read .modify', e => {
+        dom.bind(document, 'click', '#component_sorts_read .modify', e => {
             e.preventDefault();
             this.modify(e);
         });
 
-        $(document).on('click', '#component_sorts_read .delete', e => {
+        dom.bind(document, 'click', '#component_sorts_read .delete', e => {
             e.preventDefault();
             this.delete(e);
         });
 
-        // Sort filters position in view
+        // Sort sorts position in view
         if(this.sortable)
             this.sortable.destroy();
 
@@ -77,19 +79,21 @@ export class SortsController extends BaseController{
             }
         });
 
-        // Filter field change
+        // Sort field change
         const changesNotSaved = (element) => {
-            $(element).find('.modify').css('background-color', '#bbb');
+            const modify_button = dom.qs('.modify', element);
+            if(modify_button)
+                modify_button.style.backgroundColor = '#bbb';
         }
-        $(document).on('change', '#component_sorts_read input[name=is_active]', e => {
+        dom.bind(document, 'change', '#component_sorts_read input[name=is_active]', e => {
             this.updateSortCount();
-            changesNotSaved($(e.currentTarget).parent().parent());
+            changesNotSaved(e.delegateTarget.parentElement.parentElement);
         });
-        $(document).on('change', '#component_sorts_read select[name=column]', e => {
-            changesNotSaved($(e.currentTarget).parent());
+        dom.bind(document, 'change', '#component_sorts_read select[name=column]', e => {
+            changesNotSaved(e.delegateTarget.parentElement);
         });
-        $(document).on('change', '#component_sorts_read select[name=sort]', e => {
-            changesNotSaved($(e.currentTarget).parent());
+        dom.bind(document, 'change', '#component_sorts_read select[name=sort]', e => {
+            changesNotSaved(e.delegateTarget.parentElement);
         });
 
     }
@@ -101,7 +105,7 @@ export class SortsController extends BaseController{
             options += `<option value="${option.value}">${option.title}</option>`;
         }
         const drag_title = window.structbxI18n ? window.structbxI18n.t('common.drag_to_reorder') : 'Drag to reorder';
-        return $(`
+        return dom.createFromHTML(`
             <div class="input-group mb-2">
                 <a class="btn me-2"><i class="fas fa-sort" title="${drag_title}" aria-label="${drag_title}"></i></a>
                 <div class="form-check d-flex align-items-center">
@@ -125,36 +129,46 @@ export class SortsController extends BaseController{
         // Setup row 'columns'
         this.tableColumn.read(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) => {
 
+            const column_select = dom.qs('select[name=column]', sort);
             for(let column of response_data.body.data){
-                $(sort).find('select[name=column]').append($(`<option value="${column.identifier}">${column.name}</option>`))
+                column_select.append(dom.createFromHTML(`<option value="${column.identifier}">${column.name}</option>`))
             }
             if(sort_row){
                 if(sort_row.identifier != undefined){
-                    $(sort).attr('sort-identifier', sort_row.identifier);
+                    sort.setAttribute('sort-identifier', sort_row.identifier);
                 }
                 if(sort_row.id_column != undefined){
-                    $(sort).find('select[name=column]').val(sort_row.id_column);
+                    column_select.value = sort_row.id_column;
                 }
+                // Legacy setters kept from the original implementation: sorts render
+                // neither select[name=op] nor input[name=value], both stay as no-ops.
                 if(sort_row.op != undefined){
-                    $(sort).find('select[name=op]').val(sort_row.op);
+                    const op_select = dom.qs('select[name=op]', sort);
+                    if(op_select)
+                        op_select.value = sort_row.op;
                 }
                 if(sort_row.value != undefined){
-                    $(sort).find('input[name=value]').val(sort_row.value);
+                    const value_input = dom.qs('input[name=value]', sort);
+                    if(value_input)
+                        value_input.value = sort_row.value;
                 }
                 if(sort_row.is_active != undefined){
-                    $(sort).find('input[name=is_active]')[0].checked = sort_row.is_active == 0 ? false : true;
+                    dom.qs('input[name=is_active]', sort).checked = sort_row.is_active == 0 ? false : true;
                 }
             }
 
             // Add sort
-            $('#component_sorts_read .contents').append(sort);
+            dom.appendHTML('#component_sorts_read .contents', sort);
         });
     }
 
     updateSortCount()
     {
-        const count = $('#component_sorts_read .contents input[name=is_active]:checked').length;
-        $('#sorts_count').text(count || '').toggleClass('d-none', count === 0);
+        const count = dom.qsa('#component_sorts_read .contents input[name=is_active]:checked').length;
+        const badge = dom.qs('#sorts_count');
+        if(!badge) return;
+        badge.textContent = count || '';
+        badge.classList.toggle('d-none', count === 0);
     }
 
     read(){
@@ -166,8 +180,8 @@ export class SortsController extends BaseController{
         {
             // Clean
             wait.Off_();
-            $('#component_sorts_read .notifications').html('');
-            $(`#component_sorts_read .contents`).html('');
+            dom.setHTML('#component_sorts_read .notifications', '');
+            dom.setHTML('#component_sorts_read .contents', '');
 
             // Manage response
             const result = new ResponseManager(response_data, '#component_sorts_read .notifications', 'target.sorts_read');
@@ -176,37 +190,45 @@ export class SortsController extends BaseController{
 
             // Handle zero results
             if(response_data.body.data.length < 1){
-                $('#sorts_count').text('').toggleClass('d-none', true);
-                $(`#component_sorts_read .contents`).html(`<span class="text-muted p-2">${window.structbxI18n ? window.structbxI18n.t('sorts.no_sorts') : 'No sorts.'}</span>`);
+                const badge = dom.qs('#sorts_count');
+                if(badge){
+                    badge.textContent = '';
+                    badge.classList.add('d-none');
+                }
+                dom.setHTML('#component_sorts_read .contents', `<span class="text-muted p-2">${window.structbxI18n ? window.structbxI18n.t('sorts.no_sorts') : 'No sorts.'}</span>`);
                 return;
             }
 
             // Results elements creator
             wait.Off_();
-            $('#component_sorts_read .notifications').html('');
+            dom.setHTML('#component_sorts_read .notifications', '');
 
             for(const sort of response_data.body.data){
                 this.setupNewSortElement("modify", sort);
             }
             const activeCount = response_data.body.data.filter(s => s.is_active == 1).length;
-            $('#sorts_count').text(activeCount || '').toggleClass('d-none', activeCount === 0);
+            const badge = dom.qs('#sorts_count');
+            if(badge){
+                badge.textContent = activeCount || '';
+                badge.classList.toggle('d-none', activeCount === 0);
+            }
         });
     }
 
     add(e){
         // Wait animation
         let wait = new ElementState(
-            e.currentTarget
+            e.delegateTarget
             , true, 'button', new WaitAnimation().for_button
         );
 
         // Clean notifications
-        $('#component_sorts_read .notifications').html('');
+        dom.setHTML('#component_sorts_read .notifications', '');
 
-        const parent = $(e.currentTarget).parent();
-        const column_identifier = parent.find('select[name=column]').val();
-        const sort = parent.find('select[name=sort]').val();
-        const is_active = parent.find('input[name=is_active]')[0].checked;
+        const parent = e.delegateTarget.parentElement;
+        const column_identifier = dom.qs('select[name=column]', parent)?.value;
+        const sort = dom.qs('select[name=sort]', parent)?.value;
+        const is_active = dom.qs('input[name=is_active]', parent)?.checked;
 
         // Validate inputs
         if (column_identifier === "" || sort === ""){
@@ -232,12 +254,15 @@ export class SortsController extends BaseController{
             if(!result.Verify_())
                 return;
             
-            $(e.target).removeClass('save');
-            $(e.target).addClass('modify');
-            $(e.target).find('i').removeClass('fa-save');
-            $(e.target).find('i').addClass('fa-pen');
+            e.target.classList.remove('save');
+            e.target.classList.add('modify');
+            const icon = dom.qs('i', e.target);
+            if(icon){
+                icon.classList.remove('fa-save');
+                icon.classList.add('fa-pen');
+            }
 
-            $(parent).attr('sort-identifier', response_data.body.message);
+            parent.setAttribute('sort-identifier', response_data.body.message);
             this.updateSortCount();
             this.onChanged();
         });
@@ -245,20 +270,20 @@ export class SortsController extends BaseController{
 
     modify(e){
         // Clean notifications
-        $('#component_sorts_read .notifications').html('');
+        dom.setHTML('#component_sorts_read .notifications', '');
 
         // Get sort identifier from the parent element
-        const sort_element = $(e.currentTarget).parent();
-        const sort_identifier = sort_element.attr('sort-identifier');
-        if(sort_identifier === undefined){
+        const sort_element = e.delegateTarget.parentElement;
+        const sort_identifier = sort_element.getAttribute('sort-identifier');
+        if(sort_identifier === undefined || sort_identifier === null){
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
             return;
         }
 
         // Get current values from the sort element
-        const column_identifier = sort_element.find('select[name=column]').val();
-        const sort = sort_element.find('select[name=sort]').val();
-        const is_active = sort_element.find('input[name=is_active]')[0].checked;
+        const column_identifier = dom.qs('select[name=column]', sort_element)?.value;
+        const sort = dom.qs('select[name=sort]', sort_element)?.value;
+        const is_active = dom.qs('input[name=is_active]', sort_element)?.checked;
 
         // Validate inputs
         if (column_identifier === "" || sort === ""){
@@ -279,7 +304,9 @@ export class SortsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            $(sort_element).find('.modify').css('background-color', '#fff');
+            const modify_button = dom.qs('.modify', sort_element);
+            if(modify_button)
+                modify_button.style.backgroundColor = '#fff';
             this.updateSortCount();
             this.onChanged();
         });
@@ -304,18 +331,18 @@ export class SortsController extends BaseController{
 
     modifyVisible(e){
         // Clean notifications
-        $('#component_sorts_read .notifications').html('');
+        dom.setHTML('#component_sorts_read .notifications', '');
 
         // Get sort identifier from the parent element
-        const sort_element = $(e.currentTarget).parent();
-        const sort_identifier = sort_element.attr('sort-identifier');
-        if(sort_identifier === undefined){
+        const sort_element = e.delegateTarget.parentElement;
+        const sort_identifier = sort_element.getAttribute('sort-identifier');
+        if(sort_identifier === undefined || sort_identifier === null){
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
             return;
         }
 
         // Get current is_active value
-        const is_active = $(e.currentTarget).prop('checked');
+        const is_active = e.delegateTarget.checked;
 
         this.viewSort.modifyVisible(sort_identifier, this.getViewIdentifier(), is_active)
         .then((response_data) => {
@@ -330,12 +357,12 @@ export class SortsController extends BaseController{
 
     delete(e){
         // Clean notifications
-        $('#component_sorts_read .notifications').html('');
+        dom.setHTML('#component_sorts_read .notifications', '');
 
         // Get sort identifier from the parent element
-        const sort_element = $(e.currentTarget).parent();
-        const sort_identifier = sort_element.attr('sort-identifier');
-        if(sort_identifier === undefined){
+        const sort_element = e.delegateTarget.parentElement;
+        const sort_identifier = sort_element.getAttribute('sort-identifier');
+        if(sort_identifier === undefined || sort_identifier === null){
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('sorts.identifier_not_found') : 'Sort identifier not found.');
             return;
         }
@@ -347,7 +374,7 @@ export class SortsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            $(sort_element).remove();
+            sort_element.remove();
             this.updateSortCount();
             this.onChanged();
         });

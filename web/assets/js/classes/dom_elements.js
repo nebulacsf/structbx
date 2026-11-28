@@ -1,3 +1,6 @@
+import * as dom from '../core/dom.js';
+import { toNodes } from '../core/ui.js';
+
 export class CustomSelect
 {
     constructor(element, options = {})
@@ -8,13 +11,13 @@ export class CustomSelect
         const i18n = window.structbxI18n;
         this.selectText = options.selectText || (i18n ? i18n.t('custom_select.select_option') : 'Select an Option...');
         this.searchText = options.searchText || (i18n ? i18n.t('custom_select.search') : 'Search options...');
-        
+
         // 2. Save the original selector/element
         this.originalElement = element;
         this.containerSelector = element;
-        
+
         // 3. Create HTML first
-        this.html_element = $(`
+        this.html_element = dom.createFromHTML(`
             <div class="custom-select-container">
                 <input type="hidden" class="selectValue" name="selected_option" value="">
                 <div class="custom-select-display form-control d-flex justify-content-between align-items-center shadow-sm" tabindex="0">
@@ -33,209 +36,225 @@ export class CustomSelect
 
         // 4. Add to DOM first
         this.Build_();
-        
+
         // 5. Search elements INSIDE the already created container
         // Use find() instead of concatenated selectors
-        this.container = $(element).find('.custom-select-container');
-        this.display = this.container.find('.custom-select-display');
-        this.dropdown = this.container.find('.custom-select-dropdown');
-        this.options = this.container.find('.selectOptions');
-        this.searchBox = this.container.find('.searchBox');
-        this.hiddenInput = this.container.find('.selectValue');
-        this.selectedText = this.container.find('.selectedText');
+        const root = dom.toElements(element)[0];
+        this.container = dom.qs('.custom-select-container', root);
+        this.display = dom.qs('.custom-select-display', this.container);
+        this.dropdown = dom.qs('.custom-select-dropdown', this.container);
+        this.options = dom.qs('.selectOptions', this.container);
+        this.searchBox = dom.qs('.searchBox', this.container);
+        this.hiddenInput = dom.qs('.selectValue', this.container);
+        this.selectedText = dom.qs('.selectedText', this.container);
+
+        // Listeners owned by this instance, removed only in destroy()
+        this.listeners = [];
 
         // --- 1. Dropdown Toggle Handling ---
-        this.display.on('click', (e) =>  // FIX: Use arrow function
+        this.listeners.push(dom.on(this.display, 'click', (e) =>
         {
             e.stopPropagation(); // Prevent click from propagating to document
-            this.dropdown.toggleClass('d-none');
-            this.open = !this.dropdown.hasClass('d-none');
-            
+            this.dropdown.classList.toggle('d-none');
+            this.open = !this.dropdown.classList.contains('d-none');
+
             // Focus on search box when opening
-            if (!this.dropdown.hasClass('d-none'))
+            if (!this.dropdown.classList.contains('d-none'))
             {
                 setTimeout(() => this.searchBox.focus(), 50); // Small delay to ensure visibility
             }
-        });
+        }));
 
         // --- 2. Close Dropdown when clicking outside ---
-        $(document).on('click', function()
+        this.listeners.push(dom.on(document, 'click', function(e)
         {
-            if(self.open)
-                self.CloseDropdown_();
-        });
+            if (!self.open)
+                return;
+
+            // Clicks inside this select are handled by their own listeners
+            if (self.container.contains(e.target))
+                return;
+
+            self.CloseDropdown_();
+        }));
 
         // --- 3. Option Selection and Update ---
-        this.options.on('click', '.custom-select-item', function()
+        this.listeners.push(dom.on(this.options, 'click', '.custom-select-item', (e) =>
         {
-            const $item = $(this);
-
-            // a) Get data value and enriched HTML content
-            const selectedValue = $item.data('value');
-            const selectedHtml = $item.html();
-
-            // b) Update hidden field for form submission
-            self.hiddenInput.val(selectedValue);
-
-            // c) Update visible display text with HTML content
-            self.selectedText.html(selectedHtml);
-
-            // d) Mark item as selected (visual style)
-            self.options.find('.custom-select-item').removeClass('selected');
-            $item.addClass('selected');
-
-            // e) Close dropdown using method
-            self.CloseDropdown_();
-
-            // f) Trigger custom event so other scripts know
-            self.container.trigger('customselect:change', [selectedValue, selectedHtml]);
-        });
+            self.selectItem_(e.delegateTarget);
+        }));
 
         // --- 4. Instant Search Functionality ---
-        this.searchBox.on('keyup', function()
+        this.listeners.push(dom.on(this.searchBox, 'keyup', function()
         {
-            const searchText = $(this).val().toLowerCase().trim();
+            const searchText = this.value.toLowerCase().trim();
 
-            self.options.find('.custom-select-item').each(function()
+            for (const item of dom.qsa('.custom-select-item', self.options))
             {
-                const $item = $(this);
-                const itemText = $item.text().toLowerCase();
-
-                if (itemText.includes(searchText))
-                {
-                    $item.removeClass('d-none'); // FIX: Use Bootstrap's d-none
-                }
-                else
-                {
-                    $item.addClass('d-none');
-                }
-            });
-        });
+                const itemText = item.textContent.toLowerCase();
+                item.classList.toggle('d-none', !itemText.includes(searchText));
+            }
+        }));
 
         // 6. Handle Escape key to close
-        this.searchBox.on('keydown', function(e)
+        this.listeners.push(dom.on(this.searchBox, 'keydown', function(e)
         {
             if (e.key === 'Escape')
             {
                 self.CloseDropdown_();
             }
-        });
+        }));
     }
-    
+
+    // Applies one option: value, display text, visual state and change event
+    selectItem_(item)
+    {
+        if (!item)
+            return;
+
+        // a) Get data value and enriched HTML content
+        const selectedValue = item.dataset.value;
+        const selectedHtml = item.innerHTML;
+
+        // b) Update hidden field for form submission
+        this.hiddenInput.value = selectedValue;
+
+        // c) Update visible display text with HTML content
+        this.selectedText.innerHTML = selectedHtml;
+
+        // d) Mark item as selected (visual style)
+        for (const option of dom.qsa('.custom-select-item', this.options))
+            option.classList.remove('selected');
+        item.classList.add('selected');
+
+        // e) Close dropdown using method
+        this.CloseDropdown_();
+
+        // f) Trigger custom event so other scripts know
+        dom.emit(this.container, 'customselect:change', [selectedValue, selectedHtml]);
+    }
+
     // Method to close dropdown (reusable)
     CloseDropdown_()
     {
-        this.dropdown.addClass('d-none');
-        
+        this.dropdown.classList.add('d-none');
+        this.open = false;
+
         // Clear search when closing
-        this.searchBox.val('');
-        this.options.find('.custom-select-item').removeClass('d-none');
+        this.searchBox.value = '';
+        for (const item of dom.qsa('.custom-select-item', this.options))
+            item.classList.remove('d-none');
     }
-    
+
     // Improved Build method
     Build_()
     {
+        const root = dom.toElements(this.originalElement)[0];
+        if (!root)
+            return;
+
         // Clear original element first
-        $(this.originalElement).empty().append(this.html_element);
-        
+        root.replaceChildren();
+        root.append(this.html_element);
+
         // If it's an existing input, copy initial value
-        const originalInput = $(this.originalElement).find('input[type="hidden"]');
-        if (originalInput.length)
+        const originalInput = dom.qs('input[type="hidden"]', root);
+        if (originalInput && originalInput.value)
         {
-            const initialValue = originalInput.val();
-            if (initialValue)
-            {
-                this.setValue(initialValue);
-            }
+            this.setValue(originalInput.value);
         }
     }
-    
+
     // Set value programmatically
     setValue(value)
     {
-        const $item = this.options.find(`[data-value="${value}"]`);
-        if ($item.length)
+        const item = dom.qs(`[data-value="${value}"]`, this.options);
+        if (item)
         {
-            $item.trigger('click');
+            this.selectItem_(item);
             return true;
         }
         return false;
     }
-    
+
     // Get current value
     getValue()
     {
-        return this.hiddenInput.val();
+        return this.hiddenInput.value;
     }
-    
+
     // Get current text
     getText()
     {
-        return this.selectedText.text();
+        return this.selectedText.textContent;
     }
-    
+
     // Add option dynamically
     AddOption_(value, html, data = {})
     {
-        const $newItem = $(`
+        const newItem = dom.createFromHTML(`
             <li data-value="${value}" class="custom-select-item p-2">
                 ${html}
             </li>
         `);
-        
+
         // Add additional data if exists
-        if (data.class) $newItem.addClass(data.class);
-        if (data.icon) $newItem.prepend(`<i class="${data.icon} me-2"></i>`);
-        
-        this.options.append($newItem);
-        return $newItem;
+        if (data.class)
+            newItem.classList.add(...String(data.class).trim().split(/\s+/).filter(Boolean));
+        if (data.icon)
+            newItem.prepend(dom.createFromHTML(`<i class="${data.icon} me-2"></i>`));
+
+        this.options.append(newItem);
+        return newItem;
     }
-    
+
     // Remove option
     RemoveOption_(value)
     {
-        const $item = this.options.find(`[data-value="${value}"]`);
-        if ($item.length)
+        const item = dom.qs(`[data-value="${value}"]`, this.options);
+        if (item)
         {
             // If it's the selected item, clear selection
-            if ($item.hasClass('selected'))
+            if (item.classList.contains('selected'))
             {
-                this.hiddenInput.val('');
-                this.selectedText.html(this.selectText);
+                this.hiddenInput.value = '';
+                this.selectedText.innerHTML = this.selectText;
             }
-            $item.remove();
+            item.remove();
             return true;
         }
         return false;
     }
-    
+
     // Enable/disable
     setDisabled(disabled)
     {
         if (disabled)
         {
-            this.display.addClass('disabled').attr('tabindex', '-1');
-            this.container.addClass('disabled');
+            this.display.classList.add('disabled');
+            this.display.setAttribute('tabindex', '-1');
+            this.container.classList.add('disabled');
         }
         else
         {
-            this.display.removeClass('disabled').attr('tabindex', '0');
-            this.container.removeClass('disabled');
+            this.display.classList.remove('disabled');
+            this.display.setAttribute('tabindex', '0');
+            this.container.classList.remove('disabled');
         }
     }
-    
+
     // Destructor
     destroy()
     {
-        // Remove event listeners
-        this.display.off('click');
-        $(document).off('click');
-        this.options.off('click');
-        this.searchBox.off('keyup keydown');
-        
+        // Remove only the event listeners owned by this instance
+        dom.off(this.listeners);
+        this.listeners = [];
+
         // Remove HTML
-        $(this.originalElement).empty();
-        
+        const root = dom.toElements(this.originalElement)[0];
+        if (root)
+            root.replaceChildren();
+
         // Clear references
         this.container = null;
         this.display = null;
@@ -251,7 +270,7 @@ export class Footers
 {
     constructor()
     {
-        
+
     }
     footer()
     {
@@ -261,8 +280,7 @@ export class Footers
         const privacy = i18n ? i18n.t('footer.privacy_policy') : 'Pol&iacute;tica de privacidad';
         const terms = i18n ? i18n.t('footer.terms_conditions') : 'T&eacute;rminos y condiciones';
         const license = i18n ? i18n.t('footer.license') : 'Licencia Apache 2.0';
-        $(".main_footer").append
-        (`
+        dom.appendHTML(".main_footer", `
             <div class="py-3 my-4">
                 <div class="d-flex align-items-center justify-content-between small">
                     <div class="text-muted">${copyright}</div>
@@ -288,8 +306,7 @@ export class Headers
     {
         const currentLang = localStorage.getItem('structbx_lang') || 'en';
         const currentTheme = localStorage.getItem('structbx_theme') || 'dark';
-        $("#header_main").append
-        (`
+        dom.appendHTML("#header_main", `
             <div class="container-xxl d-flex justify-content-between">
                 <a class="navbar-brand d-flex align-items-center m-0 user-select-none" href="/">
                     <div class="container">
@@ -364,21 +381,26 @@ export class Headers
             </div>
         `);
 
-        $(document).on('click', '.language-option', function(e)
+        dom.bind(document, 'click', '.language-option', function(e)
         {
             e.preventDefault();
-            const lang = $(this).data('lang');
+            const lang = e.delegateTarget.dataset.lang;
             localStorage.setItem('structbx_lang', lang);
             location.reload();
         });
 
-        $(document).on('click', '#theme_toggle', function()
+        dom.bind(document, 'click', '#theme_toggle', function()
         {
             const currentTheme = document.documentElement.getAttribute('data-theme');
             const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
             document.documentElement.setAttribute('data-theme', newTheme);
             localStorage.setItem('structbx_theme', newTheme);
-            $(this).find('i').toggleClass('fa-moon fa-sun');
+            const icon = dom.qs('i', e.delegateTarget);
+            if (icon)
+            {
+                icon.classList.toggle('fa-moon');
+                icon.classList.toggle('fa-sun');
+            }
         });
     }
 }
@@ -388,10 +410,10 @@ export class Sidebars
     constructor() {}
     sidebarMenu ()
     {
-        let sidebar_menu = $('<nav class="nav nav-pills flex-column justify-contents-between pt-4"></nav>');
         const i18n = window.structbxI18n;
         const dbHeading = i18n ? i18n.t('sidebar.databases') : 'DATABASES';
-        sidebar_menu.append($(`
+        const sidebar_menu = dom.createFromHTML('<nav class="nav nav-pills flex-column justify-contents-between pt-4"></nav>');
+        sidebar_menu.append(...toNodes(`
             <h5 class="small text-uppercase text-muted">${dbHeading}</h5>
             <div id="component_sidebar_databases">
                 <div class="notifications"></div>
@@ -399,6 +421,8 @@ export class Sidebars
             </div>
         `));
 
-        $("#menu_main").append(sidebar_menu);
+        const menu = dom.qs("#menu_main");
+        if (menu)
+            menu.append(sidebar_menu);
     }
 }

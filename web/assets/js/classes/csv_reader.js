@@ -17,13 +17,18 @@ export class CSVReader
 
     Read(callback)
     {
-        const file = this.file_input[0].files[0];
-    
-        if (!file)
+        // Accepts an Element, a selector or any array-like collection.
+        const input = this.file_input instanceof Element
+            ? this.file_input
+            : document.querySelector(this.file_input);
+
+        if (!input || !input.files || !input.files[0])
         {
-            callback(CSVReaderState().ERROR, window.structbxI18n ? window.structbxI18n.t('csv.select_file') : 'Please select a CSV file.');
+            callback(new CSVReaderState().ERROR, window.structbxI18n ? window.structbxI18n.t('csv.select_file') : 'Please select a CSV file.');
             return;
         }
+
+        const file = input.files[0];
     
         const separator = this.separator;
         const reader = new FileReader();

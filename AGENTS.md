@@ -42,7 +42,7 @@
 
 - `src/structbx-server.cpp` — entrypoint
 - `src/` — C++ server (controllers/, core/, handlers/, http/, query/, security/, sessions/, tools/)
-- `web/` — jQuery + Bootstrap 5 frontend (static files served by the C++ server)
+- `web/` — Vanilla JS + Bootstrap 5 frontend (static files served by the C++ server)
 - `Makefile` — central task runner for every workflow (deps, build, run, install, docs, docker, release)
 - `cmake/` — CMake modules (build, find_packages, version, source, install)
 - `conf/` — YAML config templates, DB schema (`db.sql`), SSL cert/key templates
@@ -53,7 +53,7 @@
 | Layer | Manager | Install |
 |-------|---------|---------|
 | C++ (Poco, yaml-cpp, MariaDB) | Conan or system packages | `apt install cmake g++ libssl-dev libpoco-dev libmariadb-dev libyaml-cpp-dev` |
-| JS (Bootstrap 5, jQuery) | npm | Run `npm install` in `web/` |
+| JS (Bootstrap 5) | npm | Run `npm install` in `web/` |
 
 ## Tests, lint, format
 

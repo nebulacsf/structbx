@@ -17,6 +17,8 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
+import * as dom from '../core/dom.js';
+import { showModal, hideModal } from '../core/modal.js';
 
 export class BaseController {
     constructor(){
@@ -59,15 +61,15 @@ export class BaseController {
     }
     
     bindEvents(){
-        $(document).off('click', '#logout-button').on('click', '#logout-button', (e) => {
+        dom.bind(document, 'click', '#logout-button', (e) => {
             e.preventDefault();
             this.logout();
         });
         
-        $(document).off('click', '.go-button').on('click', '.go-button', function(e){
+        dom.bind(document, 'click', '.go-button', (e) => {
             e.preventDefault();
-            let path = $(e.currentTarget).attr('go-path');
-            let hash = $(e.currentTarget).attr('go-hash');
+            const path = e.delegateTarget.getAttribute('go-path');
+            const hash = e.delegateTarget.getAttribute('go-hash');
             if(window.location.pathname == path || window.location.pathname == path + "/"){
                 location.hash = hash;
                 location.reload();
@@ -77,29 +79,29 @@ export class BaseController {
             }
         });
 
-        $(document).off('click', '.go-form-button').on('click', '.go-form-button', function(e){
+        dom.bind(document, 'click', '.go-form-button', (e) => {
             e.preventDefault();
             new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             window.location.href = `/table?identifier=${getUrlSearchParam('identifier')}`;
         });
 
         // Change current database
-        $(document).off('click', '#component_sidebar_databases .contents a').on("click", '#component_sidebar_databases .contents a', (e) => {
+        dom.bind(document, 'click', '#component_sidebar_databases .contents a', (e) => {
             e.preventDefault();
 
-            this.changeCurrentDatabase($(e.currentTarget).attr('database_id'));
+            this.changeCurrentDatabase(e.delegateTarget.getAttribute('database_id'));
         });
-        $(document).off('click', '#component_databases_selector li a').on("click", '#component_databases_selector li a', (e) => {
+        dom.bind(document, 'click', '#component_databases_selector li a', (e) => {
             e.preventDefault();
 
-            this.changeCurrentDatabase($(e.currentTarget).attr('database_id'));
+            this.changeCurrentDatabase(e.delegateTarget.getAttribute('database_id'));
         });
 
         // Click on Add Table button
-        $(document).off('click', '.table_add').on('click', '.table_add', (e) => {
+        dom.bind(document, 'click', '.table_add', (e) => {
             e.preventDefault();
-            $('#component_tables_add .notifications').html('');
-            $('#component_tables_add').modal('show');
+            dom.empty('#component_tables_add .notifications');
+            showModal('#component_tables_add');
         });
     }
 
@@ -149,11 +151,12 @@ export class BaseController {
 
     hideWithoutPermission(){
         this.readCurrentUserPermissions(() => {
-            $('[permission-endpoint]').each((index, element) => {
-                let endpoint = $(element).attr('permission-endpoint');
+            for (const element of dom.qsa('[permission-endpoint]'))
+            {
+                const endpoint = element.getAttribute('permission-endpoint');
                 if(!this.verifyUserHasPermission(endpoint))
-                    $(element).remove();
-            });
+                    element.remove();
+            }
         });
     }
 
@@ -177,11 +180,12 @@ export class BaseController {
 
     hideTablesWithoutPermission(){
         this.readCurrentUserTablePermissions(() => {
-            $('[table-identifier]').each((index, element) => {
-                let table_identifier = $(element).attr('table-identifier');
+            for (const element of dom.qsa('[table-identifier]'))
+            {
+                const table_identifier = element.getAttribute('table-identifier');
                 if(!this.verifyUserHasTablePermission(table_identifier))
-                    $(element).remove();
-            });
+                    element.remove();
+            }
         });
     }
 
@@ -200,7 +204,7 @@ export class BaseController {
             }
             
             // Setup database name
-            $("#instance_name").html(response_data.body.data[0].value);
+            dom.setHTML('#instance_name', response_data.body.data[0].value);
         });
     };
 
@@ -221,7 +225,7 @@ export class BaseController {
             }
             
             // Setup database name
-            $(".database_name").html(response_data.body.data[0].name);
+            dom.setHTML('.database_name', response_data.body.data[0].name);
 
             this.readDatabasesSelector();
         })
@@ -238,8 +242,8 @@ export class BaseController {
             // Clean
             wait_sidebar.Off_();
             wait_header.Off_();
-            $('#component_sidebar_databases .contents').html('');
-            $('#component_databases_selector').html('');
+            dom.empty('#component_sidebar_databases .contents');
+            dom.empty('#component_databases_selector');
 
             // Manage error
             const result = new ResponseManager(response_data, '');
@@ -247,7 +251,7 @@ export class BaseController {
                 return;
 
             // Store current database full data for child controllers
-            const current_db_name = $('.database_name').html();
+            const current_db_name = dom.qs('.database_name')?.textContent;
             for(const row of response_data.body.data){
                 if(row.name == current_db_name){
                     this.currentDatabaseFullData = row;
@@ -261,7 +265,7 @@ export class BaseController {
             new UIElementsCreator('#component_sidebar_databases .contents', response_data.body.data)
             .Build_((row) => {
                 let element = '';
-                if($('.database_name').html() == row.name){
+                if(current_db_name == row.name){
                     element = `
                         <div class="nav-item">
                             <a class="nav-link mb-2 active" href="#" database_id="${row.identifier}">
@@ -284,12 +288,12 @@ export class BaseController {
 
             // Results elements creator (Header)
             if(response_data.body.data.length < 2)
-                $('#component_databases_selector').append('<li class="p-2"><span class="text-white">' + structbxI18n.t('base.no_more_databases') + '</span></li>');
+                dom.appendHTML('#component_databases_selector', '<li class="p-2"><span class="text-white">' + window.structbxI18n.t('base.no_more_databases') + '</span></li>');
 
             new UIElementsCreator('#component_databases_selector', response_data.body.data)
             .Build_((row) => {
                 let element = '';
-                if($('.database_name').html() != row.name){
+                if(current_db_name != row.name){
                     element = `
                         <li>
                             <a class="dropdown-item btn btn-ligth" href="#" database_id="${row.identifier}">
@@ -319,7 +323,6 @@ export class BaseController {
 
             wait.Off_();
         });
-    
     }
 
     readCurrentUser(){
@@ -340,7 +343,7 @@ export class BaseController {
             }
             
             // Setup username logued
-            $(".username_logued").html(response_data.body.data[0].username);
+            dom.setHTML('.username_logued', response_data.body.data[0].username);
         });
     
     };
@@ -462,15 +465,15 @@ export class BaseController {
         const check = new FormChecker(e.target).Check_();
         if(!check)
         {
-            $('#component_tables_add .notifications').html('');
+            dom.empty('#component_tables_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_tables_add .notifications').Show_(window.structbxI18n.t('login.invalid_fields'));
             return;
         }
 
         // Request
-        const name = $('#component_tables_add form input[name=name]').val();
-        const description = $('#component_tables_add form textarea[name=description]').val();
+        const name = dom.value('#component_tables_add form input[name=name]');
+        const description = dom.value('#component_tables_add form textarea[name=description]');
         this.table.add(name, description).then((response_data) => {
             wait.Off_();
 
@@ -480,7 +483,7 @@ export class BaseController {
                 return;
             
             new Notification('SUCCESS').Show_(window.structbxI18n.t('start.table_created'));
-            $('#component_tables_add').modal('hide');
+            hideModal('#component_tables_add');
             tools.CleanForm('#component_tables_add form');
             f();
         });
@@ -497,8 +500,8 @@ export class BaseController {
         this.table.read(table_identifier).then((response_data) => {
             // Clean
             wait.Off_();
-            $('.table_title').html('');
-            $('.table_meta_info').remove();
+            dom.empty('.table_title');
+            dom.remove('.table_meta_info');
 
             // Manage response
             const result = new ResponseManager(response_data, '#wait_animation_page', 'target.data_add');
@@ -520,8 +523,8 @@ export class BaseController {
                 const state_text = row.state == 'active'
                     ? window.structbxI18n.t('table.state_active')
                     : window.structbxI18n.t('table.state_inactive');
-                $('.table_title').html(table_name + ' <span class="badge ' + state_badge_class + ' ms-1">' + state_text + '</span>');
-                $('.table_identifier').html("(" + identifier + ")");
+                dom.setHTML('.table_title', table_name + ' <span class="badge ' + state_badge_class + ' ms-1">' + state_text + '</span>');
+                dom.setHTML('.table_identifier', "(" + identifier + ")");
             }
         });
     }
@@ -550,8 +553,8 @@ export class BaseController {
             }
 
             // Results elements creator: Sidebar
-            $('#component_sidebar_tables .contents').html('');
-            $('#component_sidebar_tables .contents').hide();
+            dom.empty('#component_sidebar_tables .contents');
+            dom.addClass('#component_sidebar_tables .contents', 'd-none');
             let elements = [];
             for(let row of response_data.body.data){
                 elements.push(`
@@ -563,12 +566,13 @@ export class BaseController {
             }
 
             let ui_element = new UIElementsPackage('<div class="nav-item"></div>', elements).Pack_();
-            $('#component_sidebar_tables .contents').append(ui_element);
+            dom.appendHTML('#component_sidebar_tables .contents', ui_element);
 
             this.hideTablesWithoutPermission();
-            $('#component_sidebar_tables .contents').show();
-            if ($('#sidebar_table_search').val().trim() !== '') {
-                $('#sidebar_table_search').trigger('keyup');
+            dom.removeClass('#component_sidebar_tables .contents', 'd-none');
+            const search = dom.qs('#sidebar_table_search');
+            if (search && search.value.trim() !== '') {
+                dom.trigger(search, 'keyup');
             }
         });
     };

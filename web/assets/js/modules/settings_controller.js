@@ -19,6 +19,8 @@ import { FormChecker } from '../core/forms.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 import { MenuManager } from '../core/menu.js';
+import * as dom from '../core/dom.js';
+import { showModal, hideModal } from '../core/modal.js';
 
 export class SettingsController extends BaseController{
     constructor() {
@@ -121,123 +123,137 @@ export class SettingsController extends BaseController{
         super.bindEvents();
 
         // ---- INSTANCE ----
-        $(document).on('submit', '#component_instance_name_read form', (e) => {
+        dom.bind(document, 'submit', '#component_instance_name_read form', (e) => {
             e.preventDefault();
             this.modifyInstanceName();
         });
-        $(document).on('submit', '#component_instance_logo_read form', (e) => {
+        dom.bind(document, 'submit', '#component_instance_logo_read form', (e) => {
             e.preventDefault();
             this.modifyInstanceLogo();
         });
 
         // ---- USERS ----
-        $(document).on('click', '#component_users_read .add', () => {
+        dom.bind(document, 'click', '#component_users_read .add', () => {
             this.initGroupSelect('#component_users_add form select[name=id_group]', () => {
-                $('#component_users_add').modal('show');
+                showModal('#component_users_add');
             })
         });
-        $(document).on('submit', '#component_users_add form', e => this.addUser(e));
-        $(document).on('click', '#component_users_read table tbody tr', e => {
+        dom.bind(document, 'submit', '#component_users_add form', e => this.addUser(e));
+        dom.bind(document, 'click', '#component_users_read table tbody tr', e => {
             this.preModifyUser(e)
         });
-        $(document).on('submit', '#component_users_modify form', e => this.modifyUser(e));
-        $(document).on('click', '#component_users_modify .delete', e => {
+        dom.bind(document, 'submit', '#component_users_modify form', e => this.modifyUser(e));
+        dom.bind(document, 'click', '#component_users_modify .delete', e => {
             e.preventDefault();
-            const data = new FormData($('#component_users_modify form')[0]);
-            $('#component_users_delete input[name=identifier]').val(data.get('identifier'));
-            $('#component_users_delete strong.username').html(data.get('username'));
-            $('#component_users_delete').modal('show');
+            const data = new FormData(dom.qs('#component_users_modify form'));
+            dom.value('#component_users_delete input[name=identifier]', data.get('identifier'));
+            dom.setHTML('#component_users_delete strong.username', data.get('username'));
+            showModal('#component_users_delete');
         });
-        $(document).on('submit', '#component_users_delete form', e => this.deleteUser(e));
+        dom.bind(document, 'submit', '#component_users_delete form', e => this.deleteUser(e));
 
         // My Account
-        $(document).on('submit', '#component_my_account_general form', e => this.modifyCurrentUser(e));
-        $(document).on('submit', '#component_my_account_change_password form', e => this.changePassword(e));
+        dom.bind(document, 'submit', '#component_my_account_general form', e => this.modifyCurrentUser(e));
+        dom.bind(document, 'submit', '#component_my_account_change_password form', e => this.changePassword(e));
 
         // API Key
-        $(document).on('click', '#component_my_account_apikey .generate', () => this.generateApiKey());
-        $(document).on('click', '#component_my_account_apikey .revoke', () => this.revokeApiKey());
-        $(document).on('click', '#component_my_account_apikey .toggle-show', function() {
-            const input = $('#component_my_account_apikey input[name="api_key"]');
-            const icon = $(this).find('i');
-            if (input.attr('type') === 'password') {
-                input.attr('type', 'text');
-                icon.removeClass('fa-eye').addClass('fa-eye-slash');
+        dom.bind(document, 'click', '#component_my_account_apikey .generate', () => this.generateApiKey());
+        dom.bind(document, 'click', '#component_my_account_apikey .revoke', () => this.revokeApiKey());
+        dom.bind(document, 'click', '#component_my_account_apikey .toggle-show', function(e) {
+            const input = dom.qs('#component_my_account_apikey input[name="api_key"]');
+            if (!input)
+                return;
+
+            const icon = dom.qs('i', e.delegateTarget);
+            if (input.getAttribute('type') === 'password') {
+                input.setAttribute('type', 'text');
+                if (icon) {
+                    icon.classList.remove('fa-eye');
+                    icon.classList.add('fa-eye-slash');
+                }
             } else {
-                input.attr('type', 'password');
-                icon.removeClass('fa-eye-slash').addClass('fa-eye');
+                input.setAttribute('type', 'password');
+                if (icon) {
+                    icon.classList.remove('fa-eye-slash');
+                    icon.classList.add('fa-eye');
+                }
             }
         });
-        $(document).on('click', '#component_my_account_apikey .copy', function() {
-            const input = $('#component_my_account_apikey input[name="api_key"]')[0];
+        dom.bind(document, 'click', '#component_my_account_apikey .copy', function() {
+            const input = dom.qs('#component_my_account_apikey input[name="api_key"]');
+            if (!input)
+                return;
+
             input.select();
             document.execCommand('copy');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.api_key_copied') : 'API key copied to clipboard.');
         });
 
         // ---- GROUPS ----
-        $(document).on('click', '#component_groups_read .add', (e) => {
+        dom.bind(document, 'click', '#component_groups_read .add', (e) => {
             e.preventDefault();
-            $('#component_groups_add').modal('show');
+            showModal('#component_groups_add');
         });
-        $(document).on('submit', '#component_groups_add form', e => this.addGroup(e));
-        $(document).on('click', '#component_groups_read table tbody tr', e => {
+        dom.bind(document, 'submit', '#component_groups_add form', e => this.addGroup(e));
+        dom.bind(document, 'click', '#component_groups_read table tbody tr', e => {
             e.preventDefault();
             this.preModifyGroup(e);
         });
-        $(document).on('submit', '#component_groups_modify form', e => this.modifyGroup(e));
-        $(document).on('click', '#component_groups_modify .delete', e => {
+        dom.bind(document, 'submit', '#component_groups_modify form', e => this.modifyGroup(e));
+        dom.bind(document, 'click', '#component_groups_modify .delete', e => {
             e.preventDefault();
             this.preDeleteGroup();
         });
-        $(document).on('submit', '#component_groups_delete form', e => this.deleteGroup(e));
+        dom.bind(document, 'submit', '#component_groups_delete form', e => this.deleteGroup(e));
 
         // ---- DATABASES ----
-        $(document).on('click', '#component_databases_read .add', (e) => {
+        dom.bind(document, 'click', '#component_databases_read .add', (e) => {
             e.preventDefault();
-            $('#component_databases_add').modal('show');
+            showModal('#component_databases_add');
         });
-        $(document).on('submit', '#component_databases_add form', e => this.addDatabase(e));
-        $(document).on('click', '#component_databases_read table tbody tr', e => {
+        dom.bind(document, 'submit', '#component_databases_add form', e => this.addDatabase(e));
+        dom.bind(document, 'click', '#component_databases_read table tbody tr', e => {
             e.preventDefault();
             this.showDatabaseUsers(e);
         });
-        $(document).on('click', '#component_databases_users_read .add', (e) => {
+        dom.bind(document, 'click', '#component_databases_users_read .add', (e) => {
             e.preventDefault();
             this.preAddDatabaseUser();
         });
-        $(document).on('submit', '#component_databases_users_add form', e => this.addDatabaseUser(e));
-        $(document).on('click', '#component_databases_users_read table tbody tr', e => {
+        dom.bind(document, 'submit', '#component_databases_users_add form', e => this.addDatabaseUser(e));
+        dom.bind(document, 'click', '#component_databases_users_read table tbody tr', e => {
             e.preventDefault();
             this.preDeleteDatabaseUser(e);
         });
-        $(document).on('submit', '#component_databases_users_delete form', e => this.deleteDatabaseUser(e));
-        $(document).on('click', '#component_databases_modify .delete', (e) => {
+        dom.bind(document, 'submit', '#component_databases_users_delete form', e => this.deleteDatabaseUser(e));
+        dom.bind(document, 'click', '#component_databases_modify .delete', (e) => {
             e.preventDefault();
             this.preDeleteDatabase();
         });
-        $(document).on('submit', '#component_databases_modify form', e => this.modifyDatabase(e));
-        $(document).on('submit', '#component_databases_delete form', e => this.deleteDatabase(e));
-        $(document).on('input', '#component_databases_delete input[name="confirm_name"]', function() {
-            const expected = $('#component_databases_delete .database-name').text();
-            const typed = $(this).val();
-            $('#component_databases_delete button[type="submit"]').prop('disabled', typed !== expected);
+        dom.bind(document, 'submit', '#component_databases_modify form', e => this.modifyDatabase(e));
+        dom.bind(document, 'submit', '#component_databases_delete form', e => this.deleteDatabase(e));
+        dom.bind(document, 'input', '#component_databases_delete input[name="confirm_name"]', function(e) {
+            const expected = dom.qs('#component_databases_delete .database-name')?.textContent;
+            const typed = e.delegateTarget.value;
+            const submit = dom.qs('#component_databases_delete button[type="submit"]');
+            if (submit)
+                submit.disabled = typed !== expected;
         });
 
         // ---- PERMISSIONS ----
-        $(document).on('change', '#component_permissions_read select[name=id_group]', () => {
+        dom.bind(document, 'change', '#component_permissions_read select[name=id_group]', () => {
             this.readPermissions();
         });
-        $(document).on('click', '#component_permissions_read .add', (e) => {
+        dom.bind(document, 'click', '#component_permissions_read .add', (e) => {
             e.preventDefault();
             this.preAddPermission();
         });
-        $(document).on('submit', '#component_permissions_add form', e => this.addPermission(e));
-        $(document).on('click', '#component_permissions_read table tbody tr', e => {
+        dom.bind(document, 'submit', '#component_permissions_add form', e => this.addPermission(e));
+        dom.bind(document, 'click', '#component_permissions_read table tbody tr', e => {
             e.preventDefault();
             this.preDeletePermission(e);
         });
-        $(document).on('submit', '#component_permissions_delete form', e => this.deletePermission(e));
+        dom.bind(document, 'submit', '#component_permissions_delete form', e => this.deletePermission(e));
     }
 
     // --------------------------------------------------
@@ -262,7 +278,7 @@ export class SettingsController extends BaseController{
                 return;
             }
 
-            $('#component_instance_name_read input[name="name"]').val(response_data.body.data[0].value);
+            dom.value('#component_instance_name_read input[name="name"]', response_data.body.data[0].value);
         });
     }
 
@@ -271,16 +287,16 @@ export class SettingsController extends BaseController{
         let wait = new ElementState('#component_instance_name_read form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new FormChecker($('#component_instance_name_read form')[0]).Check_();
+        const check = new FormChecker(dom.qs('#component_instance_name_read form')).Check_();
         if(!check){
             wait.Off_();
-            $('#component_instance_name_read .notifications').html('');
+            dom.empty('#component_instance_name_read .notifications');
             new Notification('WARNING', 5000, '#component_instance_name_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
         // Data collection
-        const name = $('#component_instance_name_read input[name="name"]').val();
+        const name = dom.value('#component_instance_name_read input[name="name"]');
 
         // Request
         this.instance.modifyName(name).then((response_data) =>
@@ -304,16 +320,16 @@ export class SettingsController extends BaseController{
         let wait = new ElementState('#component_instance_logo_read form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Form check
-        const check = new FormChecker($('#component_instance_logo_read form')[0]).Check_();
+        const check = new FormChecker(dom.qs('#component_instance_logo_read form')).Check_();
         if(!check){
             wait.Off_();
-            $('#component_instance_logo_read .notifications').html('');
+            dom.empty('#component_instance_logo_read .notifications');
             new Notification('WARNING', 5000, '#component_instance_logo_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
         // Data collection
-        const data = new FormData($('#component_instance_logo_read form')[0]);
+        const data = new FormData(dom.qs('#component_instance_logo_read form'));
 
         // Request
         this.instance.modifyLogo(data).then((response_data) => {
@@ -343,8 +359,8 @@ export class SettingsController extends BaseController{
                 new Notification('SUCCESS', 0, '#component_users_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('response.no_results') : 'No results.');
                 return;
             }
-            $('#component_users_read .notifications').html('');
-            $('#component_users_read table tbody').html('');
+            dom.empty('#component_users_read .notifications');
+            dom.empty('#component_users_read table tbody');
             new UIElementsCreator('#component_users_read table tbody', response.body.data).Build_(row => {
                 const statusText = row.status === 'active'
                     ? (window.structbxI18n ? window.structbxI18n.t('start.active') : 'Active')
@@ -370,7 +386,7 @@ export class SettingsController extends BaseController{
                 new Notification('WARNING', 0, '#component_my_account_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.current_user_read_failed') : 'Could not access current user.');
                 return;
             }
-            $('#component_my_account_general input[name="username"]').val(response.body.data[0].username);
+            dom.value('#component_my_account_general input[name="username"]', response.body.data[0].username);
         });
     }
 
@@ -379,12 +395,12 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_my_account_general form button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const check = new FormChecker(e.target).Check_();
         if (!check) {
-            $('#component_my_account_general .notifications').html('');
+            dom.empty('#component_my_account_general .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_my_account_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const data = new FormData($('#component_my_account_general form')[0]);
+        const data = new FormData(e.target);
         this.user.modifyCurrentUsername(data.get('username')).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_my_account_general .notifications', 'target.current_user_modify');
@@ -398,18 +414,18 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_my_account_change_password form button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const check = new FormChecker(e.target).Check_();
         if (!check) {
-            $('#component_my_account_change_password .notifications').html('');
+            dom.empty('#component_my_account_change_password .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_my_account_change_password .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const data = new FormData($('#component_my_account_change_password form')[0]);
+        const data = new FormData(e.target);
         this.user.changePassword(data.get('current_password'), data.get('new_password'), data.get('new_password2')).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_my_account_change_password .notifications', 'target.password_modify');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.password_updated') : 'Password updated successfully.');
-            Tools.CleanForm($('#component_my_account_change_password form'));
+            Tools.CleanForm(e.target);
         });
     }
 
@@ -418,25 +434,25 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_users_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const check = new FormChecker(e.target).Check_();
         if (!check) {
-            $('#component_users_add .notifications').html('');
+            dom.empty('#component_users_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_users_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const data = new FormData($('#component_users_add form')[0]);
+        const data = new FormData(e.target);
         this.user.add(data.get('username'), data.get('password'), data.get('id_group')).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_users_add .notifications', 'target.users_add');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_created') : 'User created successfully.');
             this.readUsers();
-            Tools.CleanForm($('#component_users_add form'));
-            $('#component_users_add').modal('hide');
+            Tools.CleanForm(e.target);
+            hideModal('#component_users_add');
         });
     }
 
     preModifyUser(e){
-        const identifier = $(e.currentTarget).attr('user-identifier');
+        const identifier = e.delegateTarget.getAttribute('user-identifier');
         if (!identifier) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_identifier_not_found') : 'User identifier not found.');
             return;
@@ -451,13 +467,13 @@ export class SettingsController extends BaseController{
                     wait.Off_();
                     return;
                 }
-                Tools.CleanForm($('#component_users_modify form'));
-                $('#component_users_modify input[name="identifier"]').val(response.body.data[0].identifier);
-                $('#component_users_modify input[name="username"]').val(response.body.data[0].username);
-                $('#component_users_modify select[name="status"]').val(response.body.data[0].status);
-                $('#component_users_modify select[name="id_group"]').val(response.body.data[0].id_group);
+                Tools.CleanForm('#component_users_modify form');
+                dom.value('#component_users_modify input[name="identifier"]', response.body.data[0].identifier);
+                dom.value('#component_users_modify input[name="username"]', response.body.data[0].username);
+                dom.value('#component_users_modify select[name="status"]', response.body.data[0].status);
+                dom.value('#component_users_modify select[name="id_group"]', response.body.data[0].id_group);
                 wait.Off_();
-                $('#component_users_modify').modal('show');
+                showModal('#component_users_modify');
             });
         });
     }
@@ -467,33 +483,33 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_users_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const check = new FormChecker(e.target).Check_();
         if (!check) {
-            $('#component_users_modify .notifications').html('');
+            dom.empty('#component_users_modify .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_users_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const data = new FormData($('#component_users_modify form')[0]);
+        const data = new FormData(e.target);
         this.user.modify(data.get('identifier'), data.get('username'), data.get('status'), data.get('id_group'), data.get('password')).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_users_modify .notifications', 'target.users_modify');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_updated') : 'User updated successfully.');
             this.readUsers();
-            $('#component_users_modify').modal('hide');
+            hideModal('#component_users_modify');
         });
     }
 
     deleteUser(e) {
         e.preventDefault();
         const wait = new ElementState('#component_users_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
-        const identifier = $('#component_users_delete input[name=identifier]').val();
+        const identifier = dom.value('#component_users_delete input[name=identifier]');
         this.user.delete(identifier).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_users_delete .notifications', 'target.users_delete');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_deleted') : 'User deleted.');
-            $('#component_users_delete').modal('hide');
-            $('#component_users_modify').modal('hide');
+            hideModal('#component_users_delete');
+            hideModal('#component_users_modify');
             this.readUsers();
         });
     }
@@ -529,8 +545,8 @@ export class SettingsController extends BaseController{
                 new Notification('SUCCESS', 0, '#component_groups_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('response.no_results') : 'No results.');
                 return;
             }
-            $('#component_groups_read .notifications').html('');
-            $('#component_groups_read table tbody').html('');
+            dom.empty('#component_groups_read .notifications');
+            dom.empty('#component_groups_read table tbody');
             new UIElementsCreator('#component_groups_read table tbody', response.body.data).Build_(row => {
                 const elements = [
                     `<td scope="row">${row.group}</td>`
@@ -545,24 +561,24 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_groups_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const check = new FormChecker(e.target).Check_();
         if (!check) {
-            $('#component_groups_add .notifications').html('');
+            dom.empty('#component_groups_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_groups_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const group = $('#component_groups_add form input[name=group]').val();
+        const group = dom.value('#component_groups_add form input[name=group]');
         this.group.add(group).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_groups_add .notifications', 'target.groups_add');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_added') : 'Group added successfully.');
             this.readGroups();
-            Tools.CleanForm($('#component_groups_add form'));
-            $('#component_groups_add').modal('hide');
+            Tools.CleanForm(e.target);
+            hideModal('#component_groups_add');
         });
     }
     preModifyGroup(e){
-        const identifier = $(e.currentTarget).attr('group-identifier');
+        const identifier = e.delegateTarget.getAttribute('group-identifier');
         if (!identifier) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_identifier_not_found') : 'Group identifier not found.');
             return;
@@ -575,10 +591,10 @@ export class SettingsController extends BaseController{
                 new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
-            Tools.CleanForm($('#component_groups_modify form'));
-            $('#component_groups_modify input[name="identifier"]').val(response.body.data[0].identifier);
-            $('#component_groups_modify input[name="group"]').val(response.body.data[0].group);
-            $('#component_groups_modify').modal('show');
+            Tools.CleanForm('#component_groups_modify form');
+            dom.value('#component_groups_modify input[name="identifier"]', response.body.data[0].identifier);
+            dom.value('#component_groups_modify input[name="group"]', response.body.data[0].group);
+            showModal('#component_groups_modify');
             wait.Off_();
         });
     }
@@ -587,41 +603,41 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_groups_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const check = new FormChecker(e.target).Check_();
         if (!check) {
-            $('#component_groups_modify .notifications').html('');
+            dom.empty('#component_groups_modify .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_groups_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const identifier = $('#component_groups_modify form input[name=identifier]').val();
-        const group = $('#component_groups_modify form input[name=group]').val();
+        const identifier = dom.value('#component_groups_modify form input[name=identifier]');
+        const group = dom.value('#component_groups_modify form input[name=group]');
         this.group.modify(identifier, group).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_groups_modify .notifications', 'target.groups_modify');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_updated') : 'Group updated successfully.');
             this.readGroups();
-            $('#component_groups_modify').modal('hide');
+            hideModal('#component_groups_modify');
         });
     }
 
     preDeleteGroup(){
-        const data = new FormData($('#component_groups_modify form')[0]);
-        $('#component_groups_delete input[name=identifier]').val(data.get('identifier'));
-        $('#component_groups_delete strong.group').html(data.get('group'));
-        $('#component_groups_delete').modal('show');
+        const data = new FormData(dom.qs('#component_groups_modify form'));
+        dom.value('#component_groups_delete input[name=identifier]', data.get('identifier'));
+        dom.setHTML('#component_groups_delete strong.group', data.get('group'));
+        showModal('#component_groups_delete');
     }
 
     deleteGroup(e) {
         e.preventDefault();
         const wait = new ElementState('#component_groups_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
-        const identifier = $('#component_groups_delete input[name=identifier]').val();
+        const identifier = dom.value('#component_groups_delete input[name=identifier]');
         this.group.delete(identifier).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_groups_delete .notifications', 'target.groups_delete');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_deleted') : 'Group deleted.');
-            $('#component_groups_modify').modal('hide');
-            $('#component_groups_delete').modal('hide');
+            hideModal('#component_groups_modify');
+            hideModal('#component_groups_delete');
             this.readGroups();
         });
     }
@@ -634,8 +650,8 @@ export class SettingsController extends BaseController{
 
         this.database.read().then(response => {
             wait.Off_();
-            $('#component_databases_read .notifications').html('');
-            $('#component_databases_read table tbody').html('');
+            dom.empty('#component_databases_read .notifications');
+            dom.empty('#component_databases_read table tbody');
 
             const result = new ResponseManager(response, '#component_databases_read .notifications', 'target.databases_read');
             if(!result.Verify_())
@@ -666,13 +682,13 @@ export class SettingsController extends BaseController{
 
         const check = new FormChecker(e.target).Check_();
         if(!check) {
-            $('#component_databases_add .notifications').html('');
+            dom.empty('#component_databases_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_databases_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const data = new FormData($('#component_databases_add form')[0]);
+        const data = new FormData(e.target);
 
         this.database.add(data.get('name'), data.get('description')).then(response => {
             wait.Off_();
@@ -694,15 +710,15 @@ export class SettingsController extends BaseController{
 
         const check = new FormChecker(e.target).Check_();
         if(!check) {
-            $('#component_databases_modify .notifications').html('');
+            dom.empty('#component_databases_modify .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_databases_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const identifier = $('#component_databases_modify input[name="identifier"]').val();
-        const name = $('#component_databases_modify input[name="name"]').val();
-        const description = $('#component_databases_modify textarea[name="description"]').val();
+        const identifier = dom.value('#component_databases_modify input[name="identifier"]');
+        const name = dom.value('#component_databases_modify input[name="name"]');
+        const description = dom.value('#component_databases_modify textarea[name="description"]');
 
         this.database.modify(identifier, name, description).then(response => {
             wait.Off_();
@@ -717,26 +733,30 @@ export class SettingsController extends BaseController{
     }
 
     preDeleteDatabase() {
-        const identifier = $('#component_databases_modify input[name="identifier"]').val();
-        const name = $('#component_databases_modify .database-name').text();
+        const identifier = dom.value('#component_databases_modify input[name="identifier"]');
+        const name = dom.qs('#component_databases_modify .database-name')?.textContent;
         if (!identifier || !name) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
             return;
         }
-        $('#component_databases_delete input[name="identifier"]').val(identifier);
-        $('#component_databases_delete .database-name').text(name);
-        $('#component_databases_delete input[name="confirm_name"]').val('');
-        $('#component_databases_delete button[type="submit"]').prop('disabled', true);
-        $('#component_databases_delete .notifications').html('');
-        $('#component_databases_delete').modal('show');
+        dom.value('#component_databases_delete input[name="identifier"]', identifier);
+        const delete_name = dom.qs('#component_databases_delete .database-name');
+        if (delete_name)
+            delete_name.textContent = name;
+        dom.value('#component_databases_delete input[name="confirm_name"]', '');
+        const submit = dom.qs('#component_databases_delete button[type="submit"]');
+        if (submit)
+            submit.disabled = true;
+        dom.empty('#component_databases_delete .notifications');
+        showModal('#component_databases_delete');
     }
 
     deleteDatabase(e) {
         e.preventDefault();
 
-        const identifier = $('#component_databases_delete input[name="identifier"]').val();
-        const typed = $('#component_databases_delete input[name="confirm_name"]').val();
-        const expected = $('#component_databases_delete .database-name').text();
+        const identifier = dom.value('#component_databases_delete input[name="identifier"]');
+        const typed = dom.value('#component_databases_delete input[name="confirm_name"]');
+        const expected = dom.qs('#component_databases_delete .database-name')?.textContent;
 
         if (typed !== expected) {
             new Notification('WARNING', 5000, '#component_databases_delete .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'The database name does not match.');
@@ -753,9 +773,9 @@ export class SettingsController extends BaseController{
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_deleted') : 'Database deleted.');
-            $('#component_databases_delete').modal('hide');
-            $('#component_databases_modify').addClass('d-none');
-            $('#component_databases_users_read').addClass('d-none');
+            hideModal('#component_databases_delete');
+            dom.addClass('#component_databases_modify', 'd-none');
+            dom.addClass('#component_databases_users_read', 'd-none');
             this.currentDatabaseIdentifier = null;
             this.currentDatabaseName = null;
             this.currentDatabaseDescription = null;
@@ -779,9 +799,9 @@ export class SettingsController extends BaseController{
     // DATABASE USERS
     // --------------------------------------------------
     showDatabaseUsers(e){
-        const identifier = $(e.currentTarget).attr('database-identifier');
-        const name = $(e.currentTarget).attr('database-name');
-        const description = $(e.currentTarget).find('td:nth-child(4)').text().trim();
+        const identifier = e.delegateTarget.getAttribute('database-identifier');
+        const name = e.delegateTarget.getAttribute('database-name');
+        const description = dom.qs('td:nth-child(4)', e.delegateTarget)?.textContent.trim();
         if (!identifier) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
             return;
@@ -789,13 +809,17 @@ export class SettingsController extends BaseController{
         this.currentDatabaseIdentifier = identifier;
         this.currentDatabaseName = name;
         this.currentDatabaseDescription = description;
-        $('#component_databases_modify .database-name').text(name);
-        $('#component_databases_modify input[name="identifier"]').val(identifier);
-        $('#component_databases_modify input[name="name"]').val(name);
-        $('#component_databases_modify textarea[name="description"]').val(description);
-        $('#component_databases_modify').removeClass('d-none');
-        $('#component_databases_users_read .database-name').text(name);
-        $('#component_databases_users_read').removeClass('d-none');
+        const modify_name = dom.qs('#component_databases_modify .database-name');
+        if (modify_name)
+            modify_name.textContent = name;
+        dom.value('#component_databases_modify input[name="identifier"]', identifier);
+        dom.value('#component_databases_modify input[name="name"]', name);
+        dom.value('#component_databases_modify textarea[name="description"]', description);
+        dom.removeClass('#component_databases_modify', 'd-none');
+        const users_name = dom.qs('#component_databases_users_read .database-name');
+        if (users_name)
+            users_name.textContent = name;
+        dom.removeClass('#component_databases_users_read', 'd-none');
         this.readDatabaseUsers();
     }
 
@@ -806,13 +830,13 @@ export class SettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_databases_users_read .notifications', 'target.db_users_read');
             if (!result.Verify_()) return;
             if (response.body.data.length < 1) {
-                $('#component_databases_users_read table tbody').html('');
-                $('#component_databases_users_read .notifications').html('');
+                dom.empty('#component_databases_users_read table tbody');
+                dom.empty('#component_databases_users_read .notifications');
                 new Notification('SUCCESS', 0, '#component_databases_users_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
-            $('#component_databases_users_read .notifications').html('');
-            $('#component_databases_users_read table tbody').html('');
+            dom.empty('#component_databases_users_read .notifications');
+            dom.empty('#component_databases_users_read table tbody');
             new UIElementsCreator('#component_databases_users_read table tbody', response.body.data).Build_(row => {
                 const elements = [
                     `<td scope="row">${row.username}</td>`,
@@ -841,7 +865,7 @@ export class SettingsController extends BaseController{
                 }
                 select.options = tmp;
                 select.Build_('#component_databases_users_add select[name="id_user"]');
-                $('#component_databases_users_add').modal('show');
+                showModal('#component_databases_users_add');
             } catch (error) {
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.users_available_read_failed') : 'Could not access available users.');
             }
@@ -853,45 +877,45 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_databases_users_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const check = new FormChecker(e.target).Check_();
         if (!check) {
-            $('#component_databases_users_add .notifications').html('');
+            dom.empty('#component_databases_users_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_databases_users_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const id_user = $('#component_databases_users_add select[name=id_user]').val();
+        const id_user = dom.value('#component_databases_users_add select[name=id_user]');
         this.databaseUser.add(id_user, this.currentDatabaseIdentifier).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_databases_users_add .notifications', 'target.db_users_add');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_added') : 'User added successfully.');
             this.readDatabaseUsers();
-            Tools.CleanForm($('#component_databases_users_add form'));
-            $('#component_databases_users_add').modal('hide');
+            Tools.CleanForm(e.target);
+            hideModal('#component_databases_users_add');
         });
     }
 
     preDeleteDatabaseUser(e){
-        const identifier = $(e.currentTarget).attr('user-identifier');
-        const username = $(e.currentTarget).attr('user-username');
+        const identifier = e.delegateTarget.getAttribute('user-identifier');
+        const username = e.delegateTarget.getAttribute('user-username');
         if (!identifier || !username) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_info_not_found') : 'User information not found.');
             return;
         }
-        $('#component_databases_users_delete input[name=id]').val(identifier);
-        $('#component_databases_users_delete strong.username').html(username);
-        $('#component_databases_users_delete').modal('show');
+        dom.value('#component_databases_users_delete input[name=id]', identifier);
+        dom.setHTML('#component_databases_users_delete strong.username', username);
+        showModal('#component_databases_users_delete');
     }
 
     deleteDatabaseUser(e){
         e.preventDefault();
         const wait = new ElementState('#component_databases_users_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
-        const identifier = $('#component_databases_users_delete input[name=id]').val();
+        const identifier = dom.value('#component_databases_users_delete input[name=id]');
         this.databaseUser.delete(identifier, this.currentDatabaseIdentifier).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_databases_users_delete .notifications', 'target.db_users_delete');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_deleted') : 'User deleted.');
-            $('#component_databases_users_delete').modal('hide');
+            hideModal('#component_databases_users_delete');
             this.readDatabaseUsers();
         });
     }
@@ -919,7 +943,7 @@ export class SettingsController extends BaseController{
     readPermissions() {
         const wait = new ElementState('#component_permissions_read .notifications', false, 'block', new WaitAnimation().for_block);
 
-        const id_group = $('#component_permissions_read select[name=id_group]').val();
+        const id_group = dom.value('#component_permissions_read select[name=id_group]');
         if (!id_group) {
             wait.Off_();
             return;
@@ -933,14 +957,14 @@ export class SettingsController extends BaseController{
                 return;
 
             if(response.body.data.length < 1) {
-                $('#component_permissions_read table tbody').html('');
-                $('#component_permissions_read .notifications').html('');
+                dom.empty('#component_permissions_read table tbody');
+                dom.empty('#component_permissions_read .notifications');
                 new Notification('SUCCESS', 0, '#component_permissions_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
                 return;
             }
 
-            $('#component_permissions_read .notifications').html('');
-            $('#component_permissions_read table tbody').html('');
+            dom.empty('#component_permissions_read .notifications');
+            dom.empty('#component_permissions_read table tbody');
             new UIElementsCreator('#component_permissions_read table tbody', response.body.data).Build_(row => {
                 const elements = [
                     `<td scope="row">${row.title}</td>`,
@@ -953,7 +977,7 @@ export class SettingsController extends BaseController{
     }
 
     preAddPermission() {
-        const id_group = $('#component_permissions_read select[name=id_group]').val();
+        const id_group = dom.value('#component_permissions_read select[name=id_group]');
         if (!id_group) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.select_group_first') : 'You must select a group first.');
             return;
@@ -973,8 +997,8 @@ export class SettingsController extends BaseController{
                 select.options = tmp;
                 select.Build_('#component_permissions_add select[name="endpoint"]');
 
-                $('#component_permissions_add input[name=id_group]').val(id_group);
-                $('#component_permissions_add').modal('show');
+                dom.value('#component_permissions_add input[name=id_group]', id_group);
+                showModal('#component_permissions_add');
             } catch (error) {
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.endpoints_read_failed') : 'Could not access endpoints.');
             }
@@ -988,13 +1012,13 @@ export class SettingsController extends BaseController{
 
         const check = new FormChecker(e.target).Check_();
         if(!check) {
-            $('#component_permissions_add .notifications').html('');
+            dom.empty('#component_permissions_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const data = new FormData($('#component_permissions_add form')[0]);
+        const data = new FormData(e.target);
 
         this.permission.add(data.get('id_group'), data.get('endpoint')).then(response => {
             wait.Off_();
@@ -1005,22 +1029,22 @@ export class SettingsController extends BaseController{
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.permission_added') : 'Permission added successfully.');
             this.readPermissions();
-            Tools.CleanForm($('#component_permissions_add form'));
-            $('#component_permissions_add').modal('hide');
+            Tools.CleanForm(e.target);
+            hideModal('#component_permissions_add');
         });
     }
 
     preDeletePermission(e) {
-        const endpoint = $(e.currentTarget).attr('permission-endpoint');
-        const endpoint_name = $(e.currentTarget).attr('permission-endpoint-name');
+        const endpoint = e.delegateTarget.getAttribute('permission-endpoint');
+        const endpoint_name = e.delegateTarget.getAttribute('permission-endpoint-name');
         if (!endpoint) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.permission_endpoint_not_found') : 'Permission endpoint not found.');
             return;
         }
 
-        $('#component_permissions_delete input[name=endpoint]').val(endpoint);
-        $('#component_permissions_delete strong.value').html(endpoint_name);
-        $('#component_permissions_delete').modal('show');
+        dom.value('#component_permissions_delete input[name=endpoint]', endpoint);
+        dom.setHTML('#component_permissions_delete strong.value', endpoint_name);
+        showModal('#component_permissions_delete');
     }
 
     deletePermission(e) {
@@ -1028,8 +1052,8 @@ export class SettingsController extends BaseController{
 
         const wait = new ElementState('#component_permissions_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
-        const endpoint = $('#component_permissions_delete input[name=endpoint]').val();
-        const id_group = $('#component_permissions_read select[name=id_group]').val();
+        const endpoint = dom.value('#component_permissions_delete input[name=endpoint]');
+        const id_group = dom.value('#component_permissions_read select[name=id_group]');
 
         this.permission.delete(endpoint, id_group).then(response => {
             wait.Off_();
@@ -1039,7 +1063,7 @@ export class SettingsController extends BaseController{
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.permission_deleted') : 'Permission deleted.');
-            $('#component_permissions_delete').modal('hide');
+            hideModal('#component_permissions_delete');
             this.readPermissions();
         });
     }
@@ -1054,13 +1078,19 @@ export class SettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_my_account_apikey .notifications', 'target.api_key_read');
             if (!result.Verify_()) return;
 
-            const input = $('#component_my_account_apikey input[name="api_key"]');
+            const input = dom.qs('#component_my_account_apikey input[name="api_key"]');
+            if (!input)
+                return;
+
             if (response.body.data.length > 0 && response.body.data[0].api_key) {
                 const key = response.body.data[0].api_key;
                 const masked = '*'.repeat(key.length - 4) + key.slice(-4);
-                input.val(masked).data('full', key).attr('type', 'password');
+                input.value = masked;
+                input.dataset.full = key;
+                input.setAttribute('type', 'password');
             } else {
-                input.val('').data('full', '');
+                input.value = '';
+                input.dataset.full = '';
             }
         });
     }
@@ -1073,8 +1103,13 @@ export class SettingsController extends BaseController{
             if (!result.Verify_()) return;
 
             const key = response.body.api_key;
-            const input = $('#component_my_account_apikey input[name="api_key"]');
-            input.val(key).data('full', key).attr('type', 'text');
+            const input = dom.qs('#component_my_account_apikey input[name="api_key"]');
+            if (!input)
+                return;
+
+            input.value = key;
+            input.dataset.full = key;
+            input.setAttribute('type', 'text');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.api_key_generated') : 'API key generated successfully.');
         });
     }
@@ -1086,8 +1121,12 @@ export class SettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_my_account_apikey .notifications', 'target.api_key_revoke');
             if (!result.Verify_()) return;
 
-            const input = $('#component_my_account_apikey input[name="api_key"]');
-            input.val('').data('full', '');
+            const input = dom.qs('#component_my_account_apikey input[name="api_key"]');
+            if (!input)
+                return;
+
+            input.value = '';
+            input.dataset.full = '';
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.api_key_revoked') : 'API key revoked successfully.');
         });
     }

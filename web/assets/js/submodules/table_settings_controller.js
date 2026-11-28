@@ -14,6 +14,28 @@ import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
+import * as dom from '../core/dom.js';
+import { showModal, hideModal } from '../core/modal.js';
+
+// Mirrors jQuery's .text(value) on a collection that may be empty.
+function setText(target, text)
+{
+    for (const element of dom.toElements(target))
+        element.textContent = text ?? '';
+}
+
+// jQuery .show()/.hide() toggled the inline display style, not a class.
+function showElements(target)
+{
+    for (const element of dom.toElements(target))
+        element.style.display = '';
+}
+
+function hideElements(target)
+{
+    for (const element of dom.toElements(target))
+        element.style.display = 'none';
+}
 
 export class TableSettingsController extends BaseController{
     constructor() {
@@ -64,68 +86,68 @@ export class TableSettingsController extends BaseController{
     bindEvents(){
         super.bindEvents();
 
-        $(document).on('click', '.go_settings', (e) => {
+        dom.bind(document, 'click', '.go_settings', (e) => {
             e.preventDefault();
-            $('#component_settings').modal('show');
+            showModal('#component_settings');
         });
 
-        $(document).on('submit', '#component_settings_general form', e => this.modifySettings(e));
+        dom.bind(document, 'submit', '#component_settings_general form', e => this.modifySettings(e));
 
-        $(document).on('click', '#component_settings_general_delete .delete', e => {
+        dom.bind(document, 'click', '#component_settings_general_delete .delete', e => {
             e.preventDefault();
             this.preDeleteTable();
         });
 
-        $(document).on('submit', '#component_settings_delete form', e => this.deleteTable(e));
+        dom.bind(document, 'submit', '#component_settings_delete form', e => this.deleteTable(e));
 
-        $(document).on('click', '#component_settings_permissions .add', e => {
+        dom.bind(document, 'click', '#component_settings_permissions .add', e => {
             e.preventDefault();
             this.preAddPermission();
         });
 
-        $(document).on('submit', '#component_settings_permissions_add form', e => this.addPermission(e));
+        dom.bind(document, 'submit', '#component_settings_permissions_add form', e => this.addPermission(e));
 
-        $(document).on('click', '#component_settings_permissions table tbody tr', e => {
+        dom.bind(document, 'click', '#component_settings_permissions table tbody tr', e => {
             e.preventDefault();
             this.preModifyPermission(e);
         });
 
-        $(document).on('submit', '#component_settings_permissions_modify form', e => this.modifyPermission(e));
+        dom.bind(document, 'submit', '#component_settings_permissions_modify form', e => this.modifyPermission(e));
 
-        $(document).on('click', '#component_settings_permissions_modify .delete', e => {
+        dom.bind(document, 'click', '#component_settings_permissions_modify .delete', e => {
             e.preventDefault();
             this.preDeletePermission();
         });
 
-        $(document).on('submit', '#component_settings_permissions_delete form', e => this.deletePermission(e));
+        dom.bind(document, 'submit', '#component_settings_permissions_delete form', e => this.deletePermission(e));
 
-        $(document).on('click', '#component_settings_row_policies .add', e => {
+        dom.bind(document, 'click', '#component_settings_row_policies .add', e => {
             e.preventDefault();
             this.preAddRowPolicy();
         });
 
-        $(document).on('change', '#component_settings_row_policies_add select[name="target_type"]', e => this.toggleTargetIdInput(e));
-        $(document).on('change', '#component_settings_row_policies_add select[name="action_type"]', e => this.toggleFilterRows(e));
-        $(document).on('change', '#component_settings_row_policies_add .filter-column-path-container select', e => this.onPathLevelChange(e));
-        $(document).on('change', '#component_settings_row_policies_modify select[name="target_type"]', e => this.toggleTargetIdInput(e));
-        $(document).on('change', '#component_settings_row_policies_modify select[name="action_type"]', e => this.toggleFilterRows(e));
-        $(document).on('change', '#component_settings_row_policies_modify .filter-column-path-container select', e => this.onPathLevelChange(e));
+        dom.bind(document, 'change', '#component_settings_row_policies_add select[name="target_type"]', e => this.toggleTargetIdInput(e));
+        dom.bind(document, 'change', '#component_settings_row_policies_add select[name="action_type"]', e => this.toggleFilterRows(e));
+        dom.bind(document, 'change', '#component_settings_row_policies_add .filter-column-path-container select', e => this.onPathLevelChange(e));
+        dom.bind(document, 'change', '#component_settings_row_policies_modify select[name="target_type"]', e => this.toggleTargetIdInput(e));
+        dom.bind(document, 'change', '#component_settings_row_policies_modify select[name="action_type"]', e => this.toggleFilterRows(e));
+        dom.bind(document, 'change', '#component_settings_row_policies_modify .filter-column-path-container select', e => this.onPathLevelChange(e));
 
-        $(document).on('submit', '#component_settings_row_policies_add form', e => this.addRowPolicy(e));
+        dom.bind(document, 'submit', '#component_settings_row_policies_add form', e => this.addRowPolicy(e));
 
-        $(document).on('click', '#component_settings_row_policies table tbody tr', e => {
+        dom.bind(document, 'click', '#component_settings_row_policies table tbody tr', e => {
             e.preventDefault();
             this.preModifyRowPolicy(e);
         });
 
-        $(document).on('submit', '#component_settings_row_policies_modify form', e => this.modifyRowPolicy(e));
+        dom.bind(document, 'submit', '#component_settings_row_policies_modify form', e => this.modifyRowPolicy(e));
 
-        $(document).on('click', '#component_settings_row_policies_modify .delete', e => {
+        dom.bind(document, 'click', '#component_settings_row_policies_modify .delete', e => {
             e.preventDefault();
             this.preDeleteRowPolicy();
         });
 
-        $(document).on('submit', '#component_settings_row_policies_delete form', e => this.deleteRowPolicy(e));
+        dom.bind(document, 'submit', '#component_settings_row_policies_delete form', e => this.deleteRowPolicy(e));
     }
 
     readSettings(){
@@ -137,8 +159,8 @@ export class TableSettingsController extends BaseController{
         }
         this.table.read(table_identifier).then(response => {
             wait.Off_();
-            $('#component_settings_general .notifications').html('');
-            CleanForm($('#component_settings_general form'));
+            dom.empty('#component_settings_general .notifications');
+            CleanForm('#component_settings_general form');
             const result = new ResponseManager(response, '#component_settings_general .notifications', 'target.settings_general');
             if(!result.Verify_()) return;
             if(response.body.data.length < 1){
@@ -148,15 +170,14 @@ export class TableSettingsController extends BaseController{
             this.readPermissions();
             this.readRowPolicies();
             const row = response.body.data[0];
-            $('#component_settings_general input[name="name"]').val(row.name);
-            $('#component_settings_general select[name="public_form"]').val(row.public_form);
-            $('#component_settings_general textarea[name="description"]').val(row.description);
+            dom.value('#component_settings_general input[name="name"]', row.name);
+            dom.value('#component_settings_general select[name="public_form"]', row.public_form);
+            dom.value('#component_settings_general textarea[name="description"]', row.description);
+            dom.value('#component_settings_general select[name="state"]', row.state || 'active');
+            setText('#component_settings_general .table_identifier_display', row.identifier);
+            setText('#component_settings_general .table_created_at_display', row.created_at || '-');
 
-            $('#component_settings_general select[name="state"]').val(row.state || 'active');
-            $('#component_settings_general .table_identifier_display').text(row.identifier);
-            $('#component_settings_general .table_created_at_display').text(row.created_at || '-');
-
-            $('#component_settings_general span.link_form').html(`
+            dom.setHTML('#component_settings_general span.link_form', `
                 <a href="/form?identifier=${row.identifier}" target="_blank" class="mt-2 d-block form-link">
                     ${window.structbxI18n ? window.structbxI18n.t('table_settings.go_to_public_form') : 'Go to public form'}
                 </a>
@@ -167,16 +188,17 @@ export class TableSettingsController extends BaseController{
     }
 
     populateColumnDisplaySelect(table_identifier, current_value){
-        const select = $('#component_settings_general select[name="id_column_display"]');
+        const select = dom.qs('#component_settings_general select[name="id_column_display"]');
+        if(!select) return;
         const none_text = window.structbxI18n ? window.structbxI18n.t('table.settings_column_display_none') : 'None';
-        select.html(`<option value="">${none_text}</option>`);
+        dom.setHTML(select, `<option value="">${none_text}</option>`);
 
         this.tableColumn.read(table_identifier, '').then(response => {
             if(response.body.data == undefined || response.body.data.length < 1) return;
             for(const col of response.body.data){
-                select.append(`<option value="${col.identifier}">${col.name}</option>`);
+                dom.appendHTML(select, `<option value="${col.identifier}">${col.name}</option>`);
             }
-            select.val(current_value || '');
+            select.value = current_value || '';
         });
     }
 
@@ -188,7 +210,7 @@ export class TableSettingsController extends BaseController{
         const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
-            $('#component_settings_general .notifications').html('');
+            dom.empty('#component_settings_general .notifications');
             new Notification('WARNING', 5000, '#component_settings_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
@@ -200,17 +222,17 @@ export class TableSettingsController extends BaseController{
             return;
         }
 
-        const name = $('#component_settings_general input[name="name"]').val();
-        const public_form = $('#component_settings_general select[name="public_form"]').val();
-        const description = $('#component_settings_general textarea[name="description"]').val();
-        const id_column_display = $('#component_settings_general select[name="id_column_display"]').val();
-        const state = $('#component_settings_general select[name="state"]').val();
+        const name = dom.value('#component_settings_general input[name="name"]');
+        const public_form = dom.value('#component_settings_general select[name="public_form"]');
+        const description = dom.value('#component_settings_general textarea[name="description"]');
+        const id_column_display = dom.value('#component_settings_general select[name="id_column_display"]');
+        const state = dom.value('#component_settings_general select[name="state"]');
 
         this.table.modify(table_identifier, name, public_form, description, id_column_display, state).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_general .notifications', 'target.table_edit');
             if(!result.Verify_()) return;
-            $('#component_settings_general .notifications').html('');
+            dom.empty('#component_settings_general .notifications');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_updated') : 'Table updated successfully.');
             this.readSettings();
             this.readCurrentTableInfo();
@@ -219,11 +241,11 @@ export class TableSettingsController extends BaseController{
     }
 
     preDeleteTable(){
-        const table_name = $('#component_settings_general input[name="name"]').val();
-        $('#component_settings_delete strong.header').html(table_name);
-        $('#component_settings_delete strong.name').html(table_name);
-        $('#component_settings_delete .notifications').html('');
-        $('#component_settings_delete').modal('show');
+        const table_name = dom.value('#component_settings_general input[name="name"]');
+        dom.setHTML('#component_settings_delete strong.header', table_name);
+        dom.setHTML('#component_settings_delete strong.name', table_name);
+        dom.empty('#component_settings_delete .notifications');
+        showModal('#component_settings_delete');
     }
 
     deleteTable(e){
@@ -258,8 +280,8 @@ export class TableSettingsController extends BaseController{
 
         this.tablePermission.read(table_identifier).then(response => {
             wait.Off_();
-            $('#component_settings_permissions .notifications').html('');
-            $('#component_settings_permissions table tbody').html('');
+            dom.empty('#component_settings_permissions .notifications');
+            dom.empty('#component_settings_permissions table tbody');
 
             const result = new ResponseManager(response, '#component_settings_permissions .notifications', 'target.settings_permissions');
             if(!result.Verify_()) return;
@@ -302,12 +324,12 @@ export class TableSettingsController extends BaseController{
                 }
                 select.options = tmp;
                 select.Build_('#component_settings_permissions_add select[name="id_user"]');
-                $('#component_settings_permissions_add .notifications').html('');
-                $('#component_settings_permissions_add form select[name="read"]').val("1");
-                $('#component_settings_permissions_add form select[name="add"]').val("1");
-                $('#component_settings_permissions_add form select[name="modify"]').val("1");
-                $('#component_settings_permissions_add form select[name="delete"]').val("1");
-                $('#component_settings_permissions_add').modal('show');
+                dom.empty('#component_settings_permissions_add .notifications');
+                dom.value('#component_settings_permissions_add form select[name="read"]', "1");
+                dom.value('#component_settings_permissions_add form select[name="add"]', "1");
+                dom.value('#component_settings_permissions_add form select[name="modify"]', "1");
+                dom.value('#component_settings_permissions_add form select[name="delete"]', "1");
+                showModal('#component_settings_permissions_add');
             } catch(error){
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.db_users_failed') : 'Could not access database users.');
                 new Notification('WARNING', 0, '#component_settings_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.db_users_failed') : 'Could not access database users.');
@@ -322,13 +344,13 @@ export class TableSettingsController extends BaseController{
 
         const check = new FormChecker(e.target).Check_();
         if(!check){
-            $('#component_settings_permissions_add .notifications').html('');
+            dom.empty('#component_settings_permissions_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_settings_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const data = new FormData($('#component_settings_permissions_add form')[0]);
+        const data = new FormData(e.target);
         data.append('table-identifier', this.getTableIdentifier());
 
         this.tablePermission.add(data).then(response => {
@@ -337,8 +359,8 @@ export class TableSettingsController extends BaseController{
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_created') : 'Table permission created successfully.');
             this.readPermissions();
-            CleanForm($('#component_settings_permissions_add form'));
-            $('#component_settings_permissions_add').modal('hide');
+            CleanForm('#component_settings_permissions_add form');
+            hideModal('#component_settings_permissions_add');
         });
     }
 
@@ -352,7 +374,7 @@ export class TableSettingsController extends BaseController{
             return;
         }
 
-        const identifier = $(e.currentTarget).attr('permission-identifier');
+        const identifier = e.delegateTarget.getAttribute('permission-identifier');
         if(identifier == undefined){
             wait.Off_();
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_identifier_not_found') : 'Table permission identifier not found.');
@@ -372,16 +394,16 @@ export class TableSettingsController extends BaseController{
                 return;
             }
 
-            $('#component_settings_permissions_modify input[name="identifier"]').val(response.body.data[0].identifier);
-            $('#component_settings_permissions_modify input[name="id_user"]').val(response.body.data[0].username);
-            $('#component_settings_permissions_modify select[name="read"]').val(response.body.data[0].read);
-            $('#component_settings_permissions_modify select[name="add"]').val(response.body.data[0].add);
-            $('#component_settings_permissions_modify select[name="modify"]').val(response.body.data[0].modify);
-            $('#component_settings_permissions_modify select[name="delete"]').val(response.body.data[0].delete);
+            dom.value('#component_settings_permissions_modify input[name="identifier"]', response.body.data[0].identifier);
+            dom.value('#component_settings_permissions_modify input[name="id_user"]', response.body.data[0].username);
+            dom.value('#component_settings_permissions_modify select[name="read"]', response.body.data[0].read);
+            dom.value('#component_settings_permissions_modify select[name="add"]', response.body.data[0].add);
+            dom.value('#component_settings_permissions_modify select[name="modify"]', response.body.data[0].modify);
+            dom.value('#component_settings_permissions_modify select[name="delete"]', response.body.data[0].delete);
 
             wait.Off_();
-            $('#component_settings_permissions_modify form').removeClass('was-validated');
-            $('#component_settings_permissions_modify').modal('show');
+            dom.removeClass('#component_settings_permissions_modify form', 'was-validated');
+            showModal('#component_settings_permissions_modify');
         });
     }
 
@@ -392,13 +414,13 @@ export class TableSettingsController extends BaseController{
 
         const check = new FormChecker(e.target).Check_();
         if(!check){
-            $('#component_settings_permissions_modify .notifications').html('');
+            dom.empty('#component_settings_permissions_modify .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_settings_permissions_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const data = new FormData($('#component_settings_permissions_modify form')[0]);
+        const data = new FormData(e.target);
         data.append('table-identifier', this.getTableIdentifier());
 
         this.tablePermission.modify(data).then(response => {
@@ -406,16 +428,17 @@ export class TableSettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_settings_permissions_modify .notifications', 'target.table_permission_modify');
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_updated') : 'Table permission updated successfully.');
-            $('#component_settings_permissions_modify').modal('hide');
+            hideModal('#component_settings_permissions_modify');
             this.readPermissions();
         });
     }
 
     preDeletePermission(){
-        const data = new FormData($('#component_settings_permissions_modify form')[0]);
+        const form = dom.qs('#component_settings_permissions_modify form');
+        const data = form ? new FormData(form) : new FormData();
         const identifier = data.get('identifier');
-        $('#component_settings_permissions_delete input[name=identifier]').val(identifier);
-        $('#component_settings_permissions_delete').modal('show');
+        dom.value('#component_settings_permissions_delete input[name=identifier]', identifier);
+        showModal('#component_settings_permissions_delete');
     }
 
     deletePermission(e){
@@ -430,15 +453,15 @@ export class TableSettingsController extends BaseController{
             return;
         }
 
-        const identifier = $('#component_settings_permissions_delete input[name=identifier]').val();
+        const identifier = dom.value('#component_settings_permissions_delete input[name=identifier]');
 
         this.tablePermission.delete(identifier, table_identifier).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_permissions_delete .notifications', 'target.table_permission_delete');
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.permission_deleted') : 'Table permission deleted.');
-            $('#component_settings_permissions_delete').modal('hide');
-            $('#component_settings_permissions_modify').modal('hide');
+            hideModal('#component_settings_permissions_delete');
+            hideModal('#component_settings_permissions_modify');
             this.readPermissions();
         });
     }
@@ -454,8 +477,8 @@ export class TableSettingsController extends BaseController{
 
         this.rowPolicy.read(table_identifier).then(response => {
             wait.Off_();
-            $('#component_settings_row_policies .notifications').html('');
-            $('#component_settings_row_policies table tbody').html('');
+            dom.empty('#component_settings_row_policies .notifications');
+            dom.empty('#component_settings_row_policies table tbody');
 
             const result = new ResponseManager(response, '#component_settings_row_policies .notifications', 'target.settings_row_policies');
             if(!result.Verify_()) return;
@@ -467,196 +490,196 @@ export class TableSettingsController extends BaseController{
 
             const policies = response.body.data;
 
-        // Load current table columns, users, and groups in parallel
-        Promise.all([
-            this.tableColumn.read(table_identifier, ''),
-            this.user.readAll(),
-            this.group.readAll()
-        ]).then(([colResponse, userResponse, groupResponse]) => {
-            const tablesColMaps = {};
-            const currentCols = (colResponse.body && colResponse.body.data) || [];
-            tablesColMaps[table_identifier] = {};
-            for(const col of currentCols){
-                tablesColMaps[table_identifier][col.identifier] = col;
-            }
-
-            // Build user map: identifier → username
-            const userMap = {};
-            if(userResponse.body && userResponse.body.data){
-                for(const u of userResponse.body.data){
-                    userMap[u.identifier] = u.username;
+            // Load current table columns, users, and groups in parallel
+            Promise.all([
+                this.tableColumn.read(table_identifier, ''),
+                this.user.readAll(),
+                this.group.readAll()
+            ]).then(([colResponse, userResponse, groupResponse]) => {
+                const tablesColMaps = {};
+                const currentCols = (colResponse.body && colResponse.body.data) || [];
+                tablesColMaps[table_identifier] = {};
+                for(const col of currentCols){
+                    tablesColMaps[table_identifier][col.identifier] = col;
                 }
-            }
 
-            // Build group map: identifier → group name
-            const groupMap = {};
-            if(groupResponse.body && groupResponse.body.data){
-                for(const g of groupResponse.body.data){
-                    groupMap[g.identifier] = g.group;
-                }
-            }
-
-            // Iteratively load all linked table columns (for any path depth)
-            const allLoadedTables = new Set([table_identifier]);
-
-            const loadLinkedTablesIteratively = (callback) => {
-                const tablesToLoad = new Set();
-                for(const policy of policies){
-                    if(!policy.filter_column || policy.filter_column.indexOf('>') === -1) continue;
-                    const segments = policy.filter_column.split('>');
-                    let curTableId = table_identifier;
-                    for(let i = 0; i < segments.length - 1; i++){
-                        const colMeta = tablesColMaps[curTableId] && tablesColMaps[curTableId][segments[i]];
-                        if(colMeta && colMeta.link_to && !allLoadedTables.has(colMeta.link_to)){
-                            tablesToLoad.add(colMeta.link_to);
-                            allLoadedTables.add(colMeta.link_to);
-                        }
-                        if(colMeta){
-                            curTableId = colMeta.link_to || curTableId;
-                        } else {
-                            break;
-                        }
+                // Build user map: identifier → username
+                const userMap = {};
+                if(userResponse.body && userResponse.body.data){
+                    for(const u of userResponse.body.data){
+                        userMap[u.identifier] = u.username;
                     }
                 }
 
-                if(tablesToLoad.size === 0){
-                    callback();
-                    return;
+                // Build group map: identifier → group name
+                const groupMap = {};
+                if(groupResponse.body && groupResponse.body.data){
+                    for(const g of groupResponse.body.data){
+                        groupMap[g.identifier] = g.group;
+                    }
                 }
 
-                const promises = Array.from(tablesToLoad).map(linkTo => {
-                    return this.tableColumn.read(linkTo, '').then(resp => {
-                        const cols = (resp.body && resp.body.data) || [];
-                        tablesColMaps[linkTo] = {};
-                        for(const col of cols){
-                            tablesColMaps[linkTo][col.identifier] = col;
-                        }
-                    }).catch(() => {
-                        tablesColMaps[linkTo] = {};
-                    });
-                });
+                // Iteratively load all linked table columns (for any path depth)
+                const allLoadedTables = new Set([table_identifier]);
 
-                Promise.all(promises).then(() => {
-                    loadLinkedTablesIteratively(callback);
-                });
-            };
-
-            loadLinkedTablesIteratively(() => {
-                // Resolve filter_column paths for all policies
-                for(const policy of policies){
-                    if(!policy.filter_column){
-                        policy.filter_column_name_full = '';
-                        continue;
-                    }
-                    const segments = policy.filter_column.split('>');
-                    const names = [];
-                    let curTableId = table_identifier;
-                    let prevLinkToTableName = '';
-                    for(let i = 0; i < segments.length; i++){
-                        const segId = segments[i];
-                        const colMeta = tablesColMaps[curTableId] && tablesColMaps[curTableId][segId];
-                        if(colMeta){
-                            if(i === 0){
-                                names.push(colMeta.name);
-                            } else {
-                                names.push(prevLinkToTableName ? colMeta.name + ' (' + prevLinkToTableName + ')' : colMeta.name);
+                const loadLinkedTablesIteratively = (callback) => {
+                    const tablesToLoad = new Set();
+                    for(const policy of policies){
+                        if(!policy.filter_column || policy.filter_column.indexOf('>') === -1) continue;
+                        const segments = policy.filter_column.split('>');
+                        let curTableId = table_identifier;
+                        for(let i = 0; i < segments.length - 1; i++){
+                            const colMeta = tablesColMaps[curTableId] && tablesColMaps[curTableId][segments[i]];
+                            if(colMeta && colMeta.link_to && !allLoadedTables.has(colMeta.link_to)){
+                                tablesToLoad.add(colMeta.link_to);
+                                allLoadedTables.add(colMeta.link_to);
                             }
-                            prevLinkToTableName = colMeta.link_to_table_name || '';
-                            curTableId = colMeta.link_to || curTableId;
-                        } else {
-                            names.push(segId);
-                            break;
+                            if(colMeta){
+                                curTableId = colMeta.link_to || curTableId;
+                            } else {
+                                break;
+                            }
                         }
                     }
-                    policy.filter_column_name_full = names.join(' > ');
-                }
 
-                // Resolve filter_value display for selection/user column types
-                const policyResolutions = {};
-                const linkToQuerySet = new Set();
-
-                for(const policy of policies){
-                    if(policy.action_type !== 'filter' || !policy.filter_value) continue;
-                    const placeholders = ['{current_user_id}', '{current_username}', '{user_type}', '{user_group}'];
-                    if(placeholders.includes(policy.filter_value)) continue;
-
-                    const segments = policy.filter_column ? policy.filter_column.split('>') : [];
-                    let curTableId = table_identifier;
-                    let finalColType = '';
-                    let finalLinkTo = '';
-                    for(let i = 0; i < segments.length; i++){
-                        const colMeta = tablesColMaps[curTableId] && tablesColMaps[curTableId][segments[i]];
-                        if(colMeta){
-                            finalColType = colMeta.column_type || '';
-                            finalLinkTo = colMeta.link_to || '';
-                            curTableId = colMeta.link_to || curTableId;
-                        } else break;
+                    if(tablesToLoad.size === 0){
+                        callback();
+                        return;
                     }
-                    policyResolutions[policy.identifier] = {type: finalColType, linkTo: finalLinkTo};
-                    if(finalColType === 'selection' && finalLinkTo) linkToQuerySet.add(finalLinkTo);
-                }
 
-                const doRender = (optionsMap) => {
-                new UIElementsCreator('#component_settings_row_policies table tbody', policies).Build_(row => {
-                    const target_label = row.target_type == 'all'
-                        ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_target_all') : 'All')
-                        : row.target_type == 'user'
-                            ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_target_user') : 'User') + ': ' + (userMap[row.target_id] || row.target_id || '-')
-                            : row.target_type == 'group'
-                                ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_target_group') : 'Group') + ': ' + (groupMap[row.target_id] || row.target_id || '-')
-                                : row.target_type + ': ' + (row.target_id || '-');
-                    const action_label = row.action_type == 'bypass'
-                        ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_action_bypass') : 'Bypass')
-                        : (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_action_filter') : 'Filter');
-                    const columnDisplay = row.filter_column_name_full || row.filter_column_name || row.filter_column;
-                    const policyRes = policyResolutions[row.identifier] || {};
-                    let filterValueDisplay = row.filter_value;
-                    if(policyRes.type === 'selection' && policyRes.linkTo && optionsMap[policyRes.linkTo] && optionsMap[policyRes.linkTo][row.filter_value]){
-                        filterValueDisplay = optionsMap[policyRes.linkTo][row.filter_value];
-                    } else if((policyRes.type === 'user' || policyRes.type === 'current-user') && userMap[row.filter_value]){
-                        filterValueDisplay = userMap[row.filter_value];
-                    }
-                    const condition = row.action_type == 'filter'
-                        ? (columnDisplay + ' ' + row.filter_operator + ' ' + filterValueDisplay)
-                        : '-';
-                    const active = row.is_active == 1
-                        ? (window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
-                        : (window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No');
-
-                    const elements = [
-                        `<th scope="row">${row.policy_name || '-'}</th>`,
-                        `<td>${target_label}</td>`,
-                        `<td>${action_label}</td>`,
-                        `<td>${condition}</td>`,
-                        `<td>${active}</td>`
-                    ];
-                    return new UIElementsPackage(`<tr policy-identifier="${row.identifier}"></tr>`, elements).Pack_();
-                });
-                };
-
-                if(linkToQuerySet.size === 0){
-                    doRender({});
-                } else {
-                    const optionsMap = {};
-                    const promises = Array.from(linkToQuerySet).map(linkTo => {
-                        return this.table_data.readToLinkSelectionOptions(linkTo, '').then(response => {
-                            optionsMap[linkTo] = {};
-                            if(response.body.data && response.body.columns && response.body.columns.length > 1){
-                                const idCol = response.body.columns[0];
-                                const displayCol = response.body.columns[1];
-                                for(const row of response.body.data){
-                                    optionsMap[linkTo][row[idCol]] = row[displayCol] || row[idCol];
-                                }
+                    const promises = Array.from(tablesToLoad).map(linkTo => {
+                        return this.tableColumn.read(linkTo, '').then(resp => {
+                            const cols = (resp.body && resp.body.data) || [];
+                            tablesColMaps[linkTo] = {};
+                            for(const col of cols){
+                                tablesColMaps[linkTo][col.identifier] = col;
                             }
                         }).catch(() => {
-                            optionsMap[linkTo] = {};
+                            tablesColMaps[linkTo] = {};
                         });
                     });
-                    Promise.all(promises).then(() => doRender(optionsMap));
-                }
+
+                    Promise.all(promises).then(() => {
+                        loadLinkedTablesIteratively(callback);
+                    });
+                };
+
+                loadLinkedTablesIteratively(() => {
+                    // Resolve filter_column paths for all policies
+                    for(const policy of policies){
+                        if(!policy.filter_column){
+                            policy.filter_column_name_full = '';
+                            continue;
+                        }
+                        const segments = policy.filter_column.split('>');
+                        const names = [];
+                        let curTableId = table_identifier;
+                        let prevLinkToTableName = '';
+                        for(let i = 0; i < segments.length; i++){
+                            const segId = segments[i];
+                            const colMeta = tablesColMaps[curTableId] && tablesColMaps[curTableId][segId];
+                            if(colMeta){
+                                if(i === 0){
+                                    names.push(colMeta.name);
+                                } else {
+                                    names.push(prevLinkToTableName ? colMeta.name + ' (' + prevLinkToTableName + ')' : colMeta.name);
+                                }
+                                prevLinkToTableName = colMeta.link_to_table_name || '';
+                                curTableId = colMeta.link_to || curTableId;
+                            } else {
+                                names.push(segId);
+                                break;
+                            }
+                        }
+                        policy.filter_column_name_full = names.join(' > ');
+                    }
+
+                    // Resolve filter_value display for selection/user column types
+                    const policyResolutions = {};
+                    const linkToQuerySet = new Set();
+
+                    for(const policy of policies){
+                        if(policy.action_type !== 'filter' || !policy.filter_value) continue;
+                        const placeholders = ['{current_user_id}', '{current_username}', '{user_type}', '{user_group}'];
+                        if(placeholders.includes(policy.filter_value)) continue;
+
+                        const segments = policy.filter_column ? policy.filter_column.split('>') : [];
+                        let curTableId = table_identifier;
+                        let finalColType = '';
+                        let finalLinkTo = '';
+                        for(let i = 0; i < segments.length; i++){
+                            const colMeta = tablesColMaps[curTableId] && tablesColMaps[curTableId][segments[i]];
+                            if(colMeta){
+                                finalColType = colMeta.column_type || '';
+                                finalLinkTo = colMeta.link_to || '';
+                                curTableId = colMeta.link_to || curTableId;
+                            } else break;
+                        }
+                        policyResolutions[policy.identifier] = {type: finalColType, linkTo: finalLinkTo};
+                        if(finalColType === 'selection' && finalLinkTo) linkToQuerySet.add(finalLinkTo);
+                    }
+
+                    const doRender = (optionsMap) => {
+                        new UIElementsCreator('#component_settings_row_policies table tbody', policies).Build_(row => {
+                            const target_label = row.target_type == 'all'
+                                ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_target_all') : 'All')
+                                : row.target_type == 'user'
+                                    ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_target_user') : 'User') + ': ' + (userMap[row.target_id] || row.target_id || '-')
+                                    : row.target_type == 'group'
+                                        ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_target_group') : 'Group') + ': ' + (groupMap[row.target_id] || row.target_id || '-')
+                                        : row.target_type + ': ' + (row.target_id || '-');
+                            const action_label = row.action_type == 'bypass'
+                                ? (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_action_bypass') : 'Bypass')
+                                : (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_action_filter') : 'Filter');
+                            const columnDisplay = row.filter_column_name_full || row.filter_column_name || row.filter_column;
+                            const policyRes = policyResolutions[row.identifier] || {};
+                            let filterValueDisplay = row.filter_value;
+                            if(policyRes.type === 'selection' && policyRes.linkTo && optionsMap[policyRes.linkTo] && optionsMap[policyRes.linkTo][row.filter_value]){
+                                filterValueDisplay = optionsMap[policyRes.linkTo][row.filter_value];
+                            } else if((policyRes.type === 'user' || policyRes.type === 'current-user') && userMap[row.filter_value]){
+                                filterValueDisplay = userMap[row.filter_value];
+                            }
+                            const condition = row.action_type == 'filter'
+                                ? (columnDisplay + ' ' + row.filter_operator + ' ' + filterValueDisplay)
+                                : '-';
+                            const active = row.is_active == 1
+                                ? (window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
+                                : (window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No');
+
+                            const elements = [
+                                `<th scope="row">${row.policy_name || '-'}</th>`,
+                                `<td>${target_label}</td>`,
+                                `<td>${action_label}</td>`,
+                                `<td>${condition}</td>`,
+                                `<td>${active}</td>`
+                            ];
+                            return new UIElementsPackage(`<tr policy-identifier="${row.identifier}"></tr>`, elements).Pack_();
+                        });
+                    };
+
+                    if(linkToQuerySet.size === 0){
+                        doRender({});
+                    } else {
+                        const optionsMap = {};
+                        const promises = Array.from(linkToQuerySet).map(linkTo => {
+                            return this.table_data.readToLinkSelectionOptions(linkTo, '').then(response => {
+                                optionsMap[linkTo] = {};
+                                if(response.body.data && response.body.columns && response.body.columns.length > 1){
+                                    const idCol = response.body.columns[0];
+                                    const displayCol = response.body.columns[1];
+                                    for(const row of response.body.data){
+                                        optionsMap[linkTo][row[idCol]] = row[displayCol] || row[idCol];
+                                    }
+                                }
+                            }).catch(() => {
+                                optionsMap[linkTo] = {};
+                            });
+                        });
+                        Promise.all(promises).then(() => doRender(optionsMap));
+                    }
+                });
             });
         });
-    });
     }
 
     preAddRowPolicy(){
@@ -666,237 +689,240 @@ export class TableSettingsController extends BaseController{
             return;
         }
 
-        const container = $('#component_settings_row_policies_add .filter-column-path-container');
-        const hiddenInput = $('#component_settings_row_policies_add input[name="filter_column"]');
+        const container = dom.qs('#component_settings_row_policies_add .filter-column-path-container');
+        const hiddenInput = dom.qs('#component_settings_row_policies_add input[name="filter_column"]');
         this.renderColumnPathSelects(container, hiddenInput, table_identifier, '', (lastColType, lastLinkTo) => {
-            $('#component_settings_row_policies_add .notifications').html('');
-            CleanForm($('#component_settings_row_policies_add form'));
-            $('#component_settings_row_policies_add select[name="is_active"]').val("1");
-            $('#component_settings_row_policies_add select[name="priority"]').val("0");
-            $('#component_settings_row_policies_add .target-id-row').addClass('d-none');
-            $('#component_settings_row_policies_add .target-id-wrapper').html('');
-            $('#component_settings_row_policies_add select[name="target_type"]').val('all');
-            $('#component_settings_row_policies_add .filter-row').show();
+            dom.empty('#component_settings_row_policies_add .notifications');
+            CleanForm('#component_settings_row_policies_add form');
+            dom.value('#component_settings_row_policies_add select[name="is_active"]', "1");
+            dom.value('#component_settings_row_policies_add select[name="priority"]', "0");
+            dom.addClass('#component_settings_row_policies_add .target-id-row', 'd-none');
+            dom.empty('#component_settings_row_policies_add .target-id-wrapper');
+            dom.value('#component_settings_row_policies_add select[name="target_type"]', 'all');
+            showElements('#component_settings_row_policies_add .filter-row');
             this.populateFilterValueField(
-                $('#component_settings_row_policies_add .filter-value-wrapper'),
+                dom.qs('#component_settings_row_policies_add .filter-value-wrapper'),
                 '',
                 '',
                 ''
             );
-            $('#component_settings_row_policies_add').modal('show');
+            showModal('#component_settings_row_policies_add');
         });
     }
 
     populateTargetIdField(container, targetType, selectedValue){
-        container.html('');
+        if(!container) return;
+        dom.empty(container);
         if(targetType == 'all') return;
 
         if(targetType == 'user'){
-            const select = $('<select class="form-select" name="target_id" required></select>');
-            select.append('<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_user') : 'Select user...') + '</option>');
+            const select = dom.createFromHTML('<select class="form-select" name="target_id" required></select>');
+            dom.appendHTML(select, '<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_user') : 'Select user...') + '</option>');
             container.append(select);
             this.user.readAll().then(response => {
                 if(response.body.data){
                     for(const user of response.body.data){
-                        select.append(`<option value="${user.identifier}">${user.username}</option>`);
+                        dom.appendHTML(select, `<option value="${user.identifier}">${user.username}</option>`);
                     }
                 }
-                if(selectedValue) select.val(selectedValue);
+                if(selectedValue) select.value = selectedValue;
             });
         } else if(targetType == 'group'){
-            const select = $('<select class="form-select" name="target_id" required></select>');
-            select.append('<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_group') : 'Select group...') + '</option>');
+            const select = dom.createFromHTML('<select class="form-select" name="target_id" required></select>');
+            dom.appendHTML(select, '<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_group') : 'Select group...') + '</option>');
             container.append(select);
             this.group.readAll().then(response => {
                 if(response.body.data){
                     for(const group of response.body.data){
-                        select.append(`<option value="${group.identifier}">${group.group}</option>`);
+                        dom.appendHTML(select, `<option value="${group.identifier}">${group.group}</option>`);
                     }
                 }
-                if(selectedValue) select.val(selectedValue);
+                if(selectedValue) select.value = selectedValue;
             });
-            } else if(targetType == 'user_type'){
-                const select = $('<select class="form-select" name="target_id" required></select>');
-                select.append('<option value="admin">admin</option>');
-                select.append('<option value="default">default</option>');
-                container.append(select);
-                if(selectedValue) select.val(selectedValue);
-            }
-        }
-
-        populateFilterValueField(wrapper, columnType, linkTo, selectedValue){
-            wrapper.html('');
-            if(columnType == 'selection' || columnType == 'user' || columnType == 'current-user'){
-                const select = $('<select class="form-select" name="filter_value"></select>');
-                select.append('<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_value') : 'Select value or placeholder...') + '</option>');
-                select.append('<option value="{current_user_id}">{current_user_id}</option>');
-                select.append('<option value="{current_username}">{current_username}</option>');
-                select.append('<option value="{user_type}">{user_type}</option>');
-                select.append('<option value="{user_group}">{user_group}</option>');
-                select.append('<option value="" disabled>──────────</option>');
-                wrapper.append(select);
-                if(columnType == 'user' || columnType == 'current-user'){
-                    this.user.readAll().then(response => {
-                        if(response.body.data){
-                            for(const user of response.body.data){
-                                select.append(`<option value="${user.identifier}">${user.username}</option>`);
-                            }
-                        }
-                        if(selectedValue) select.val(selectedValue);
-                    });
-                } else if(columnType == 'selection' && linkTo){
-                    this.linkSelectionOptionsSimple(select, linkTo, selectedValue);
-                }
-            } else {
-                const input = $('<input type="text" class="form-control" name="filter_value" placeholder="e.g. {current_user_id}">');
-                wrapper.append(input);
-                if(selectedValue) input.val(selectedValue);
-            }
-        }
-
-        linkSelectionOptionsSimple(select, linkTo, selectedValue){
-            this.table_data.readToLinkSelectionOptions(linkTo, '').then(response => {
-                if(response.body.data && response.body.columns && response.body.columns.length > 1){
-                    const idCol = response.body.columns[0];
-                    const displayCol = response.body.columns[1];
-                    for(const row of response.body.data){
-                        select.append(`<option value="${row[idCol]}">${row[displayCol] || row[idCol]}</option>`);
-                    }
-                }
-                if(selectedValue) select.val(selectedValue);
-            });
-        }
-
-        renderColumnPathSelects(container, hiddenInput, tableIdentifier, existingPath, callback){
-            container.html('');
-            hiddenInput.val('');
-
-            const segments = existingPath ? existingPath.split('>') : [];
-            this.tableColumn.read(tableIdentifier, '').then(response => {
-                if(!response.body.data || response.body.data.length === 0){
-                    if(callback) callback('', '');
-                    return;
-                }
-                const columns = response.body.data;
-                this._buildPathLevel(container, hiddenInput, columns, tableIdentifier, segments, 0, callback);
-            });
-        }
-
-        _buildPathLevel(container, hiddenInput, columns, tableIdentifier, segments, level, callback){
-            const select = $(`<select class="form-select form-select-sm mb-1" data-level="${level}"></select>`);
-            select.append('<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_column') : 'Select column...') + '</option>');
-            for(const col of columns){
-                const selected = (segments[level] === col.identifier) ? ' selected' : '';
-                select.append(`<option value="${col.identifier}" data-column-type="${col.column_type || ''}" data-link-to="${col.link_to || ''}" data-table-name="${col.link_to_table_name || ''}"${selected}>${col.name}</option>`);
-            }
+        } else if(targetType == 'user_type'){
+            const select = dom.createFromHTML('<select class="form-select" name="target_id" required></select>');
+            dom.appendHTML(select, '<option value="admin">admin</option>');
+            dom.appendHTML(select, '<option value="default">default</option>');
             container.append(select);
-            this._updatePathAndContinue(container, hiddenInput, columns, tableIdentifier, segments, level, callback);
+            if(selectedValue) select.value = selectedValue;
         }
+    }
 
-        _updatePathAndContinue(container, hiddenInput, columns, tableIdentifier, segments, level, callback){
-            const selects = container.find('select');
-            const path = [];
-            let lastColType = '';
-            let lastLinkTo = '';
-            selects.each(function(){
-                const val = $(this).val();
-                if(val){
-                    path.push(val);
-                    const opt = $(this).find('option:selected');
-                    lastColType = opt.data('column-type') || '';
-                    lastLinkTo = opt.data('link-to') || '';
+    populateFilterValueField(wrapper, columnType, linkTo, selectedValue){
+        dom.empty(wrapper);
+        if(columnType == 'selection' || columnType == 'user' || columnType == 'current-user'){
+            const select = dom.createFromHTML('<select class="form-select" name="filter_value"></select>');
+            dom.appendHTML(select, '<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_value') : 'Select value or placeholder...') + '</option>');
+            dom.appendHTML(select, '<option value="{current_user_id}">{current_user_id}</option>');
+            dom.appendHTML(select, '<option value="{current_username}">{current_username}</option>');
+            dom.appendHTML(select, '<option value="{user_type}">{user_type}</option>');
+            dom.appendHTML(select, '<option value="{user_group}">{user_group}</option>');
+            dom.appendHTML(select, '<option value="" disabled>──────────</option>');
+            if (wrapper) wrapper.append(select);
+            if(columnType == 'user' || columnType == 'current-user'){
+                this.user.readAll().then(response => {
+                    if(response.body.data){
+                        for(const user of response.body.data){
+                            dom.appendHTML(select, `<option value="${user.identifier}">${user.username}</option>`);
+                        }
+                    }
+                    if(selectedValue) select.value = selectedValue;
+                });
+            } else if(columnType == 'selection' && linkTo){
+                this.linkSelectionOptionsSimple(select, linkTo, selectedValue);
+            }
+        } else {
+            const input = dom.createFromHTML('<input type="text" class="form-control" name="filter_value" placeholder="e.g. {current_user_id}">');
+            if (wrapper) wrapper.append(input);
+            if(selectedValue) input.value = selectedValue;
+        }
+    }
+
+    linkSelectionOptionsSimple(select, linkTo, selectedValue){
+        this.table_data.readToLinkSelectionOptions(linkTo, '').then(response => {
+            if(response.body.data && response.body.columns && response.body.columns.length > 1){
+                const idCol = response.body.columns[0];
+                const displayCol = response.body.columns[1];
+                for(const row of response.body.data){
+                    dom.appendHTML(select, `<option value="${row[idCol]}">${row[displayCol] || row[idCol]}</option>`);
                 }
-            });
-            hiddenInput.val(path.join('>'));
+            }
+            if(selectedValue) select.value = selectedValue;
+        });
+    }
 
-            const currentSelect = container.find(`select[data-level="${level}"]`);
-            if(!currentSelect.val()){
-                if(callback) callback(lastColType, lastLinkTo);
+    renderColumnPathSelects(container, hiddenInput, tableIdentifier, existingPath, callback){
+        dom.empty(container);
+        if (hiddenInput) hiddenInput.value = '';
+
+        const segments = existingPath ? existingPath.split('>') : [];
+        this.tableColumn.read(tableIdentifier, '').then(response => {
+            if(!response.body.data || response.body.data.length === 0){
+                if(callback) callback('', '');
                 return;
             }
+            const columns = response.body.data;
+            this._buildPathLevel(container, hiddenInput, columns, tableIdentifier, segments, 0, callback);
+        });
+    }
 
-            const isLastSegment = (level === segments.length - 1);
-            if(!isLastSegment && lastColType === 'selection' && lastLinkTo){
-                this.tableColumn.read(lastLinkTo, '').then(linkedResp => {
-                    if(linkedResp.body.data){
-                        this._buildPathLevel(container, hiddenInput, linkedResp.body.data, tableIdentifier, segments, level + 1, callback);
-                    }
-                });
-            } else if(level < segments.length - 1){
-                const nextTable = lastLinkTo || tableIdentifier;
-                this.tableColumn.read(nextTable, '').then(linkedResp => {
-                    if(linkedResp.body.data){
-                        this._buildPathLevel(container, hiddenInput, linkedResp.body.data, tableIdentifier, segments, level + 1, callback);
-                    }
-                });
-            } else {
-                if(callback) callback(lastColType, lastLinkTo);
+    _buildPathLevel(container, hiddenInput, columns, tableIdentifier, segments, level, callback){
+        const select = dom.createFromHTML(`<select class="form-select form-select-sm mb-1" data-level="${level}"></select>`);
+        let options_html = '<option value="">' + (window.structbxI18n ? window.structbxI18n.t('table.settings_row_policy_select_column') : 'Select column...') + '</option>';
+        for(const col of columns){
+            const selected = (segments[level] === col.identifier) ? ' selected' : '';
+            options_html += `<option value="${col.identifier}" data-column-type="${col.column_type || ''}" data-link-to="${col.link_to || ''}" data-table-name="${col.link_to_table_name || ''}"${selected}>${col.name}</option>`;
+        }
+        dom.setHTML(select, options_html);
+        if (container) container.append(select);
+        this._updatePathAndContinue(container, hiddenInput, columns, tableIdentifier, segments, level, callback);
+    }
+
+    _updatePathAndContinue(container, hiddenInput, columns, tableIdentifier, segments, level, callback){
+        const selects = dom.qsa('select', container);
+        const path = [];
+        let lastColType = '';
+        let lastLinkTo = '';
+        for(const sel of selects){
+            const val = sel.value;
+            if(val){
+                path.push(val);
+                const opt = sel.selectedOptions[0];
+                if(opt){
+                    lastColType = opt.dataset.columnType || '';
+                    lastLinkTo = opt.dataset.linkTo || '';
+                }
             }
         }
+        if (hiddenInput) hiddenInput.value = path.join('>');
 
-        onPathLevelChange(e){
-            const changedSelect = $(e.currentTarget);
-            const modal = changedSelect.closest('.modal');
-            const container = modal.find('.filter-column-path-container');
-            const hiddenInput = modal.find('input[name="filter_column"]');
-            const level = parseInt(changedSelect.data('level'));
-            const selectedOption = changedSelect.find('option:selected');
-            const columnType = selectedOption.data('column-type') || '';
-            const linkTo = selectedOption.data('link-to') || '';
+        const currentSelect = dom.qs(`select[data-level="${level}"]`, container);
+        if(!currentSelect || !currentSelect.value){
+            if(callback) callback(lastColType, lastLinkTo);
+            return;
+        }
 
-            container.find('select').each(function(){
-                if(parseInt($(this).data('level')) > level){
-                    $(this).remove();
+        const isLastSegment = (level === segments.length - 1);
+        if(!isLastSegment && lastColType === 'selection' && lastLinkTo){
+            this.tableColumn.read(lastLinkTo, '').then(linkedResp => {
+                if(linkedResp.body.data){
+                    this._buildPathLevel(container, hiddenInput, linkedResp.body.data, tableIdentifier, segments, level + 1, callback);
                 }
             });
-
-            const selects = container.find('select');
-            const path = [];
-            selects.each(function(){
-                const val = $(this).val();
-                if(val) path.push(val);
+        } else if(level < segments.length - 1){
+            const nextTable = lastLinkTo || tableIdentifier;
+            this.tableColumn.read(nextTable, '').then(linkedResp => {
+                if(linkedResp.body.data){
+                    this._buildPathLevel(container, hiddenInput, linkedResp.body.data, tableIdentifier, segments, level + 1, callback);
+                }
             });
-            hiddenInput.val(path.join('>'));
+        } else {
+            if(callback) callback(lastColType, lastLinkTo);
+        }
+    }
 
-            if(columnType === 'selection' && linkTo){
-                const tableIdentifier = this.getTableIdentifier();
-                this.tableColumn.read(tableIdentifier, '').then(response => {
-                    if(!response.body.data) return;
-                    this.tableColumn.read(linkTo, '').then(linkedResp => {
-                        if(linkedResp.body.data){
-                            this._buildPathLevel(container, hiddenInput, linkedResp.body.data, tableIdentifier, [], level + 1, (lastType, lastLink) => {
-                                const wrapper = modal.find('.filter-value-wrapper');
-                                this.populateFilterValueField(wrapper, lastType || columnType, lastLink || linkTo, '');
-                            });
-                        }
-                    });
-                });
-            } else {
-                const wrapper = modal.find('.filter-value-wrapper');
-                this.populateFilterValueField(wrapper, columnType, linkTo, '');
+    onPathLevelChange(e){
+        const changedSelect = e.delegateTarget;
+        const modal = changedSelect.closest('.modal');
+        const container = dom.qs('.filter-column-path-container', modal);
+        const hiddenInput = dom.qs('input[name="filter_column"]', modal);
+        const level = parseInt(changedSelect.dataset.level, 10);
+        const selectedOption = changedSelect.selectedOptions[0];
+        const columnType = (selectedOption && selectedOption.dataset.columnType) || '';
+        const linkTo = (selectedOption && selectedOption.dataset.linkTo) || '';
+
+        for(const sel of dom.qsa('select', container)){
+            if(parseInt(sel.dataset.level, 10) > level){
+                sel.remove();
             }
         }
 
-        toggleTargetIdInput(e){
-        const target_type = $(e.currentTarget).val();
-        const modal = $(e.currentTarget).closest('.modal');
-        const container = modal.find('.target-id-wrapper');
-        if(target_type == 'all'){
-            modal.find('.target-id-row').addClass('d-none');
-            container.html('');
+        const path = [];
+        for(const sel of dom.qsa('select', container)){
+            if(sel.value) path.push(sel.value);
+        }
+        if (hiddenInput) hiddenInput.value = path.join('>');
+
+        if(columnType === 'selection' && linkTo){
+            const tableIdentifier = this.getTableIdentifier();
+            this.tableColumn.read(tableIdentifier, '').then(response => {
+                if(!response.body.data) return;
+                this.tableColumn.read(linkTo, '').then(linkedResp => {
+                    if(linkedResp.body.data){
+                        this._buildPathLevel(container, hiddenInput, linkedResp.body.data, tableIdentifier, [], level + 1, (lastType, lastLink) => {
+                            const wrapper = dom.qs('.filter-value-wrapper', modal);
+                            this.populateFilterValueField(wrapper, lastType || columnType, lastLink || linkTo, '');
+                        });
+                    }
+                });
+            });
         } else {
-            modal.find('.target-id-row').removeClass('d-none');
+            const wrapper = dom.qs('.filter-value-wrapper', modal);
+            this.populateFilterValueField(wrapper, columnType, linkTo, '');
+        }
+    }
+
+    toggleTargetIdInput(e){
+        const target_type = e.delegateTarget.value;
+        const modal = e.delegateTarget.closest('.modal');
+        const target_rows = dom.qsa('.target-id-row', modal);
+        const container = dom.qs('.target-id-wrapper', modal);
+        if(target_type == 'all'){
+            dom.addClass(target_rows, 'd-none');
+            dom.empty(container);
+        } else {
+            dom.removeClass(target_rows, 'd-none');
             this.populateTargetIdField(container, target_type);
         }
     }
 
     toggleFilterRows(e){
-        const action_type = $(e.currentTarget).val();
-        const modal = $(e.currentTarget).closest('.modal');
+        const action_type = e.delegateTarget.value;
+        const modal = e.delegateTarget.closest('.modal');
         if(action_type == 'bypass'){
-            modal.find('.filter-row').hide();
+            hideElements(dom.qsa('.filter-row', modal));
         } else {
-            modal.find('.filter-row').show();
+            showElements(dom.qsa('.filter-row', modal));
         }
     }
 
@@ -907,13 +933,13 @@ export class TableSettingsController extends BaseController{
 
         const check = new FormChecker(e.target).Check_();
         if(!check){
-            $('#component_settings_row_policies_add .notifications').html('');
+            dom.empty('#component_settings_row_policies_add .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_settings_row_policies_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const data = new FormData($('#component_settings_row_policies_add form')[0]);
+        const data = new FormData(e.target);
         data.append('table-identifier', this.getTableIdentifier());
 
         this.rowPolicy.add(data).then(response => {
@@ -922,8 +948,8 @@ export class TableSettingsController extends BaseController{
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_created') : 'Row policy created successfully.');
             this.readRowPolicies();
-            CleanForm($('#component_settings_row_policies_add form'));
-            $('#component_settings_row_policies_add').modal('hide');
+            CleanForm('#component_settings_row_policies_add form');
+            hideModal('#component_settings_row_policies_add');
         });
     }
 
@@ -937,7 +963,7 @@ export class TableSettingsController extends BaseController{
             return;
         }
 
-        const identifier = $(e.currentTarget).attr('policy-identifier');
+        const identifier = e.delegateTarget.getAttribute('policy-identifier');
         if(identifier == undefined){
             wait.Off_();
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.policy_identifier_not_found') : 'Row policy identifier not found.');
@@ -958,48 +984,48 @@ export class TableSettingsController extends BaseController{
             }
 
             const data = response.body.data[0];
-            $('#component_settings_row_policies_modify input[name="identifier"]').val(data.identifier);
-            $('#component_settings_row_policies_modify input[name="policy_name"]').val(data.policy_name || '');
-            $('#component_settings_row_policies_modify select[name="target_type"]').val(data.target_type);
-            $('#component_settings_row_policies_modify select[name="action_type"]').val(data.action_type);
-            $('#component_settings_row_policies_modify select[name="is_active"]').val(String(data.is_active));
-            $('#component_settings_row_policies_modify input[name="priority"]').val(data.priority || 0);
+            dom.value('#component_settings_row_policies_modify input[name="identifier"]', data.identifier);
+            dom.value('#component_settings_row_policies_modify input[name="policy_name"]', data.policy_name || '');
+            dom.value('#component_settings_row_policies_modify select[name="target_type"]', data.target_type);
+            dom.value('#component_settings_row_policies_modify select[name="action_type"]', data.action_type);
+            dom.value('#component_settings_row_policies_modify select[name="is_active"]', String(data.is_active));
+            dom.value('#component_settings_row_policies_modify input[name="priority"]', data.priority || 0);
 
             if(data.target_type == 'all'){
-                $('#component_settings_row_policies_modify .target-id-row').addClass('d-none');
-                $('#component_settings_row_policies_modify .target-id-wrapper').html('');
+                dom.addClass('#component_settings_row_policies_modify .target-id-row', 'd-none');
+                dom.empty('#component_settings_row_policies_modify .target-id-wrapper');
             } else {
-                $('#component_settings_row_policies_modify .target-id-row').removeClass('d-none');
+                dom.removeClass('#component_settings_row_policies_modify .target-id-row', 'd-none');
             }
 
             if(data.action_type == 'bypass'){
-                $('#component_settings_row_policies_modify .filter-row').hide();
+                hideElements('#component_settings_row_policies_modify .filter-row');
             } else {
-                $('#component_settings_row_policies_modify .filter-row').show();
+                showElements('#component_settings_row_policies_modify .filter-row');
             }
 
-            const filterPathContainer = $('#component_settings_row_policies_modify .filter-column-path-container');
-            const filterHiddenInput = $('#component_settings_row_policies_modify input[name="filter_column"]');
+            const filterPathContainer = dom.qs('#component_settings_row_policies_modify .filter-column-path-container');
+            const filterHiddenInput = dom.qs('#component_settings_row_policies_modify input[name="filter_column"]');
             const filterPath = data.filter_column || '';
 
             this.renderColumnPathSelects(filterPathContainer, filterHiddenInput, table_identifier, filterPath, (lastColType, lastLinkTo) => {
-                $('#component_settings_row_policies_modify select[name="filter_operator"]').val(data.filter_operator || '=');
+                dom.value('#component_settings_row_policies_modify select[name="filter_operator"]', data.filter_operator || '=');
                 this.populateFilterValueField(
-                    $('#component_settings_row_policies_modify .filter-value-wrapper'),
+                    dom.qs('#component_settings_row_policies_modify .filter-value-wrapper'),
                     lastColType,
                     lastLinkTo,
                     data.filter_value || ''
                 );
 
                 this.populateTargetIdField(
-                    $('#component_settings_row_policies_modify .target-id-wrapper'),
+                    dom.qs('#component_settings_row_policies_modify .target-id-wrapper'),
                     data.target_type,
                     data.target_id || ''
                 );
 
                 wait.Off_();
-                $('#component_settings_row_policies_modify form').removeClass('was-validated');
-                $('#component_settings_row_policies_modify').modal('show');
+                dom.removeClass('#component_settings_row_policies_modify form', 'was-validated');
+                showModal('#component_settings_row_policies_modify');
             });
         });
     }
@@ -1011,13 +1037,13 @@ export class TableSettingsController extends BaseController{
 
         const check = new FormChecker(e.target).Check_();
         if(!check){
-            $('#component_settings_row_policies_modify .notifications').html('');
+            dom.empty('#component_settings_row_policies_modify .notifications');
             wait.Off_();
             new Notification('WARNING', 5000, '#component_settings_row_policies_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const data = new FormData($('#component_settings_row_policies_modify form')[0]);
+        const data = new FormData(e.target);
         data.append('table-identifier', this.getTableIdentifier());
 
         this.rowPolicy.modify(data).then(response => {
@@ -1025,16 +1051,17 @@ export class TableSettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_settings_row_policies_modify .notifications', 'target.row_policy_modify');
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_updated') : 'Row policy updated successfully.');
-            $('#component_settings_row_policies_modify').modal('hide');
+            hideModal('#component_settings_row_policies_modify');
             this.readRowPolicies();
         });
     }
 
     preDeleteRowPolicy(){
-        const data = new FormData($('#component_settings_row_policies_modify form')[0]);
+        const form = dom.qs('#component_settings_row_policies_modify form');
+        const data = form ? new FormData(form) : new FormData();
         const identifier = data.get('identifier');
-        $('#component_settings_row_policies_delete input[name=identifier]').val(identifier);
-        $('#component_settings_row_policies_delete').modal('show');
+        dom.value('#component_settings_row_policies_delete input[name=identifier]', identifier);
+        showModal('#component_settings_row_policies_delete');
     }
 
     deleteRowPolicy(e){
@@ -1049,15 +1076,15 @@ export class TableSettingsController extends BaseController{
             return;
         }
 
-        const identifier = $('#component_settings_row_policies_delete input[name=identifier]').val();
+        const identifier = dom.value('#component_settings_row_policies_delete input[name=identifier]');
 
         this.rowPolicy.delete(identifier, table_identifier).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_row_policies_delete .notifications', 'target.row_policy_delete');
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.row_policy_deleted') : 'Row policy deleted.');
-            $('#component_settings_row_policies_delete').modal('hide');
-            $('#component_settings_row_policies_modify').modal('hide');
+            hideModal('#component_settings_row_policies_delete');
+            hideModal('#component_settings_row_policies_modify');
             this.readRowPolicies();
         });
     }

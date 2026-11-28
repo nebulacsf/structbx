@@ -16,6 +16,8 @@ import { FormChecker } from '../core/forms.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsCreator } from '../core/ui.js';
 import { createSortable } from '../core/sortable.js';
+import * as dom from '../core/dom.js';
+import { showModal, hideModal } from '../core/modal.js';
 
 export class ColumnsController extends BaseController{
     constructor(onChangedCallback = () => {}) {
@@ -98,81 +100,97 @@ export class ColumnsController extends BaseController{
         });
 
         // Set visible column in view
-        $(document).on('change'
+        dom.bind(document, 'change'
             ,`#component_columns_read .contents input.form-check-input`, (e) => {
                 this.setVisible(e);
         });
 
         // Column type selection on/off
         const change_column_type = (target) => {
-            if($(`${target} select[name=column_type]`).val() == ColumnType.Selection)
+            const link_to_tr = dom.qs(`${target} .link_to_tr`);
+            const link_to_select = dom.qs(`${target} form select[name="link_to"]`);
+            if(dom.value(`${target} select[name=column_type]`) == ColumnType.Selection)
             {
-                $(`${target} .link_to_tr`).removeClass('d-none');
-                $(`${target} form select[name="link_to"]`).prop('disabled', false);
+                if(link_to_tr)
+                    link_to_tr.classList.remove('d-none');
+                if(link_to_select)
+                    link_to_select.disabled = false;
             } else {
-                $(`${target} .link_to_tr`).addClass('d-none');
-                $(`${target} form select[name="link_to"]`).val("");
-                $(`${target} form select[name="link_to"]`).prop('disabled', true);
+                if(link_to_tr)
+                    link_to_tr.classList.add('d-none');
+                if(link_to_select)
+                {
+                    link_to_select.value = "";
+                    link_to_select.disabled = true;
+                }
             }
         }
-        $(document).on('change', `#component_columns_add select[name=column_type]`, () => {
+        dom.bind(document, 'change', `#component_columns_add select[name=column_type]`, () => {
             change_column_type('#component_columns_add');
         });
-        $(document).on('change', `#component_columns_modify select[name=column_type]`, () => {
+        dom.bind(document, 'change', `#component_columns_modify select[name=column_type]`, () => {
             change_column_type('#component_columns_modify');
         });
 
         // Click on Add Button
         const read_table_columns_add = () => {
-            $('#component_columns_add .notifications').html('');
-            $('#component_columns_add form select[name="id_column_type"]').val("1");
-            $('#component_columns_add form select[name="link_to"]').val("");
-            $('#component_columns_add form select[name="link_to"]').prop('disabled', true);
-            $('#component_columns_add').modal('show');
+            dom.empty('#component_columns_add .notifications');
+            dom.value('#component_columns_add form select[name="id_column_type"]', "1");
+            const link_to_add = dom.qs('#component_columns_add form select[name="link_to"]');
+            if(link_to_add)
+            {
+                link_to_add.value = "";
+                link_to_add.disabled = true;
+            }
+            showModal('#component_columns_add');
         }
 
-        $('#component_columns_read .add').click(() => read_table_columns_add());
-        $('a.column_add').click(() => read_table_columns_add());
+        dom.bind(document, 'click', '#component_columns_read .add', () => {
+            read_table_columns_add();
+        });
+        dom.bind(document, 'click', 'a.column_add', () => {
+            read_table_columns_add();
+        });
 
         // Add Column
-        $('#component_columns_add form').submit((e) => {
+        dom.bind(document, 'submit', '#component_columns_add form', (e) => {
             e.preventDefault();
             this.add(e);
         });
 
         // Read column to modify
-        $(document).on("click", '#component_columns_read a', (e) => {
+        dom.bind(document, 'click', '#component_columns_read a', (e) => {
             e.preventDefault();
             this.preModify(e);
         });
 
         // Modify column
-        $('#component_columns_modify form').submit((e) => {
+        dom.bind(document, 'submit', '#component_columns_modify form', (e) => {
             e.preventDefault();
             this.modify(e);
         });
         
         // Read column to Delete
-        $('#component_columns_modify .delete').click((e) => {
+        dom.bind(document, 'click', '#component_columns_modify .delete', (e) => {
             e.preventDefault();
             this.preDelete();
         });
         
         // Delete column
-        $('#component_columns_delete form').submit((e) => {
+        dom.bind(document, 'submit', '#component_columns_delete form', (e) => {
             e.preventDefault();
             this.delete();
         });
 
         // Generic confirm modal
-        $(document).on('click', '#component_confirm_modal .confirm-yes', function() {
+        dom.bind(document, 'click', '#component_confirm_modal .confirm-yes', function() {
             if(typeof window._confirmCallback === 'function') {
                 window._confirmCallback();
                 window._confirmCallback = null;
             }
-            $('#component_confirm_modal').modal('hide');
+            hideModal('#component_confirm_modal');
         });
-        $('#component_confirm_modal').on('hidden.bs.modal', function() {
+        dom.on('#component_confirm_modal', 'hidden.bs.modal', function() {
             window._confirmCallback = null;
         });
     }
@@ -194,8 +212,8 @@ export class ColumnsController extends BaseController{
             this.tableColumn.read(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) => {
                 // Clean
                 wait.Off_();
-                $('#component_columns_read .notifications').html('');
-                $(`#component_columns_read .contents`).html('');
+                dom.empty('#component_columns_read .notifications');
+                dom.empty('#component_columns_read .contents');
 
                 // Manage response
                 const result = new ResponseManager(response_data, '#component_columns_read .notifications', 'target.columns_read');
@@ -209,8 +227,8 @@ export class ColumnsController extends BaseController{
                 }
 
                 // Results elements creator
-                $('#component_columns_read .notifications').html('');
-                $(`#component_columns_read .contents`).html('');
+                dom.empty('#component_columns_read .notifications');
+                dom.empty('#component_columns_read .contents');
 
                 new UIElementsCreator(`#component_columns_read .contents`, response_data.body.data).Build_((row) =>{
                     let table_icon = new TableElements(row.column_type, undefined, '').GetIcon_();
@@ -254,19 +272,19 @@ export class ColumnsController extends BaseController{
         // Form check
         const check = new FormChecker(e.target).Check_();
         if(!check){
-            $('#component_columns_add .notifications').html('');
+            dom.empty('#component_columns_add .notifications');
             wait.Off_();
             this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
         // Data collection
-        const column_name = $('#component_columns_add input[name=name]').val();
-        const column_type = $('#component_columns_add select[name=column_type]').val();
-        const description = $('#component_columns_add textarea[name=description]').val();
-        const required = $('#component_columns_add select[name=required]').val();
-        const default_value = $('#component_columns_add input[name=default_value]').val();
-        const link_to = $('#component_columns_add select[name=link_to]').val();
+        const column_name = dom.value('#component_columns_add input[name=name]');
+        const column_type = dom.value('#component_columns_add select[name=column_type]');
+        const description = dom.value('#component_columns_add textarea[name=description]');
+        const required = dom.value('#component_columns_add select[name=required]');
+        const default_value = dom.value('#component_columns_add input[name=default_value]');
+        const link_to = dom.value('#component_columns_add select[name=link_to]');
 
         // Verify if column type is selection then link_to is required
         if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined)){
@@ -286,16 +304,16 @@ export class ColumnsController extends BaseController{
                 return;
 
             this.notification.ok.Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_created') : 'Column created successfully.');
-            $('#component_columns_add').modal('hide');
-            Tools.CleanForm($('#component_columns_add form'));
+            hideModal('#component_columns_add');
+            Tools.CleanForm('#component_columns_add form');
             this.read();
             this.onChanged();
         });
     }
 
     setVisible(e){
-        let column_identifier = $(e.target).attr('column-identifier');
-        let visible = $(e.target)[0].checked;
+        let column_identifier = e.delegateTarget.getAttribute('column-identifier');
+        let visible = e.delegateTarget.checked;
 
         // Request
         this.tableColumn.modifyVisible(column_identifier, this.getViewIdentifier(), visible ? 1 : 0).then((response_data) => {
@@ -327,7 +345,7 @@ export class ColumnsController extends BaseController{
         let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Get ID
-        let identifier = $(e.currentTarget).attr('column-identifier');
+        let identifier = e.delegateTarget.getAttribute('column-identifier');
         if(identifier == undefined){
             wait.Off_();
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_identifier_not_found') : 'Column identifier not found.');
@@ -335,7 +353,7 @@ export class ColumnsController extends BaseController{
         }
 
         // Request
-        $('#component_data_modify table tbody').html('');
+        dom.empty('#component_data_modify table tbody');
         this.tableColumn.readByIdentifier(identifier, this.getTableIdentifier()).then((response_data) => {
             // Manage response
             const result = new ResponseManager(response_data, '', 'target.columns_modify');
@@ -349,22 +367,27 @@ export class ColumnsController extends BaseController{
             }
 
             // Set data
-            $('#component_columns_modify .identifier').text(response_data.body.data[0].identifier);
-            $('#component_columns_modify input[name="identifier"]').val(response_data.body.data[0].identifier);
-            $('#component_columns_modify input[name="name"]').val(response_data.body.data[0].name);
-            $('#component_columns_modify select[name="required"]').val(response_data.body.data[0].required);
-            $('#component_columns_modify input[name="position"]').val(response_data.body.data[0].position);
-            $('#component_columns_modify input[name="default_value"]').val(response_data.body.data[0].default_value);
-            $('#component_columns_modify textarea[name="description"]').val(response_data.body.data[0].description);
-            $('#component_columns_modify select[name="column_type"]').val(response_data.body.data[0].column_type);
-            $('#component_columns_modify select[name="column_type"]').data('old-type', response_data.body.data[0].column_type);
-            $('#component_columns_modify select[name="link_to"]').val(response_data.body.data[0].link_to);
-            if(response_data.body.data[0].link_to == "")
-                $('#component_columns_modify form select[name="link_to"]').prop('disabled', true);
+            const identifier_label = dom.qs('#component_columns_modify .identifier');
+            if(identifier_label)
+                identifier_label.textContent = response_data.body.data[0].identifier;
+            dom.value('#component_columns_modify input[name="identifier"]', response_data.body.data[0].identifier);
+            dom.value('#component_columns_modify input[name="name"]', response_data.body.data[0].name);
+            dom.value('#component_columns_modify select[name="required"]', response_data.body.data[0].required);
+            dom.value('#component_columns_modify input[name="position"]', response_data.body.data[0].position);
+            dom.value('#component_columns_modify input[name="default_value"]', response_data.body.data[0].default_value);
+            dom.value('#component_columns_modify textarea[name="description"]', response_data.body.data[0].description);
+            const type_select = dom.qs('#component_columns_modify select[name="column_type"]');
+            if(type_select)
+                type_select.dataset.oldType = response_data.body.data[0].column_type;
+            dom.value('#component_columns_modify select[name="column_type"]', response_data.body.data[0].column_type);
+            dom.value('#component_columns_modify select[name="link_to"]', response_data.body.data[0].link_to);
+            const link_to_modify = dom.qs('#component_columns_modify form select[name="link_to"]');
+            if(response_data.body.data[0].link_to == "" && link_to_modify)
+                link_to_modify.disabled = true;
 
             wait.Off_();
-            $('#component_columns_modify form').removeClass('was-validated');
-            $('#component_columns_modify').modal('show');
+            dom.removeClass('#component_columns_modify form', 'was-validated');
+            showModal('#component_columns_modify');
         });
     }
 
@@ -377,19 +400,19 @@ export class ColumnsController extends BaseController{
         const check = new FormChecker(e.target).Check_();
         if(!check){
             wait.Off_();
-            $('#component_columns_modify .notifications').html('');
+            dom.empty('#component_columns_modify .notifications');
             new Notification('WARNING', 5000, '#component_columns_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
         // Data collection
-        const identifier = $('#component_columns_modify input[name=identifier]').val();
-        const column_name = $('#component_columns_modify input[name=name]').val();
-        const column_type = $('#component_columns_modify select[name=column_type]').val();
-        const description = $('#component_columns_modify textarea[name=description]').val();
-        const required = $('#component_columns_modify select[name=required]').val();
-        const default_value = $('#component_columns_modify input[name=default_value]').val();
-        const link_to = $('#component_columns_modify select[name=link_to]').val();
+        const identifier = dom.value('#component_columns_modify input[name=identifier]');
+        const column_name = dom.value('#component_columns_modify input[name=name]');
+        const column_type = dom.value('#component_columns_modify select[name=column_type]');
+        const description = dom.value('#component_columns_modify textarea[name=description]');
+        const required = dom.value('#component_columns_modify select[name=required]');
+        const default_value = dom.value('#component_columns_modify input[name=default_value]');
+        const link_to = dom.value('#component_columns_modify select[name=link_to]');
 
         // Verify if column type is selection then link_to is required
         if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined)){
@@ -420,13 +443,13 @@ export class ColumnsController extends BaseController{
                     return;
 
                 new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
-                const oldType = $('#component_columns_modify select[name="column_type"]').data('old-type');
+                const oldType = dom.qs('#component_columns_modify select[name="column_type"]')?.dataset.oldType;
                 if(oldType && oldType !== column_type){
                     new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
                         window.structbxI18n ? window.structbxI18n.t('columns.type_change_filters_warning') : 'Some filters on this column may have been deactivated due to the type change.'
                     );
                 }
-                $('#component_columns_modify').modal('hide');
+                hideModal('#component_columns_modify');
                 this.onChanged();
                 this.read();
             });
@@ -443,10 +466,16 @@ export class ColumnsController extends BaseController{
                 let message = window.structbxI18n ? window.structbxI18n.t('columns.type_change_data_loss_warning') : 'Changing the column type may cause data loss. Existing data could be truncated or lost. Do you want to continue?';
                 let yesText = window.structbxI18n ? window.structbxI18n.t('base.confirm_continue') : 'Continue';
                 window._confirmCallback = resendWithConfirm;
-                $('#component_confirm_modal .confirm-title-text').text(title);
-                $('#component_confirm_modal .confirm-message').text(message);
-                $('#component_confirm_modal .confirm-yes-text').text(yesText);
-                $('#component_confirm_modal').modal('show');
+                const title_el = dom.qs('#component_confirm_modal .confirm-title-text');
+                if(title_el)
+                    title_el.textContent = title;
+                const message_el = dom.qs('#component_confirm_modal .confirm-message');
+                if(message_el)
+                    message_el.textContent = message;
+                const yes_el = dom.qs('#component_confirm_modal .confirm-yes-text');
+                if(yes_el)
+                    yes_el.textContent = yesText;
+                showModal('#component_confirm_modal');
                 return;
             }
 
@@ -456,13 +485,13 @@ export class ColumnsController extends BaseController{
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
-            const oldType = $('#component_columns_modify select[name="column_type"]').data('old-type');
+            const oldType = dom.qs('#component_columns_modify select[name="column_type"]')?.dataset.oldType;
             if(oldType && oldType !== column_type){
                 new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
                     window.structbxI18n ? window.structbxI18n.t('columns.type_change_filters_warning') : 'Some filters on this column may have been deactivated due to the type change.'
                 );
             }
-            $('#component_columns_modify').modal('hide');
+            hideModal('#component_columns_modify');
             this.onChanged();
             this.read();
         });
@@ -474,13 +503,13 @@ export class ColumnsController extends BaseController{
         let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Data
-        const identifier = $('#component_columns_modify input[name=identifier]').val();
-        const name = $('#component_columns_modify input[name=name]').val();
+        const identifier = dom.value('#component_columns_modify input[name=identifier]');
+        const name = dom.value('#component_columns_modify input[name=name]');
 
         // Setup data to delete
-        $('#component_columns_delete input[name=identifier]').val(identifier);
-        $('#component_columns_delete strong.name').html(name);
-        $('#component_columns_delete').modal('show');
+        dom.value('#component_columns_delete input[name=identifier]', identifier);
+        dom.setHTML('#component_columns_delete strong.name', name);
+        showModal('#component_columns_delete');
         wait.Off_();
     }
 
@@ -490,7 +519,7 @@ export class ColumnsController extends BaseController{
         let wait = new ElementState('#component_columns_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         // Data
-        const identifier = $('#component_columns_delete input[name=identifier]').val();
+        const identifier = dom.value('#component_columns_delete input[name=identifier]');
 
         // Request
         this.tableColumn.delete(identifier, this.getTableIdentifier()).then((response_data) =>
@@ -503,8 +532,8 @@ export class ColumnsController extends BaseController{
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_deleted') : 'Column deleted.');
-            $('#component_columns_delete').modal('hide');
-            $('#component_columns_modify').modal('hide');
+            hideModal('#component_columns_delete');
+            hideModal('#component_columns_modify');
             this.read();
             this.onChanged();
         });

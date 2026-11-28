@@ -9,6 +9,8 @@ import { TableColumn } from '../models/TableColumn.js';
 import { getUrlSearchParam } from '../core/utils.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
+import * as dom from '../core/dom.js';
+import { showModal } from '../core/modal.js';
 
 export class DataImportController extends BaseController{
     constructor() {
@@ -26,25 +28,25 @@ export class DataImportController extends BaseController{
     }
 
     bindEvents(){
-        $(document).on('click', '.data_import', (e) => {
+        dom.bind(document, 'click', '.data_import', (e) => {
             e.preventDefault();
-            $('#component_data_import').modal('show');
+            showModal('#component_data_import');
         });
 
-        $(document).on('change', '#component_data_import input[name=file]', () => this.readFile());
-        $(document).on('change', '#component_data_import select[name=separator]', () => this.readFile());
-        $(document).on('change', '#component_data_import select.column', () => this.previsualizeData());
+        dom.bind(document, 'change', '#component_data_import input[name=file]', () => this.readFile());
+        dom.bind(document, 'change', '#component_data_import select[name=separator]', () => this.readFile());
+        dom.bind(document, 'change', '#component_data_import select.column', () => this.previsualizeData());
 
-        $(document).on('submit', '#component_data_import form', e => this.submitImport(e));
+        dom.bind(document, 'submit', '#component_data_import form', e => this.submitImport(e));
     }
 
     readFile(){
-        const file = $('#component_data_import input[name=file]');
-        const separator = $('#component_data_import select[name=separator]').val();
+        const file_input = dom.qs('#component_data_import input[name=file]');
+        const separator = dom.value('#component_data_import select[name=separator]');
 
-        new CSVReader(file, separator).Read((state, data) => {
+        new CSVReader(file_input, separator).Read((state, data) => {
             if(state == "ERROR"){
-                $('#component_data_import .notifications').html('');
+                dom.empty('#component_data_import .notifications');
                 new Notification('WARNING', 5000, '#component_data_import .notifications').Show_(data);
                 return;
             }
@@ -55,7 +57,7 @@ export class DataImportController extends BaseController{
     }
 
     setupMapColumns(){
-        $('#component_data_import table.map tbody').html('');
+        dom.empty('#component_data_import table.map tbody');
 
         const view_identifier = getUrlSearchParam('v');
         this.tableColumn.read(this.getTableIdentifier(), view_identifier || '').then(response => {
@@ -68,19 +70,24 @@ export class DataImportController extends BaseController{
             options += `<option value="">${window.structbxI18n ? window.structbxI18n.t('import.skip') : '-- SKIP --'}</option>`;
 
             for(const header of Object.keys(this.file_data[0])){
-                const select = $(`<select class="form-select column" name="${header}">${options}</select>`);
-                $(select).find('option').each(function(){
-                    if(header.toLowerCase() == this.text.toLowerCase()){
-                        $(select).val(this.value);
-                        return false;
-                    }
-                });
-                if($(select).val() == undefined) $(select).val('');
+                const select = dom.createFromHTML(`<select class="form-select column" name="${header}">${options}</select>`);
 
-                const row = $('<tr></tr>');
-                row.append(`<th scope="row">${header}</th>`);
-                row.append($('<td></td>').append(select));
-                $('#component_data_import table.map tbody').append(row);
+                // Preselect the target column whose name matches the CSV header
+                for (const option of dom.qsa('option', select))
+                {
+                    if (header.toLowerCase() == option.textContent.toLowerCase())
+                    {
+                        select.value = option.value;
+                        break;
+                    }
+                }
+
+                const row = dom.createFromHTML('<tr></tr>');
+                dom.appendHTML(row, `<th scope="row">${header}</th>`);
+                const cell = dom.createFromHTML('<td></td>');
+                cell.append(select);
+                dom.appendHTML(row, cell);
+                dom.appendHTML('#component_data_import table.map tbody', row);
             }
 
             this.previsualizeData();
@@ -88,17 +95,19 @@ export class DataImportController extends BaseController{
     }
 
     previsualizeData(){
-        $('#component_data_import table.previsualization thead tr').html('');
-        $('#component_data_import table.previsualization tbody').html('');
+        dom.empty('#component_data_import table.previsualization thead tr');
+        dom.empty('#component_data_import table.previsualization tbody');
         this.map_columns.sources = [];
         this.map_columns.map = {};
 
-        $('#component_data_import .map .column').each((i, element) => {
-            if($(element).val() == '') return;
-            const source = $(element).attr('name');
+        for (const element of dom.qsa('#component_data_import .map .column'))
+        {
+            if (element.value == '')
+                continue;
+            const source = element.getAttribute('name');
             this.map_columns.sources.push(source);
-            this.map_columns.map[source] = $(element).val();
-        });
+            this.map_columns.map[source] = element.value;
+        }
 
         let cont = 0;
         for(const row of this.file_data){
@@ -113,7 +122,7 @@ export class DataImportController extends BaseController{
                         headers += `<th>${window.structbxI18n ? window.structbxI18n.t('import.preview_header', {source: header, target: target_name}) : `${header} -> ${target_name}`}</th>`;
                     }
                 }
-                $('#component_data_import table.previsualization thead tr').append(headers);
+                dom.appendHTML('#component_data_import table.previsualization thead tr', headers);
             }
 
             let elements = '';
@@ -121,7 +130,7 @@ export class DataImportController extends BaseController{
                 if(this.map_columns.sources.includes(header))
                     elements += `<td>${row[header]}</td>`;
             }
-            $('#component_data_import table.previsualization tbody').append(`<tr>${elements}</tr>`);
+            dom.appendHTML('#component_data_import table.previsualization tbody', `<tr>${elements}</tr>`);
             cont++;
         }
     }
@@ -142,7 +151,7 @@ export class DataImportController extends BaseController{
     submitImport(e){
         e.preventDefault();
 
-        $('#component_data_import_message .contents').html('');
+        dom.empty('#component_data_import_message .contents');
 
         const wait = new ElementState('#component_data_import form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
@@ -164,13 +173,15 @@ export class DataImportController extends BaseController{
             const result = new ResponseManager(response, '#component_data_import .notifications', 'target.data_import');
             if(!result.Verify_()) return;
 
-            CleanForm($('#component_data_import form'));
-            $('#component_data_reload').click();
-            $('#component_data_import_message').modal('show');
-            $('#component_data_import_message .contents').append($(`<p>${window.structbxI18n ? window.structbxI18n.t('import.message', {message: response.body.message}) : 'Message: ' + response.body.message}</p>`));
-            $('#component_data_import_message .contents').append($(`<p>${window.structbxI18n ? window.structbxI18n.t('import.saved', {saved: response.body.saved}) : 'Total saved: ' + response.body.saved}</p>`));
-            $('#component_data_import_message .contents').append($(`<p>${window.structbxI18n ? window.structbxI18n.t('import.errors', {errors: response.body.errors}) : 'Total not saved: ' + response.body.errors}</p>`));
-            $('#component_data_import_message .contents').append($(`<p>${window.structbxI18n ? window.structbxI18n.t('import.error_lines', {error_lines: response.body.error_lines}) : 'Rows not saved: ' + response.body.error_lines}</p>`));
+            CleanForm(dom.qs('#component_data_import form'));
+            const reload = dom.qs('#component_data_reload');
+            if (reload)
+                reload.click();
+            showModal('#component_data_import_message');
+            dom.appendHTML('#component_data_import_message .contents', `<p>${window.structbxI18n ? window.structbxI18n.t('import.message', {message: response.body.message}) : 'Message: ' + response.body.message}</p>`);
+            dom.appendHTML('#component_data_import_message .contents', `<p>${window.structbxI18n ? window.structbxI18n.t('import.saved', {saved: response.body.saved}) : 'Total saved: ' + response.body.saved}</p>`);
+            dom.appendHTML('#component_data_import_message .contents', `<p>${window.structbxI18n ? window.structbxI18n.t('import.errors', {errors: response.body.errors}) : 'Total not saved: ' + response.body.errors}</p>`);
+            dom.appendHTML('#component_data_import_message .contents', `<p>${window.structbxI18n ? window.structbxI18n.t('import.error_lines', {error_lines: response.body.error_lines}) : 'Rows not saved: ' + response.body.error_lines}</p>`);
         });
     }
 }

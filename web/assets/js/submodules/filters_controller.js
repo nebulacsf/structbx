@@ -12,6 +12,8 @@ import { ColumnType } from '../constants/column_types.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { createSortable } from '../core/sortable.js';
+import * as dom from '../core/dom.js';
+import { showModal } from '../core/modal.js';
 
 const OPERATORS_BY_TYPE = {
     [ColumnType.Text]: ['LIKE', '=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
@@ -69,9 +71,9 @@ export class FiltersController extends BaseController{
         this.tableColumn = new TableColumn;
 
         this.notification.read = new Notification('WARNING', 5000, '#component_filters_read .notifications');
-        this.notification.add = new Notification('WARNING', 5000, '#component_filters_add .notifications');
-        this.notification.modify = new Notification('WARNING', 5000, '#component_filters_modify .notifications');
-        this.notification.delete = new Notification('WARNING', 5000, '#component_filters_delete .notifications');
+        this.notification.add = new Notification('WARNING', 5000, '#component_filters_read .notifications');
+        this.notification.modify = new Notification('WARNING', 5000, '#component_filters_read .notifications');
+        this.notification.delete = new Notification('WARNING', 5000, '#component_filters_read .notifications');
     }
 
     build(){
@@ -82,26 +84,26 @@ export class FiltersController extends BaseController{
         // Show filter modal
         const show_filter_modal = (e) => {
             e.preventDefault();
-            $('#component_filters_read').modal('show');
+            showModal('#component_filters_read');
         }
-        $('.filters_read').click(e => show_filter_modal(e));
+        dom.bind('.filters_read', 'click', e => show_filter_modal(e));
 
-        $('#component_filters_read .add').click(e => {
+        dom.bind('#component_filters_read .add', 'click', e => {
             e.preventDefault();
             this.setupNewFilterElement("save");
         });
 
-        $(document).on('click', '#component_filters_read .save', e => {
+        dom.bind(document, 'click', '#component_filters_read .save', e => {
             e.preventDefault();
             this.add(e);
         });
 
-        $(document).on('click', '#component_filters_read .modify', e => {
+        dom.bind(document, 'click', '#component_filters_read .modify', e => {
             e.preventDefault();
             this.modify(e);
         });
 
-        $(document).on('click', '#component_filters_read .delete', e => {
+        dom.bind(document, 'click', '#component_filters_read .delete', e => {
             e.preventDefault();
             this.delete(e);
         });
@@ -118,27 +120,36 @@ export class FiltersController extends BaseController{
 
         // Filter field change
         const changesNotSaved = (element) => {
-            $(element).find('.modify').css('background-color', '#bbb');
+            const modify_button = dom.qs('.modify', element);
+            if(modify_button)
+                modify_button.style.backgroundColor = '#bbb';
         }
-        $(document).on('change', '#component_filters_read input[name=is_active]', e => {
+        dom.bind(document, 'change', '#component_filters_read input[name=is_active]', e => {
             this.updateFilterCount();
-            changesNotSaved($(e.currentTarget).parent().parent());
+            changesNotSaved(e.delegateTarget.parentElement.parentElement);
         });
-        $(document).on('change', '#component_filters_read select[name=column]', e => {
-            const filterElement = $(e.currentTarget).closest('.input-group');
+        dom.bind(document, 'change', '#component_filters_read select[name=column]', e => {
+            const filterElement = e.delegateTarget.closest('.input-group');
             this.updateFilterInputs(filterElement);
-            changesNotSaved($(e.currentTarget).parent());
+            changesNotSaved(e.delegateTarget.parentElement);
         });
-        $(document).on('change', '#component_filters_read select[name=op]', e => {
-            const filterElement = $(e.currentTarget).closest('.input-group');
-            const $value = $(filterElement).find('[name=value]');
-            let savedValue = $value.is('select') && $value.attr('multiple') ? $value.val().join(',') : $value.val();
-            if($value.attr('data-null-op')) savedValue = undefined;
+        dom.bind(document, 'change', '#component_filters_read select[name=op]', e => {
+            const filterElement = e.delegateTarget.closest('.input-group');
+            const value_element = dom.qs('[name=value]', filterElement);
+            let savedValue = undefined;
+            if(value_element){
+                if(value_element instanceof HTMLSelectElement && value_element.multiple)
+                    savedValue = Array.from(value_element.selectedOptions).map(option => option.value).join(',');
+                else
+                    savedValue = value_element.value;
+                if(value_element.hasAttribute('data-null-op'))
+                    savedValue = undefined;
+            }
             this.updateValueInput(filterElement, savedValue);
-            changesNotSaved($(e.currentTarget).parent());
+            changesNotSaved(e.delegateTarget.parentElement);
         });
-        $(document).on('change', '#component_filters_read [name=value]', e => {
-            changesNotSaved($(e.currentTarget).parent());
+        dom.bind(document, 'change', '#component_filters_read [name=value]', e => {
+            changesNotSaved(e.delegateTarget.parentElement);
         });
 
     }
@@ -150,7 +161,7 @@ export class FiltersController extends BaseController{
             options += `<option value="${option.value}">${option.title}</option>`;
         }
         const drag_title = window.structbxI18n ? window.structbxI18n.t('common.drag_to_reorder') : 'Drag to reorder';
-        return $(`
+        return dom.createFromHTML(`
             <div class="input-group mb-2">
                 <a class="btn me-2"><i class="fas fa-sort" title="${drag_title}" aria-label="${drag_title}"></i></a>
                 <div class="form-check d-flex align-items-center">
@@ -175,30 +186,31 @@ export class FiltersController extends BaseController{
 
         this.tableColumn.read(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) => {
 
+            const column_select = dom.qs('select[name=column]', filter);
             for(let column of response_data.body.data){
-                let $option = $(`<option value="${column.identifier}">${column.name}</option>`);
-                $option.attr('data-column-type', column.column_type);
+                const option = dom.createFromHTML(`<option value="${column.identifier}">${column.name}</option>`);
+                option.setAttribute('data-column-type', column.column_type);
                 if(column.link_to){
-                    $option.attr('data-link-to', column.link_to);
+                    option.setAttribute('data-link-to', column.link_to);
                 }
-                $(filter).find('select[name=column]').append($option);
+                column_select.append(option);
             }
 
             if(filter_row){
                 if(filter_row.identifier != undefined){
-                    $(filter).attr('filter-identifier', filter_row.identifier);
+                    filter.setAttribute('filter-identifier', filter_row.identifier);
                 }
                 if(filter_row.id_column != undefined){
-                    $(filter).find('select[name=column]').val(filter_row.id_column);
+                    column_select.value = filter_row.id_column;
                 }
                 if(filter_row.is_active != undefined){
-                    $(filter).find('input[name=is_active]')[0].checked = filter_row.is_active == 0 ? false : true;
+                    dom.qs('input[name=is_active]', filter).checked = filter_row.is_active == 0 ? false : true;
                 }
             }
 
-            $('#component_filters_read .contents').append(filter);
+            dom.appendHTML('#component_filters_read .contents', filter);
 
-            if($(filter).find('select[name=column]').val()){
+            if(column_select.value){
                 this.updateFilterInputs(filter, savedValue, savedOp);
             }
         });
@@ -212,17 +224,20 @@ export class FiltersController extends BaseController{
 
     updateOperators(filterElement, savedOp = undefined)
     {
-        const $columnSelect = $(filterElement).find('select[name=column]');
-        const $opSelect = $(filterElement).find('select[name=op]');
-        const selectedOp = savedOp !== undefined ? savedOp : $opSelect.val();
-        const columnIdentifier = $columnSelect.val();
+        const columnSelect = dom.qs('select[name=column]', filterElement);
+        const opSelect = dom.qs('select[name=op]', filterElement);
+        if(!columnSelect || !opSelect)
+            return;
+
+        const selectedOp = savedOp !== undefined ? savedOp : opSelect.value;
+        const columnIdentifier = columnSelect.value;
 
         if(!columnIdentifier){
             return;
         }
 
-        const $selectedOption = $columnSelect.find('option:selected');
-        const columnType = $selectedOption.attr('data-column-type');
+        const selectedOption = columnSelect.selectedOptions[0];
+        const columnType = selectedOption ? selectedOption.getAttribute('data-column-type') : null;
 
         if(!columnType){
             return;
@@ -230,84 +245,92 @@ export class FiltersController extends BaseController{
 
         const validOps = OPERATORS_BY_TYPE[columnType] || OPERATORS_BY_TYPE.text;
 
-        $opSelect.empty();
+        opSelect.replaceChildren();
         for(const op of validOps){
             const label = OPERATOR_LABELS[op] || op;
-            $opSelect.append(`<option value="${op}">${label}</option>`);
+            opSelect.insertAdjacentHTML('beforeend', `<option value="${op}">${label}</option>`);
         }
 
         if(validOps.includes(selectedOp)){
-            $opSelect.val(selectedOp);
+            opSelect.value = selectedOp;
         }
     }
 
     updateValueInput(filterElement, savedValue = undefined)
     {
-        const $columnSelect = $(filterElement).find('select[name=column]');
-        const columnIdentifier = $columnSelect.val();
+        const columnSelect = dom.qs('select[name=column]', filterElement);
+        const columnIdentifier = columnSelect ? columnSelect.value : '';
 
         if(!columnIdentifier){
             return;
         }
 
-        const $selectedOption = $columnSelect.find('option:selected');
-        const columnType = $selectedOption.attr('data-column-type');
-        const linkTo = $selectedOption.attr('data-link-to');
-        const op = $(filterElement).find('select[name=op]').val();
+        const selectedOption = columnSelect.selectedOptions[0];
+        const columnType = selectedOption ? selectedOption.getAttribute('data-column-type') : null;
+        const linkTo = selectedOption ? selectedOption.getAttribute('data-link-to') : null;
+        const opSelect = dom.qs('select[name=op]', filterElement);
+        const op = opSelect ? opSelect.value : undefined;
         const isMulti = (op === 'IN' || op === 'NOT IN');
         const isNullOp = (op === 'IS NULL' || op === 'IS NOT NULL');
         const isRestore = savedValue !== undefined;
         const currentValue = isRestore ? savedValue : '';
 
-        let $newInput;
+        let newInput;
 
         if(isNullOp){
-            $newInput = $(`<input type="hidden" name="value" value="NULL" data-null-op="1"/>`);
+            newInput = dom.createFromHTML(`<input type="hidden" name="value" value="NULL" data-null-op="1"/>`);
         }
         else if(isMulti && columnType === ColumnType.Selection && linkTo){
-            $newInput = $(`<select multiple class="form-select" name="value"></select>`);
-            this.loadSelectionOptions(linkTo, $newInput, isRestore ? currentValue : undefined);
+            newInput = dom.createFromHTML(`<select multiple class="form-select" name="value"></select>`);
+            this.loadSelectionOptions(linkTo, newInput, isRestore ? currentValue : undefined);
         }
         else if(isMulti){
-            $newInput = $(`<input type="text" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder_multi') : 'Values separated by commas'}" required/>`);
+            newInput = dom.createFromHTML(`<input type="text" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder_multi') : 'Values separated by commas'}" required/>`);
         }
         else if(columnType === ColumnType.Selection && linkTo){
-            $newInput = $(`<select class="form-select" name="value" required><option value="">${window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --'}</option></select>`);
-            this.loadSelectionOptions(linkTo, $newInput, isRestore ? currentValue : undefined);
+            newInput = dom.createFromHTML(`<select class="form-select" name="value" required><option value="">${window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --'}</option></select>`);
+            this.loadSelectionOptions(linkTo, newInput, isRestore ? currentValue : undefined);
         }
         else if(columnType === ColumnType.IntNumber){
-            $newInput = $(`<input type="number" step="1" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder') : 'Value'}" required/>`);
+            newInput = dom.createFromHTML(`<input type="number" step="1" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder') : 'Value'}" required/>`);
         }
         else if(columnType === ColumnType.DecimalNumber){
-            $newInput = $(`<input type="number" step="any" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder') : 'Value'}" required/>`);
+            newInput = dom.createFromHTML(`<input type="number" step="any" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder') : 'Value'}" required/>`);
         }
         else if(columnType === ColumnType.Date){
-            $newInput = $(`<input type="date" class="form-control" name="value" required/>`);
+            newInput = dom.createFromHTML(`<input type="date" class="form-control" name="value" required/>`);
         }
         else if(columnType === ColumnType.Time){
-            $newInput = $(`<input type="time" class="form-control" name="value" required/>`);
+            newInput = dom.createFromHTML(`<input type="time" class="form-control" name="value" required/>`);
         }
         else if(columnType === ColumnType.CreatedDate || columnType === ColumnType.UpdatedDate){
-            $newInput = $(`<input type="datetime-local" class="form-control" name="value" required/>`);
+            newInput = dom.createFromHTML(`<input type="datetime-local" class="form-control" name="value" required/>`);
         }
         else {
-            $newInput = $(`<input type="text" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder') : 'Value'}" required/>`);
+            newInput = dom.createFromHTML(`<input type="text" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder') : 'Value'}" required/>`);
         }
 
-        $(filterElement).find('[name=value]').replaceWith($newInput);
+        const value_input = dom.qs('[name=value]', filterElement);
+        if(value_input)
+            value_input.replaceWith(newInput);
 
         if(isRestore && currentValue && !isMulti && columnType !== 'selection'){
-            $(filterElement).find('[name=value]').val(currentValue);
+            const restored_input = dom.qs('[name=value]', filterElement);
+            if(restored_input)
+                restored_input.value = currentValue;
         }
     }
 
     updateFilterCount()
     {
-        const count = $('#component_filters_read .contents input[name=is_active]:checked').length;
-        $('#filters_count').text(count || '').toggleClass('d-none', count === 0);
+        const count = dom.qsa('#component_filters_read .contents input[name=is_active]:checked').length;
+        const badge = dom.qs('#filters_count');
+        if(!badge) return;
+        badge.textContent = count || '';
+        badge.classList.toggle('d-none', count === 0);
     }
 
-    loadSelectionOptions(linkTo, $select, selectedValue)
+    loadSelectionOptions(linkTo, select, selectedValue)
     {
         this.table_data.readToLinkSelectionOptions(linkTo).then((response_data) => {
             if(response_data.body && response_data.body.data){
@@ -318,15 +341,17 @@ export class FiltersController extends BaseController{
                     if(row._structbx_column_colorHeader){
                         label = Tools.headerRowColor(row._structbx_column_colorHeader, label);
                     }
-                    $select.append(`<option value="${row[colId]}">${label}</option>`);
+                    select.insertAdjacentHTML('beforeend', `<option value="${row[colId]}">${label}</option>`);
                 }
             }
             if(selectedValue){
-                if($select.attr('multiple')){
-                    $select.val(String(selectedValue).split(',').map(s => s.trim()));
+                if(select.multiple){
+                    const values = String(selectedValue).split(',').map(s => s.trim());
+                    for(const option of select.options)
+                        option.selected = values.includes(option.value);
                 }
                 else{
-                    $select.val(selectedValue);
+                    select.value = selectedValue;
                 }
             }
         });
@@ -341,8 +366,8 @@ export class FiltersController extends BaseController{
         {
             // Clean
             wait.Off_();
-            $('#component_filters_read .notifications').html('');
-            $(`#component_filters_read .contents`).html('');
+            dom.setHTML('#component_filters_read .notifications', '');
+            dom.setHTML('#component_filters_read .contents', '');
 
             // Manage response
             const result = new ResponseManager(response_data, '#component_filters_read .notifications', 'target.filters_read');
@@ -351,42 +376,55 @@ export class FiltersController extends BaseController{
 
             // Handle zero results
             if(response_data.body.data.length < 1){
-                $('#filters_count').text('').toggleClass('d-none', true);
-                $(`#component_filters_read .contents`).html(`<span class="text-muted p-2">${window.structbxI18n ? window.structbxI18n.t('filters.no_filters') : 'No filters.'}</span>`);
+                const badge = dom.qs('#filters_count');
+                if(badge){
+                    badge.textContent = '';
+                    badge.classList.add('d-none');
+                }
+                dom.setHTML('#component_filters_read .contents', `<span class="text-muted p-2">${window.structbxI18n ? window.structbxI18n.t('filters.no_filters') : 'No filters.'}</span>`);
                 return;
             }
 
             // Results elements creator
             wait.Off_();
-            $('#component_filters_read .notifications').html('');
+            dom.setHTML('#component_filters_read .notifications', '');
 
             for(const filter of response_data.body.data){
                 this.setupNewFilterElement("modify", filter);
             }
             const activeCount = response_data.body.data.filter(f => f.is_active == 1).length;
-            $('#filters_count').text(activeCount || '').toggleClass('d-none', activeCount === 0);
+            const badge = dom.qs('#filters_count');
+            if(badge){
+                badge.textContent = activeCount || '';
+                badge.classList.toggle('d-none', activeCount === 0);
+            }
         });
     }
 
     add(e){
         // Wait animation
         let wait = new ElementState(
-            e.currentTarget
+            e.delegateTarget
             , true, 'button', new WaitAnimation().for_button
         );
 
         // Clean notifications
-        $('#component_filters_read .notifications').html('');
+        dom.setHTML('#component_filters_read .notifications', '');
 
-        const parent = $(e.currentTarget).parent();
-        const column_identifier = parent.find('select[name=column]').val();
-        const op = parent.find('select[name=op]').val();
-        const $value = parent.find('[name=value]');
-        const value = $value.is('select') && $value.attr('multiple') ? $value.val().join(',') : $value.val();
-        const is_active = parent.find('input[name=is_active]')[0].checked;
+        const parent = e.delegateTarget.parentElement;
+        const column_identifier = dom.qs('select[name=column]', parent)?.value;
+        const op = dom.qs('select[name=op]', parent)?.value;
+        const value_element = dom.qs('[name=value]', parent);
+        let value;
+        if(value_element instanceof HTMLSelectElement && value_element.multiple)
+            value = Array.from(value_element.selectedOptions).map(option => option.value).join(',');
+        else
+            value = value_element ? value_element.value : undefined;
+        const is_active = dom.qs('input[name=is_active]', parent)?.checked;
 
         // Validate inputs
         if (column_identifier === "" || op === "" || value === ""){
+            wait.Off_();
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.all_fields_required') : 'All filter fields are required.');
             return;
         }
@@ -401,12 +439,15 @@ export class FiltersController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            $(e.target).removeClass('save');
-            $(e.target).addClass('modify');
-            $(e.target).find('i').removeClass('fa-save');
-            $(e.target).find('i').addClass('fa-pen');
+            e.target.classList.remove('save');
+            e.target.classList.add('modify');
+            const icon = dom.qs('i', e.target);
+            if(icon){
+                icon.classList.remove('fa-save');
+                icon.classList.add('fa-pen');
+            }
 
-            $(parent).attr('filter-identifier', response_data.body.message);
+            parent.setAttribute('filter-identifier', response_data.body.message);
             this.updateFilterCount();
             this.onChanged();
         });
@@ -414,22 +455,26 @@ export class FiltersController extends BaseController{
 
     modify(e){
         // Clean notifications
-        $('#component_filters_read .notifications').html('');
+        dom.setHTML('#component_filters_read .notifications', '');
 
         // Get filter identifier from the parent element
-        const filter_element = $(e.currentTarget).parent();
-        const filter_identifier = filter_element.attr('filter-identifier');
+        const filter_element = e.delegateTarget.parentElement;
+        const filter_identifier = filter_element.getAttribute('filter-identifier');
         if(filter_identifier == undefined){
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.identifier_not_found') : 'Filter identifier not found.');
             return;
         }
 
         // Get current values from the filter element
-        const column_identifier = filter_element.find('select[name=column]').val();
-        const op = filter_element.find('select[name=op]').val();
-        const $value = filter_element.find('[name=value]');
-        const value = $value.is('select') && $value.attr('multiple') ? $value.val().join(',') : $value.val();
-        const is_active = filter_element.find('input[name=is_active]')[0].checked;
+        const column_identifier = dom.qs('select[name=column]', filter_element)?.value;
+        const op = dom.qs('select[name=op]', filter_element)?.value;
+        const value_element = dom.qs('[name=value]', filter_element);
+        let value;
+        if(value_element instanceof HTMLSelectElement && value_element.multiple)
+            value = Array.from(value_element.selectedOptions).map(option => option.value).join(',');
+        else
+            value = value_element ? value_element.value : undefined;
+        const is_active = dom.qs('input[name=is_active]', filter_element)?.checked;
 
         // Validate inputs
         if (column_identifier === "" || op === "" || value === ""){
@@ -444,7 +489,9 @@ export class FiltersController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            $(filter_element).find('.modify').css('background-color', '#fff');
+            const modify_button = dom.qs('.modify', filter_element);
+            if(modify_button)
+                modify_button.style.backgroundColor = '#fff';
             this.updateFilterCount();
             this.onChanged();
         });
@@ -469,11 +516,11 @@ export class FiltersController extends BaseController{
 
     delete(e){
         // Clean notifications
-        $('#component_filters_read .notifications').html('');
+        dom.setHTML('#component_filters_read .notifications', '');
 
         // Get filter identifier from the parent element
-        const filter_element = $(e.currentTarget).parent();
-        const filter_identifier = filter_element.attr('filter-identifier');
+        const filter_element = e.delegateTarget.parentElement;
+        const filter_identifier = filter_element.getAttribute('filter-identifier');
         if(filter_identifier == undefined){
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('filters.identifier_not_found') : 'Filter identifier not found.');
             return;
@@ -486,7 +533,7 @@ export class FiltersController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            $(filter_element).remove();
+            filter_element.remove();
             this.updateFilterCount();
             this.onChanged();
         });
