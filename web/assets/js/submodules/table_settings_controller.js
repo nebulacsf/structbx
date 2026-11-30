@@ -10,7 +10,7 @@ import { RowPolicy } from '../models/RowPolicy.js';
 import { User } from '../models/User.js';
 import { Group } from '../models/Group.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
-import { Notification } from '../core/notification.js';
+import { Notification, setFlash } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
@@ -396,8 +396,20 @@ export class TableSettingsController extends BaseController{
             if (name_input)
                 name_input.value = '';
 
-            new Notification('SUCCESS').Show_(i18n ? i18n.t('table.settings_duplicate_success', {name: new_name}) : `Table "${new_name}" created.`);
-            this.readSidebarTables();
+            // The copy is opened right away, so the user sees the new table
+            // instead of a silent sidebar refresh (#189).
+            const new_identifier = response.body ? response.body.identifier : '';
+            const success_message = i18n ? i18n.t('table.settings_duplicate_success', {name: new_name}) : `Table "${new_name}" created.`;
+
+            if(!new_identifier){
+                new Notification('SUCCESS').Show_(success_message);
+                this.readSidebarTables();
+                return;
+            }
+
+            hideModal('#component_settings');
+            setFlash('SUCCESS', success_message);
+            window.location.href = `/table?t=${new_identifier}`;
         });
     }
 

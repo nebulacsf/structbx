@@ -126,3 +126,37 @@ export function clearNotifications(element = '#notifications')
 {
     dom.empty(element);
 }
+
+// Flash messages survive a full page navigation, so an action that reloads the
+// page can still report its result once the new document is ready (#189).
+const FLASH_KEY = 'structbx_flash';
+
+export function setFlash(type, message)
+{
+    try
+    {
+        sessionStorage.setItem(FLASH_KEY, JSON.stringify({ type, message }));
+    }
+    catch (error)
+    {
+        // Storage unavailable (private mode or quota): the message is lost,
+        // the navigation must still happen.
+    }
+}
+
+export function consumeFlash()
+{
+    try
+    {
+        const raw = sessionStorage.getItem(FLASH_KEY);
+        if (!raw)
+            return null;
+
+        sessionStorage.removeItem(FLASH_KEY);
+        return JSON.parse(raw);
+    }
+    catch (error)
+    {
+        return null;
+    }
+}

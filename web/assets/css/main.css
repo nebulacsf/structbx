@@ -26,7 +26,9 @@ body{
 }
 
 #notifications{
-    z-index: 1051;
+    /* Above the Bootstrap modals (1055) so the toasts stay visible while a
+       modal is open (#189). */
+    z-index: 1080;
 }
 
 #notifications .alert p{

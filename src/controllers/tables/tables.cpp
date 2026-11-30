@@ -1057,8 +1057,12 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             return;
         }
 
-        // Send the identifier of the duplicated table
-        self.JSONResponse_(HTTP::Status::kHTTP_OK, new_identifier);
+        // Send the identifier of the duplicated table, so the frontend can
+        // open the copy instead of reloading the whole list (#189).
+        auto json_result = JSON::Object::Ptr(new JSON::Object());
+        json_result->set("identifier", new_identifier);
+        json_result->set("name", new_name);
+        self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json_result, "Table duplicated.");
     });
 
     get_functions()->push_back(function);

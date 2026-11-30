@@ -10,7 +10,7 @@ import { ViewsController } from '../submodules/views_controller.js';
 import { TableSettingsController } from '../submodules/table_settings_controller.js';
 import { DataImportController } from '../submodules/data_import_controller.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
-import { Notification } from '../core/notification.js';
+import { Notification, consumeFlash } from '../core/notification.js';
 import * as dom from '../core/dom.js';
 import { showModal } from '../core/modal.js';
 
@@ -49,6 +49,12 @@ export class TableController extends BaseController {
         this.views_controller.read();
         this.table_settings_controller.readSettings();
         this.table_settings_controller.readPermissions();
+
+        // Shows the result of an action that reloaded the page, such as a
+        // duplicated table being opened (#189).
+        const flash = consumeFlash();
+        if(flash && flash.message)
+            new Notification(flash.type || 'SUCCESS').Show_(flash.message);
 
         wait.Off_();
     }
