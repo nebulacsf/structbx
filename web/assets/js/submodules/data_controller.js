@@ -16,6 +16,7 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
+import { createEdgeAutoScroller, nearestScrollable } from '../core/auto_scroll.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 
@@ -204,6 +205,15 @@ export class DataController extends BaseController{
             elements.push(this.row_cell(`<img class="" src="/api/tables/data/file/read?filepath=${row[column]}&table-identifier=${this.getTableIdentifier()}" alt="${column}" width="100px">`, columnIdentifier));
         };
 
+        // Date <td> row - renders Date, CreatedDate and UpdatedDate values with
+        // the format of the UI language while the raw value is kept untouched
+        // in the response data, so editing still sends the original (#170, #184).
+        this.date_row = (elements, row, column, columnIdentifier = '', with_time = false) => {
+            const raw = row[column];
+            const formatted = with_time ? tools.formatDateTime(raw) : tools.formatDate(raw);
+            elements.push(this.row_cell(`<span class="date-value">${formatted}</span>`, columnIdentifier));
+        };
+
         // File <td> row - creates a cell with truncated text for files longer than 10 characters.
         this.file_row = (elements, row, column, columnIdentifier = '') => {
             // If the file length exceeds 10 characters, truncate it and append to the elements array.
@@ -385,6 +395,13 @@ export class DataController extends BaseController{
             e.preventDefault();
         });
 
+        // Keeps scrolling the table while the pointer stays near its border, so
+        // cells outside the visible area can be selected in one gesture (#183).
+        const cellAutoScroller = createEdgeAutoScroller(
+            () => nearestScrollable(dom.qs('#component_data_read .dynamic-table-wrapper'), true),
+            { on_scroll: (x, y) => this._extendCellSelection(x, y) }
+        );
+
         dom.on(document, 'mousemove', (e) => {
             if(!this.isDraggingCells) return;
             if(!hasDraggedCells && dragStartPos) {
@@ -395,29 +412,14 @@ export class DataController extends BaseController{
                 this._applyCellSelection();
             }
             if(!hasDraggedCells) return;
-            const target_cell = e.target instanceof Element ? e.target.closest('.data-cell:not(.checkbox-cell)') : null;
-            if(!target_cell) return;
-            const row = target_cell.closest('.data-row');
-            const rows = dom.qsa('#tableBody .data-row');
-            const rowIndex = rows.indexOf(row);
-            const row_cells = row ? dom.qsa('.data-cell:not(.checkbox-cell)', row) : [];
-            const colIndex = row_cells.indexOf(target_cell);
-            const start = this.dragStartCell;
 
-            const minRow = Math.min(start.row, rowIndex);
-            const maxRow = Math.max(start.row, rowIndex);
-            const minCol = Math.min(start.col, colIndex);
-            const maxCol = Math.max(start.col, colIndex);
-
-            this.cellSelectionRows = [];
-            this.cellSelectionCols = [];
-            for(let r = minRow; r <= maxRow; r++) this.cellSelectionRows.push(r);
-            for(let c = minCol; c <= maxCol; c++) this.cellSelectionCols.push(c);
-            this._applyCellSelection();
+            this._extendCellSelection(e.clientX, e.clientY);
+            cellAutoScroller.update(e.clientX, e.clientY);
         });
 
         dom.on(document, 'mouseup', () => {
             if(!this.isDraggingCells) return;
+            cellAutoScroller.stop();
             this.isDraggingCells = false;
             if(!hasDraggedCells) {
                 this._clearCellSelection();
@@ -448,6 +450,7 @@ export class DataController extends BaseController{
         // bound directly instead of delegating through document.
         dom.on('#dynamicTable', 'mouseleave', () => {
             if(this.isDraggingCells && hasDraggedCells) {
+                cellAutoScroller.stop();
                 this.isDraggingCells = false;
                 dom.removeClass('#dynamicTable', 'is-cell-selecting');
                 this._syncRowCheckboxesFromCellSelection();
@@ -643,7 +646,11 @@ export class DataController extends BaseController{
                 let colId = column_meta.identifier;
 
                 // Determine the appropriate function to create the cell based on the column type.
-                if(column_meta.column_type == ColumnType.Image)
+                if(column_meta.column_type == ColumnType.Date)
+                    this.date_row(elements, row, column, colId, false);
+                else if(column_meta.column_type == ColumnType.CreatedDate || column_meta.column_type == ColumnType.UpdatedDate)
+                    this.date_row(elements, row, column, colId, true);
+                else if(column_meta.column_type == ColumnType.Image)
                     this.image_row(elements, row, column, colId);
                 else if(column_meta.column_type == ColumnType.File)
                     this.file_row(elements, row, column, colId);
@@ -1016,6 +1023,40 @@ export class DataController extends BaseController{
             }
         }
         this.updateBatchActions();
+    }
+
+    // Extends the current drag selection up to the cell under the pointer.
+    // Also used while the container auto-scrolls, where the cell under the
+    // pointer changes without a mousemove event (#183).
+    _extendCellSelection(client_x, client_y){
+        if(!this.dragStartCell) return;
+
+        const target_cell = document.elementFromPoint(client_x, client_y);
+        const cell = target_cell instanceof Element
+            ? target_cell.closest('#tableBody .data-cell:not(.checkbox-cell)')
+            : null;
+
+        if(!cell) return;
+
+        const row = cell.closest('.data-row');
+        const rows = dom.qsa('#tableBody .data-row');
+        const rowIndex = rows.indexOf(row);
+        const row_cells = row ? dom.qsa('.data-cell:not(.checkbox-cell)', row) : [];
+        const colIndex = row_cells.indexOf(cell);
+
+        if(rowIndex < 0 || colIndex < 0) return;
+
+        const start = this.dragStartCell;
+        const minRow = Math.min(start.row, rowIndex);
+        const maxRow = Math.max(start.row, rowIndex);
+        const minCol = Math.min(start.col, colIndex);
+        const maxCol = Math.max(start.col, colIndex);
+
+        this.cellSelectionRows = [];
+        this.cellSelectionCols = [];
+        for(let r = minRow; r <= maxRow; r++) this.cellSelectionRows.push(r);
+        for(let c = minCol; c <= maxCol; c++) this.cellSelectionCols.push(c);
+        this._applyCellSelection();
     }
 
     _clearCellSelection(){

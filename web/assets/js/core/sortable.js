@@ -11,6 +11,8 @@
 // Items are the direct children of the container. Keyboard support: focus an
 // item and press Alt + Arrow keys to move it.
 
+import { createEdgeAutoScroller, nearestScrollable } from './auto_scroll.js';
+
 const DRAGGING_CLASS = 'structbx-sortable-dragging';
 
 export function createSortable(container_target, options = {})
@@ -30,6 +32,7 @@ export function createSortable(container_target, options = {})
     let start_index = -1;
     let moved = false;
     let press_target = null;
+    let last_pointer = null;
 
     const items = () => Array.from(container.children);
 
@@ -89,6 +92,42 @@ export function createSortable(container_target, options = {})
         return press_target ? press_target.closest(config.handle) !== null : false;
     };
 
+    // Moves the dragged item before/after the item under the pointer.
+    const placeRelativeTo = (over, client_x, client_y) =>
+    {
+        if (!dragged || !over || over === dragged)
+            return;
+
+        const rect = over.getBoundingClientRect();
+        const vertical = rect.height >= rect.width;
+        const after = vertical
+            ? (client_y - rect.top) > rect.height / 2
+            : (client_x - rect.left) > rect.width / 2;
+
+        container.insertBefore(dragged, after ? over.nextSibling : over);
+        moved = true;
+    };
+
+    // Re-evaluates the drop position from the last known pointer coordinates.
+    // Used while the container auto-scrolls, because the item under a
+    // stationary pointer changes without a new dragover event (#183).
+    const refreshOrder = () =>
+    {
+        if (!dragged || !last_pointer)
+            return;
+
+        const under_pointer = document.elementFromPoint(last_pointer.x, last_pointer.y);
+
+        placeRelativeTo(itemFrom(under_pointer), last_pointer.x, last_pointer.y);
+    };
+
+    // Keeps the list scrolling while the dragged item stays near the border of
+    // its scroll container, so long lists can be reordered in one gesture (#183).
+    const auto_scroller = createEdgeAutoScroller(
+        () => nearestScrollable(container, true),
+        { on_scroll: () => refreshOrder() }
+    );
+
     const onDragStart = (event) =>
     {
         const item = itemFrom(event.target);
@@ -101,6 +140,7 @@ export function createSortable(container_target, options = {})
 
         dragged = item;
         moved = false;
+        last_pointer = null;
         start_index = items().indexOf(item);
 
         item.classList.add(DRAGGING_CLASS);
@@ -117,18 +157,9 @@ export function createSortable(container_target, options = {})
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
 
-        const over = itemFrom(event.target);
-        if (!over || over === dragged)
-            return;
-
-        const rect = over.getBoundingClientRect();
-        const vertical = rect.height >= rect.width;
-        const after = vertical
-            ? (event.clientY - rect.top) > rect.height / 2
-            : (event.clientX - rect.left) > rect.width / 2;
-
-        container.insertBefore(dragged, after ? over.nextSibling : over);
-        moved = true;
+        last_pointer = { x: event.clientX, y: event.clientY };
+        placeRelativeTo(itemFrom(event.target), event.clientX, event.clientY);
+        auto_scroller.update(event.clientX, event.clientY);
     };
 
     const onDrop = (event) =>
@@ -139,6 +170,9 @@ export function createSortable(container_target, options = {})
 
     const onDragEnd = () =>
     {
+        auto_scroller.stop();
+        last_pointer = null;
+
         if (!dragged)
             return;
 
@@ -206,6 +240,7 @@ export function createSortable(container_target, options = {})
         refresh: markItems,
         destroy()
         {
+            auto_scroller.stop();
             observer.disconnect();
             container.removeEventListener('pointerdown', onPointerDown);
             container.removeEventListener('dragstart', onDragStart);
@@ -215,6 +250,7 @@ export function createSortable(container_target, options = {})
             container.removeEventListener('keydown', onKeyDown);
 
             press_target = null;
+            last_pointer = null;
 
             for (const item of items())
             {

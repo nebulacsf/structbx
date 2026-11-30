@@ -1,6 +1,7 @@
 import { BaseController } from '../modules/base_controller.js';
-import { CleanForm } from '../classes/tools.js';
+import { CleanForm, normalizeDecimal } from '../classes/tools.js';
 import { ResponseManager } from '../classes/response_manager.js';
+import { ColumnType } from '../constants/column_types.js';
 import { CSVReader } from '../classes/csv_reader.js';
 import { I18n } from '../i18n/i18n.js';
 
@@ -22,6 +23,7 @@ export class DataImportController extends BaseController{
         this.file_data = [];
         this.map_columns = {sources: [], targets: [], map: {}};
         this.column_names = {};
+        this.column_types = {};
     }
 
     build(){
@@ -65,6 +67,7 @@ export class DataImportController extends BaseController{
             let options = '';
             for(const column of columns){
                 this.column_names[column.identifier] = column.name;
+                this.column_types[column.identifier] = column.column_type;
                 options += `<option value="${column.identifier}">${column.name}</option>`;
             }
             options += `<option value="">${window.structbxI18n ? window.structbxI18n.t('import.skip') : '-- SKIP --'}</option>`;
@@ -127,8 +130,17 @@ export class DataImportController extends BaseController{
 
             let elements = '';
             for(const header of Object.keys(row)){
-                if(this.map_columns.sources.includes(header))
-                    elements += `<td>${row[header]}</td>`;
+                if(!this.map_columns.sources.includes(header))
+                    continue;
+
+                const target = this.map_columns.map[header];
+                // The preview shows the value as it will be imported, so decimal
+                // columns already show the normalized separator (#171).
+                const value = this.column_types[target] == ColumnType.DecimalNumber
+                    ? normalizeDecimal(row[header])
+                    : row[header];
+
+                elements += `<td>${value}</td>`;
             }
             dom.appendHTML('#component_data_import table.previsualization tbody', `<tr>${elements}</tr>`);
             cont++;
@@ -140,8 +152,18 @@ export class DataImportController extends BaseController{
         for(const row of this.file_data){
             const elements = {};
             for(const header of Object.keys(row)){
-                if(this.map_columns.sources.includes(header))
-                    elements[this.map_columns.map[header]] = row[header];
+                if(!this.map_columns.sources.includes(header))
+                    continue;
+
+                const target = this.map_columns.map[header];
+                const value = row[header];
+
+                // Decimal columns accept a dot as the decimal separator only,
+                // so values imported from European spreadsheets ("3,14") are
+                // normalized before sending them to the API (#171).
+                elements[target] = this.column_types[target] == ColumnType.DecimalNumber
+                    ? normalizeDecimal(value)
+                    : value;
             }
             final_data.push(elements);
         }
