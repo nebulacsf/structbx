@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # StructBX — Installer
-# Usage: curl -fsSL https://github.com/structbx/structbx/releases/latest/download/install.sh | sh
+# Usage: curl -fsSL https://github.com/nebulacsf/structbx/releases/latest/download/install.sh | sh
 #
 set -e
 
@@ -12,7 +12,7 @@ ok()    { printf "${GREEN}%s${NC}\n" "$*"; }
 err()   { printf "${RED}%s${NC}\n" "$*" >&2; exit 1; }
 
 # ─── Defaults ──────────────────────────────────────────────────────
-REPO="structbx/structbx"
+REPO="nebulacsf/structbx"
 BIN_DIR="/usr/local/bin"
 WEB_DIR="/usr/share/structbx-web"
 CONF_DIR="/etc/structbx"

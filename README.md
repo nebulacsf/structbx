@@ -3,9 +3,9 @@
 [![License](docs/images/badge-license.svg)](LICENSE)
 [![Platform](docs/images/badge-platform.svg)]()
 [![Build](docs/images/badge-build.svg)]()
-[![Build StructBX](https://github.com/structbx/structbx/actions/workflows/cmake.yml/badge.svg)](https://github.com/structbx/structbx/actions/workflows/cmake.yml)
-[![Publish StructBX Docker image](https://github.com/structbx/structbx/actions/workflows/docker.yml/badge.svg)](https://github.com/structbx/structbx/actions/workflows/docker.yml)
-[![Upload StructBX Release Assets](https://github.com/structbx/structbx/actions/workflows/release.yml/badge.svg)](https://github.com/structbx/structbx/actions/workflows/release.yml)
+[![Build StructBX](https://github.com/nebulacsf/structbx/actions/workflows/cmake.yml/badge.svg)](https://github.com/nebulacsf/structbx/actions/workflows/cmake.yml)
+[![Publish StructBX Docker image](https://github.com/nebulacsf/structbx/actions/workflows/docker.yml/badge.svg)](https://github.com/nebulacsf/structbx/actions/workflows/docker.yml)
+[![Upload StructBX Release Assets](https://github.com/nebulacsf/structbx/actions/workflows/release.yml/badge.svg)](https://github.com/nebulacsf/structbx/actions/workflows/release.yml)
 
 # StructBX
 
@@ -27,7 +27,7 @@ Unlike similar tools that require a runtime interpreter, **StructBX is a compile
 ### 1. Binary install (recommended)
 
 ```sh
-curl -fsSL https://github.com/structbx/structbx/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/nebulacsf/structbx/releases/latest/download/install.sh | sh
 ```
 
 Downloads the static binary and web assets from the latest GitHub release, then configures everything automatically.
@@ -37,14 +37,14 @@ Downloads the static binary and web assets from the latest GitHub release, then 
 ### 2. Docker
 
 ```sh
-docker pull ghcr.io/structbx/structbx:latest
-docker run -d --name structbx -p 3001:3001 ghcr.io/structbx/structbx:latest
+docker pull ghcr.io/nebulacsf/structbx:latest
+docker run -d --name structbx -p 3001:3001 ghcr.io/nebulacsf/structbx:latest
 ```
 
 ### 3. Build from source (developers)
 
 ```sh
-git clone https://github.com/structbx/structbx.git
+git clone https://github.com/nebulacsf/structbx.git
 cd structbx
 
 # Install build dependencies (Debian/Ubuntu)
@@ -86,11 +86,11 @@ Work in progress.
 
 ## Contact
 
-- **GitHub**: [@structbx](https://github.com/structbx/)
+- **GitHub**: [@nebulacsf](https://github.com/nebulacsf/)
 
 ## License
 
 This project is licensed under [Apache-2.0](http://www.apache.org/licenses/LICENSE-2.0) — see the [LICENSE](LICENSE) file for details.
 
-[homepage]: https://structbx.github.io/
+[homepage]: https://nebulacsf.github.io/structbx/
 [compilers_versions]: https://en.cppreference.com/w/cpp/compiler_support
