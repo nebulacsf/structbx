@@ -104,6 +104,7 @@
 #define ERR_COL_TYPE_CHANGE_DATA_LOSS ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "data_loss_risk")
 #define ERR_COL_DEFAULT_INCOMPATIBLE ERR_CODE("columns.cpp", "modifyColumn", "validate_default", "incompatible_with_type")
 #define ERR_COL_IS_DISPLAY ERR_CODE("columns.cpp", "deleteColumn", "validate_display", "is_display_column")
+#define ERR_COL_REQUIRED_HAS_NULLS ERR_CODE("columns.cpp", "modifyColumn", "validate_required", "existing_nulls")
 
 // Views controller
 #define ERR_VIEW_TABLE_ID_EMPTY ERR_CODE("views.cpp", "readViews", "validate_input", "table_id_empty")

@@ -15,7 +15,7 @@ export class Table{
 
         return await new Request("/api/tables/add", "POST", data, false).Exec_();
     }
-    async modify(identifier, name, public_form, description, id_column_display, state){
+    async modify(identifier, name, public_form, description, id_column_display, state, date_format){
         const data = new FormData();
         data.append('identifier', identifier);
         data.append('name', name);
@@ -23,6 +23,7 @@ export class Table{
         data.append('description', description);
         data.append('id_column_display', id_column_display);
         data.append('state', state);
+        if(date_format != undefined) data.append('date_format', date_format);
 
         return await new Request("/api/tables/modify", "PUT", data, false).Exec_();
     }

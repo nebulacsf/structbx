@@ -176,11 +176,12 @@ Columns::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
             return;
         }
 
-        // Action 4: Add the column in the table
+        // Action 4: Add the column in the table. The nullability comes from the
+        // column setup: a required column is created as NOT NULL (#187).
         action4->set_sql_code(
             "ALTER TABLE `" + database_id + "`.`" + table_identifier->get()->ToString_() + "` " +
             "ADD `" + column_identifier + "` " + variables.column_type + " " +
-            + " NULL " + variables.default_value + " " + variables.on_update
+            variables.required + " " + variables.default_value + " " + variables.on_update
         );
         if(!action4->Work_())
         {
@@ -416,6 +417,35 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                         "Changing the column type may cause data loss. Existing data may be truncated or lost. Set confirm_data_loss=true to proceed.",
                         ERR_COL_TYPE_CHANGE_DATA_LOSS);
                     return;
+                }
+
+                // A required column cannot be created while the table already
+                // stores NULLs in it: MySQL would answer with an opaque error
+                // instead of explaining what has to be fixed (#187).
+                if(variables.required == "NOT NULL")
+                {
+                    auto null_count = self.AddAction_("count_nulls_for_required_column");
+                    null_count->set_suppress_debug(true);
+                    null_count->set_sql_code(
+                        "SELECT COUNT(1) AS cnt FROM `" + database_id + "`.`" + table_id + "` " +
+                        "WHERE `" + column + "` IS NULL"
+                    );
+                    if(!null_count->Work_())
+                    {
+                        self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to verify the existing data of the column.", ERR_ACTION_FAILED);
+                        return;
+                    }
+
+                    auto null_result = null_count->get_results()->First_();
+                    if(!null_result->IsNull_() && null_result->Int_() > 0)
+                    {
+                        self.JSONResponse_(
+                            HTTP::Status::kHTTP_BAD_REQUEST,
+                            "The column cannot be required because it already contains empty values. Fill them before changing it.",
+                            ERR_COL_REQUIRED_HAS_NULLS
+                        );
+                        return;
+                    }
                 }
 
                 // Proceed with CHANGE COLUMN (backtick quoting)
@@ -1131,10 +1161,34 @@ bool Columns::ColumnSetup::Setup(StructBX::Functions::Function& self, ColumnVari
         }
     }
 
+    // Auto-managed column types. Their value is written by the database or by
+    // the backend, so neither the default nor the required flag can come from
+    // the client: a user supplied default would replace CURRENT_TIMESTAMP and
+    // a nullable created-date column has no meaning (#187).
+    if(column_type_str == ColumnType::CreatedDate || column_type_str == ColumnType::UpdatedDate)
+    {
+        variables.required = "NOT NULL";
+        variables.default_value = "DEFAULT CURRENT_TIMESTAMP";
+
+        if(column_type_str == ColumnType::UpdatedDate)
+            variables.on_update = "ON UPDATE CURRENT_TIMESTAMP";
+
+        return true;
+    }
+
+    if(column_type_str == ColumnType::CurrentUser)
+    {
+        // The backend resolves the user on every write, so the column stays
+        // nullable: rows created before the column existed have no value.
+        variables.required = "NULL";
+        variables.default_value = "DEFAULT NULL";
+        return true;
+    }
+
     // Required setup
     if(required->get()->ToString_() == "1")
     {
-        variables.required = "NULL";
+        variables.required = "NOT NULL";
         variables.cascade_key_condition = "ON DELETE CASCADE ON UPDATE CASCADE";
     }
     else
@@ -1151,14 +1205,7 @@ bool Columns::ColumnSetup::Setup(StructBX::Functions::Function& self, ColumnVari
             variables.default_value = "DEFAULT NULL";
         else
             variables.default_value = "";
-
-        if(column_type_str == ColumnType::CreatedDate || column_type_str == ColumnType::UpdatedDate)
-            variables.default_value = "DEFAULT CURRENT_TIMESTAMP";
     }
-
-    // On update setup (only for updated-date)
-    if(column_type_str == ColumnType::UpdatedDate)
-        variables.on_update = "ON UPDATE CURRENT_TIMESTAMP";
 
     // Link to
     if(!link_to->get()->get_value()->TypeIsIqual_(StructBX::Tools::DValue::Type::kEmpty) && link_to->get()->ToString_() != "")

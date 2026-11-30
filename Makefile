@@ -42,7 +42,7 @@ cmake -S "$(SOURCE_DIR)" -B "$(1)" -DCMAKE_BUILD_TYPE="$(2)" -DBUILD_STATIC="$(B
 	$(if $(wildcard $(1)/conan_toolchain.cmake),-DCMAKE_TOOLCHAIN_FILE="$(1)/conan_toolchain.cmake")
 endef
 
-.PHONY: help deps configure dev dev-run dev-db-init release run run-db-init clean \
+.PHONY: help deps configure dev dev-run dev-db-init release run run-db-init run-db-update clean \
 	clean-dev install doxygen web-deps docker-image docker-run changelog release-tag version
 
 help: ## Show this help
@@ -103,6 +103,9 @@ run: ## Run the server built in BUILD_DIR
 
 run-db-init: ## Run the server with --db-init
 	@"$(SERVER_BIN)" --config "$(CONFIG_FILE)" --db-init
+
+run-db-update: ## Run the server with --db-update
+	@"$(SERVER_BIN)" --config "$(CONFIG_FILE)" --db-update
 
 # --- Maintenance -------------------------------------------------------------
 

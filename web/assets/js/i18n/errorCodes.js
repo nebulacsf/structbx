@@ -187,6 +187,10 @@ export const errorCodes = {
         en: "Cannot delete this column because it is set as the display column for the table. Please set another column as the display column first.",
         es: "No se puede eliminar esta columna porque está configurada como columna de visualización de la tabla. Configure otra columna como columna de visualización primero."
     },
+    "columns.cpp:modifyColumn:validate_required:existing_nulls": {
+        en: "The column cannot be required because it already contains empty values. Fill them before changing it.",
+        es: "La columna no puede ser obligatoria porque ya contiene valores vacíos. Complételos antes de cambiarla."
+    },
 
     // Views
     "views.cpp:deleteView:validate_last:cannot_delete_last": {

@@ -23,6 +23,19 @@ import { showModal, hideModal } from '../core/modal.js';
 // pointing to an existing one (#185).
 const NEW_TABLE_VALUE = '__new_table__';
 
+// Column types whose value is written by the database or by the backend. Their
+// required flag and default value cannot be chosen by the user (#187).
+const AUTO_MANAGED_TYPES = [
+    ColumnType.CreatedDate,
+    ColumnType.UpdatedDate,
+    ColumnType.CurrentUser
+];
+
+function isAutoManagedType(column_type)
+{
+    return AUTO_MANAGED_TYPES.includes(column_type);
+}
+
 export class ColumnsController extends BaseController{
     constructor(onChangedCallback = () => {}) {
         super();
@@ -138,6 +151,8 @@ export class ColumnsController extends BaseController{
                 toggle_new_table_row(target, false);
             }
             toggle_new_table_row(target, dom.value(`${target} select[name=link_to]`) === NEW_TABLE_VALUE);
+
+            this.syncAutoManagedRows(target);
         }
 
         // The "create a new table" choice only exists while adding a column,
@@ -169,6 +184,7 @@ export class ColumnsController extends BaseController{
                 link_to_add.disabled = true;
             }
             showModal('#component_columns_add');
+            this.syncAutoManagedRows('#component_columns_add');
         }
 
         dom.bind(document, 'click', '#component_columns_read .add', () => {
@@ -389,6 +405,19 @@ export class ColumnsController extends BaseController{
         this.options_link_to_init(this.options_link_to, () => {});
     }
 
+    // Hides the required and default value rows when the selected column type is
+    // written automatically by the database or the backend (#187).
+    syncAutoManagedRows(target){
+        const auto_managed = isAutoManagedType(dom.value(`${target} select[name=column_type]`));
+        const required_tr = dom.qs(`${target} .required_tr`);
+        const default_tr = dom.qs(`${target} .default_value_tr`);
+
+        if(required_tr)
+            required_tr.classList.toggle('d-none', auto_managed);
+        if(default_tr)
+            default_tr.classList.toggle('d-none', auto_managed);
+    }
+
     setVisible(e){
         let column_identifier = e.delegateTarget.getAttribute('column-identifier');
         let visible = e.delegateTarget.checked;
@@ -466,6 +495,7 @@ export class ColumnsController extends BaseController{
             wait.Off_();
             dom.removeClass('#component_columns_modify form', 'was-validated');
             showModal('#component_columns_modify');
+            this.syncAutoManagedRows('#component_columns_modify');
         });
     }
 

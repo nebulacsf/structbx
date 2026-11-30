@@ -188,6 +188,7 @@ export class TableSettingsController extends BaseController{
             dom.value('#component_settings_general select[name="public_form"]', row.public_form);
             dom.value('#component_settings_general textarea[name="description"]', row.description);
             dom.value('#component_settings_general select[name="state"]', row.state || 'active');
+            dom.value('#component_settings_general select[name="date_format"]', row.date_format || 'locale');
             setText('#component_settings_general .table_identifier_display', row.identifier);
             setText('#component_settings_general .table_created_at_display', row.created_at ? formatDateTime(row.created_at) : '-');
 
@@ -324,8 +325,9 @@ export class TableSettingsController extends BaseController{
         const description = dom.value('#component_settings_general textarea[name="description"]');
         const id_column_display = dom.value('#component_settings_general select[name="id_column_display"]');
         const state = dom.value('#component_settings_general select[name="state"]');
+        const date_format = dom.value('#component_settings_general select[name="date_format"]');
 
-        this.table.modify(table_identifier, name, public_form, description, id_column_display, state).then(response => {
+        this.table.modify(table_identifier, name, public_form, description, id_column_display, state, date_format).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_general .notifications', 'target.table_edit');
             if(!result.Verify_()) return;

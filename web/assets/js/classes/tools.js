@@ -51,9 +51,38 @@ export function headerRowColor(link_color, value)
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
 
+// Supported display formats. They are symbolic keys, not free patterns,
+// because the table stores the preference and the backend only accepts one of
+// them (#170).
+export const DateFormat = {
+    Locale: 'locale',
+    Iso: 'iso',
+    DayFirst: 'dmy',
+    MonthFirst: 'mdy'
+};
+
 let date_formatter = null;
 let date_time_formatter = null;
 let formatter_lang = null;
+let date_format_preference = DateFormat.Locale;
+
+export function setDateFormatPreference(format)
+{
+    const value = Object.values(DateFormat).includes(format) ? format : DateFormat.Locale;
+
+    if(date_format_preference !== value)
+    {
+        date_format_preference = value;
+        date_formatter = null;
+        date_time_formatter = null;
+        formatter_lang = null;
+    }
+}
+
+export function getDateFormatPreference()
+{
+    return date_format_preference;
+}
 
 function localeCode()
 {
@@ -61,15 +90,29 @@ function localeCode()
     return lang === 'es' ? 'es-ES' : 'en-US';
 }
 
+// Each preference maps to the locale and the time zone that produce the
+// requested order. "locale" keeps the language default (#170).
+function formatterLocale()
+{
+    if(date_format_preference === DateFormat.Iso)
+        return 'sv-SE';
+    if(date_format_preference === DateFormat.DayFirst)
+        return 'es-ES';
+    if(date_format_preference === DateFormat.MonthFirst)
+        return 'en-US';
+
+    return localeCode();
+}
+
 function getFormatters()
 {
-    const lang = localeCode();
+    const lang = formatterLocale() + '|' + date_format_preference;
 
     if (formatter_lang !== lang)
     {
         formatter_lang = lang;
-        date_formatter = new Intl.DateTimeFormat(lang, { year: 'numeric', month: '2-digit', day: '2-digit' });
-        date_time_formatter = new Intl.DateTimeFormat(lang, {
+        date_formatter = new Intl.DateTimeFormat(formatterLocale(), { year: 'numeric', month: '2-digit', day: '2-digit' });
+        date_time_formatter = new Intl.DateTimeFormat(formatterLocale(), {
             year: 'numeric', month: '2-digit', day: '2-digit',
             hour: '2-digit', minute: '2-digit', hour12: false
         });

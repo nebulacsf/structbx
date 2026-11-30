@@ -311,14 +311,14 @@
                                                             <textarea class="form-control" name="description"></textarea>
                                                         </td>
                                                     </tr>
-                                                    <tr>
+                                                    <tr class="required_tr">
                                                         <th scope="row" data-i18n="table.modal_column_required">Required</th>
                                                         <td>
                                                             <select class="form-select" name="required">
                                                             </select>
                                                         </td>
                                                     </tr>
-                                                    <tr>
+                                                    <tr class="default_value_tr">
                                                         <th scope="row" data-i18n="table.modal_column_default">Default value</th>
                                                         <td>
                                                             <input type="text" class="form-control" name="default_value">
@@ -399,14 +399,14 @@
                                                             <textarea class="form-control" name="description"></textarea>
                                                         </td>
                                                     </tr>
-                                                    <tr>
+                                                    <tr class="required_tr">
                                                         <th scope="row" data-i18n="table.modal_column_required">Required</th>
                                                         <td>
                                                             <select class="form-select" name="required">
                                                             </select>
                                                         </td>
                                                     </tr>
-                                                    <tr>
+                                                    <tr class="default_value_tr">
                                                         <th scope="row" data-i18n="table.modal_column_default">Default value</th>
                                                         <td>
                                                             <input type="text" class="form-control" name="default_value">
@@ -998,7 +998,19 @@
                                                                 </td>
                                                             </tr>
                                                             <tr>
-                                                                <th scope="row">Description</th>
+                                                                <th scope="row" data-i18n="table.settings_date_format">Date format</th>
+                                                                <td>
+                                                                    <select class="form-select" name="date_format">
+                                                                        <option value="locale" data-i18n="table.settings_date_format_locale">Language default</option>
+                                                                        <option value="iso" data-i18n="table.settings_date_format_iso">ISO (2024-05-31)</option>
+                                                                        <option value="dmy" data-i18n="table.settings_date_format_dmy">Day first (31/05/2024)</option>
+                                                                        <option value="mdy" data-i18n="table.settings_date_format_mdy">Month first (05/31/2024)</option>
+                                                                    </select>
+                                                                    <small class="text-muted" data-i18n="table.settings_date_format_hint">Format used to display date columns in this table</small>
+                                                                </td>
+                                                            </tr>
+                                                            <tr>
+                                                                <th scope="row" data-i18n="table.settings_description">Description</th>
                                                                 <td><textarea class="form-control" name="description"></textarea></td>
                                                             </tr>
                                                             <tr>

@@ -555,6 +555,11 @@ export class BaseController {
             
             // Setup table name
             const row = response_data.body.data[0];
+
+            // The date format is a per table preference, so it is applied as
+            // soon as the table metadata is available (#170).
+            tools.setDateFormatPreference(row.date_format);
+
             const table_name = row.name;
             const identifier = row.identifier;
             if(table_name == undefined){
