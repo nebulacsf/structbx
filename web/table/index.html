@@ -37,8 +37,8 @@
         <header id="header_main" class="sticky-top navbar navbar-dark navbar-expand-md navbar-light text-white">
         </header>
 
-        <div class="">
-            <div class="row">
+        <div class="container-fluid px-0">
+            <div class="row g-0">
 
                 <!--- Sidebar menu --->
                 <aside id="menu_main" class="sticky-md-top h-100 sidebar col-md-3 col-lg-2 d-md-block bg-light collapse px-4" style="top:5rem">
@@ -69,7 +69,7 @@
                 <!-- /Sidebar menu -->
 
                 <!-- Main content -->
-                <main id="contents_main" class="col-md-9 col-lg-10 ms-sm-auto px-md-4 pt-2 bg-light">
+                <main id="contents_main" class="col-md-9 col-lg-10 ms-sm-auto px-md-3 pt-2 bg-light">
 
                     <!-- Data section -->
                     <section class="section_data">
@@ -85,6 +85,14 @@
                                 </li>
                             </ol>
                             <!-- /Breadcrumbs -->
+                            <!-- Records counter -->
+                            <div class="p-2 align-self-center">
+                                <span id="records_counter" class="d-none" title="" data-i18n-title="table.records_counter_title">
+                                    <i class="fas fa-list-ol"></i>
+                                    <span class="records-counter-num">0</span>
+                                </span>
+                            </div>
+                            <!-- /Records counter -->
                             <!-- Buttons -->
                             <section class="d-flex">
                                 <!-- View Options -->

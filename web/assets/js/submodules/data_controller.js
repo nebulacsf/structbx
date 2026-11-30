@@ -114,6 +114,11 @@ export class DataController extends BaseController{
         this.checkbox_cell = (identifier) => {
             return `<div class="data-cell checkbox-cell"><input type="checkbox" class="row-selector" value="${identifier}"></div>`;
         }
+        // Row numbering cell (#175). It is intentionally not a .data-cell so it
+        // stays out of the cell selection, copy and resize logic.
+        this.row_number_cell = () => {
+            return `<div class="row-number-cell" aria-hidden="true"></div>`;
+        }
         this.column_cell = (identifier, contents) => {
             const width = this.columnWidths[identifier] || 200;
             return `
@@ -533,6 +538,36 @@ export class DataController extends BaseController{
         dom.empty('#component_data_read #headerRow');
         dom.empty('#component_data_read #tableBody');
         this._clearCellSelection();
+        this._updateRecordsCounter();
+    }
+
+    // Number every rendered row after the checkbox column (#175).
+    _refreshRowNumbers(){
+        const rows = dom.qsa('#tableBody .data-row');
+        let cont = 0;
+        for(const row of rows){
+            const cell = dom.qs('.row-number-cell', row);
+            if(!cell) continue;
+            cont++;
+            cell.textContent = cont;
+        }
+    }
+
+    // Records counter shown in the data header (#179).
+    _updateRecordsCounter(){
+        const counter = dom.qs('#records_counter');
+        if(!counter)
+            return;
+
+        const num = dom.qs('.records-counter-num', counter);
+        const total = dom.qsa('#tableBody .data-row .row-number-cell').length;
+        const title = window.structbxI18n
+            ? window.structbxI18n.t('table.records_shown', {count: total})
+            : `${total} records loaded`;
+
+        if(num) num.textContent = total;
+        counter.setAttribute('title', title);
+        counter.classList.toggle('d-none', total < 1);
     }
 
     setupPlaceholders(){
@@ -551,6 +586,11 @@ export class DataController extends BaseController{
             <div class="header-cell checkbox-cell" style="width:40px;flex:0 0 40px;">
                 <input type="checkbox" id="selectAll" title="${window.structbxI18n ? window.structbxI18n.t('table.select_all') : 'Select all'}">
             </div>`
+        );
+
+        // Add row numbering header (#175)
+        dom.appendHTML('#component_data_read #headerRow', `
+            <div class="header-cell row-number-cell" title="${window.structbxI18n ? window.structbxI18n.t('table.row_number') : 'Row'}">#</div>`
         );
 
         // Setup columns meta
@@ -583,6 +623,9 @@ export class DataController extends BaseController{
 
         // Add checkbox cell as first element for row selection
         elements.push(this.checkbox_cell(row.identifier));
+
+        // Add row number cell (#175)
+        elements.push(this.row_number_cell());
 
         // Loop through each column in the response_data.body.columns array.
         let key = 0;
@@ -728,6 +771,10 @@ export class DataController extends BaseController{
                     }
                 }
 
+                // Row numbering and records counter (#175 / #179)
+                this._refreshRowNumbers();
+                this._updateRecordsCounter();
+
                 // Next page if not reload
                 if(!reload)
                     this.data_read_page++;
@@ -781,6 +828,9 @@ export class DataController extends BaseController{
                         const cb = dom.qs('.row-selector', row);
                         if(cb) cb.checked = true;
                     }
+
+                    this._refreshRowNumbers();
+                    this._updateRecordsCounter();
                 }
             });
 
@@ -881,6 +931,8 @@ export class DataController extends BaseController{
                         }
                         for(const id of updates)
                             this.updateRow(id);
+                        this._refreshRowNumbers();
+                        this._updateRecordsCounter();
                         this.updateBatchActions();
                     }
                 }

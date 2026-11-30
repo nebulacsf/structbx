@@ -269,7 +269,7 @@ export class BaseController {
                     element = `
                         <div class="nav-item">
                             <a class="nav-link mb-2 active" href="#" database_id="${row.identifier}">
-                                <i class="fas fa-building"></i>
+                                <i class="fas fa-database"></i>
                                 <span class="ms-2">${row.name}</span>
                             </a>
                         </div>`
@@ -277,7 +277,7 @@ export class BaseController {
                     element = `
                         <div class="nav-item">
                             <a class="nav-link mb-2" href="#" database_id="${row.identifier}">
-                                <i class="fas fa-building"></i>
+                                <i class="fas fa-database"></i>
                                 <span class="ms-2">${row.name}</span>
                             </a>
                         </div>`

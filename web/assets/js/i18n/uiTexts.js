@@ -1149,6 +1149,10 @@ export const uiTexts = {
     // Table page
     "table.page_title": { en: "Table - StructBX", es: "Tabla - StructBX" },
     "table.sidebar_search": { en: "Search...", es: "Buscar..." },
+    "table.select_all": { en: "Select all", es: "Seleccionar todo" },
+    "table.row_number": { en: "Row", es: "Fila" },
+    "table.records_shown": { en: "${count} records loaded", es: "${count} registros cargados" },
+    "table.records_counter_title": { en: "Records loaded in the current view", es: "Registros cargados en la vista actual" },
     "table.create_view": { en: "Create new view", es: "Crear nueva vista" },
     "table.no_views": { en: "No views", es: "No hay vistas" },
     "table.add_column": { en: "New column", es: "Nueva columna" },

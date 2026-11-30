@@ -103,6 +103,8 @@
 /* Table body */
 #component_data_read .table-body {
     background: var(--td-body-bg);
+    /* Extra breathing room after the last row (#172) */
+    padding-bottom: 2.5rem;
 }
 
 /* Rows */
@@ -155,6 +157,63 @@
     cursor: pointer;
     width: 16px;
     height: 16px;
+}
+
+/* Row numbering cell (#175) */
+#component_data_read .row-number-cell {
+    flex: 0 0 56px !important;
+    width: 56px !important;
+    min-width: 56px;
+    padding: 0 0.5rem !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    color: var(--td-header-icon);
+    user-select: none;
+    cursor: default;
+    background: inherit;
+}
+
+#component_data_read .header-row .row-number-cell {
+    font-weight: 700;
+    text-transform: uppercase;
+    border-right: 1px solid var(--td-header-border);
+}
+
+#component_data_read .data-row .row-number-cell {
+    border-right: 1px solid var(--td-row-border);
+}
+
+#component_data_read .data-row:hover .row-number-cell {
+    color: var(--td-header-color);
+}
+
+/* Records counter (#179) */
+#records_counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.6rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    background: var(--bg-surface);
+    white-space: nowrap;
+}
+
+#records_counter i {
+    font-size: 0.65rem;
+    opacity: 0.8;
+}
+
+#records_counter .records-counter-num {
+    color: var(--text-color);
 }
 
 /* Selected row highlight */

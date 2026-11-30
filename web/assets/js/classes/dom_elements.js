@@ -330,7 +330,7 @@ export class Headers
                         <li class="nav-item me-2">
                             <div class="dropdown">
                                 <a class="btn btn-ligth dropdown-toggle" type="button" id="component_databases_selector_btn" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <i class="fas fa-building me-2"></i>
+                                    <i class="fas fa-database me-2"></i>
                                     <span class="database_name"></span>
                                 </a>
                                 <ul id="component_databases_selector" class="dropdown-menu" aria-labelledby="component_databases_selector_btn">
