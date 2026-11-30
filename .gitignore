@@ -21,3 +21,4 @@
 *.log
 *.dat
 *.kdev*
+CMakeUserPresets.json

@@ -51,11 +51,16 @@ void Request::SetupCookies_()
     {
         if(cookie.name == "")
         {
-            http_server_response_.value()->addCookie(cookie.cookie);
+            HTTPCookie poco_cookie(cookie.cookie);
+            if(poco_cookie.getPath().empty())
+                poco_cookie.setPath("/");
+
+            http_server_response_.value()->addCookie(poco_cookie);
         }
         else
         {
             HTTPCookie poco_cookie(cookie.name, cookie.value);
+            poco_cookie.setPath("/");
             http_server_response_.value()->addCookie(poco_cookie);
         }
     }

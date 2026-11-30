@@ -120,30 +120,30 @@ void BackendHandler::SetupFunctionData_()
     function_data_.set_id_user(get_users_manager().get_current_user().get_id());
     
     // Get Cookie Database ID
+    // The browser can keep several cookies with the same name but different paths, so
+    // the first non empty value is used and the ones without value are ignored.
     Poco::Net::NameValueCollection cookies;
     get_http_server_request().value()->getCookies(cookies);
-    auto cookie_database_id = cookies.find("structbx-database");
 
-    // Set Database ID if exists in Cookies
-    add_database_id_cookie_ = false;
-    if(cookie_database_id != cookies.end())
+    bool database_id_from_cookie = false;
+    for(auto it = cookies.begin(); it != cookies.end(); ++it)
     {
-        if(cookie_database_id->second.empty())
-            add_database_id_cookie_ = true;
-        else
-            function_data_.set_database_id(cookie_database_id->second);
+        if(it->first != "structbx-database" || it->second.empty())
+            continue;
+
+        function_data_.set_database_id(it->second);
+        database_id_from_cookie = true;
+        break;
     }
-    else
-        add_database_id_cookie_ = true;
+
+    // The cookie is only refreshed when a new database id is resolved, an empty value is never sent
+    add_database_id_cookie_ = false;
 
     // Verify if is system user
     if(get_users_manager().get_current_user().get_type() == "system")
-    {
-        add_database_id_cookie_ = false;
         return;
-    }
 
-    if(add_database_id_cookie_)
+    if(!database_id_from_cookie)
     {
         // Get Database IDENTIFIER Cookie if not exists in Cookies
         auto action = StructBX::Functions::Action("get_database_for_cookie");

@@ -115,11 +115,11 @@ void LoginHandler::EndSession_()
     // Response
         Poco::Net::HTTPCookie cookie("structbx-sid", "");
         cookie.setPath("/");
-        cookie.setMaxAge(-1);
+        cookie.setMaxAge(0);
 
         Poco::Net::HTTPCookie cookie2("structbx-database", "");
         cookie2.setPath("/");
-        cookie2.setMaxAge(-1);
+        cookie2.setMaxAge(0);
 
         auto& response = get_http_server_response().value();
         response->addCookie(cookie);
