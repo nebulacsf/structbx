@@ -109,6 +109,11 @@ export class TableSettingsController extends BaseController{
             this.duplicateTable();
         });
 
+        dom.bind(document, 'click', '#component_settings_metadata .copy_metadata', e => {
+            e.preventDefault();
+            this.copyMetadata();
+        });
+
         dom.bind(document, 'click', '#component_settings_permissions .add', e => {
             e.preventDefault();
             this.preAddPermission();
@@ -185,7 +190,6 @@ export class TableSettingsController extends BaseController{
             dom.value('#component_settings_general select[name="state"]', row.state || 'active');
             setText('#component_settings_general .table_identifier_display', row.identifier);
             setText('#component_settings_general .table_created_at_display', row.created_at ? formatDateTime(row.created_at) : '-');
-            this.populateMetadata(row);
 
             dom.setHTML('#component_settings_general span.link_form', `
                 <a href="/form?identifier=${row.identifier}" target="_blank" class="mt-2 d-block form-link">
@@ -193,34 +197,88 @@ export class TableSettingsController extends BaseController{
                 </a>
             `);
 
-            this.populateColumnDisplaySelect(table_identifier, row.id_column_display);
+            this.populateColumnDisplaySelect(table_identifier, row.id_column_display, row);
         });
     }
 
-    // Read-only summary of the table (#178). The database name is the one the
-    // header already resolved, so the section needs no extra request except
-    // the columns one, which is reused for the display-column selector.
-    populateMetadata(row){
-        const i18n = window.structbxI18n;
-        const database_name = dom.qs('.database_name');
-        const active_state = (row.state || 'active') === 'active';
-
-        setText('#component_settings_metadata .table_metadata_identifier_display', row.identifier || '-');
-        setText('#component_settings_metadata .table_metadata_database_display',
-            database_name && database_name.textContent.trim() !== '' ? database_name.textContent.trim() : '-');
-        setText('#component_settings_metadata .table_metadata_state_display',
-            active_state
-                ? (i18n ? i18n.t('table_settings.state_active') : 'Active')
-                : (i18n ? i18n.t('table_settings.state_inactive') : 'Inactive'));
-        setText('#component_settings_metadata .table_metadata_public_form_display',
-            Number(row.public_form) === 1
-                ? (i18n ? i18n.t('table.settings_metadata_yes') : 'Yes')
-                : (i18n ? i18n.t('table.settings_metadata_no') : 'No'));
-        setText('#component_settings_metadata .table_metadata_created_at_display',
-            row.created_at ? formatDateTime(row.created_at) : '-');
+    // Builds the machine readable description of the table (#178). It is
+    // composed in the browser with the two responses the settings modal already
+    // has, so no extra endpoint is requested and the JSON stays stable for
+    // external consumers. Only the identifiers, names and types are exposed,
+    // because those are what another application needs to connect.
+    buildMetadata(row, columns){
+        return {
+            table: {
+                identifier: row.identifier || '',
+                name: row.name || '',
+                state: row.state || 'active',
+                public_form: Number(row.public_form) === 1,
+                description: row.description || '',
+                display_column: row.id_column_display || null
+            },
+            columns: (columns || []).map(col => {
+                return {
+                    identifier: col.identifier,
+                    name: col.name,
+                    column_type: col.column_type,
+                    required: Number(col.required) === 1,
+                    default_value: col.default_value === null || col.default_value === undefined ? null : col.default_value,
+                    link_to: col.link_to || null,
+                    link_to_table_name: col.link_to_table_name || null
+                };
+            })
+        };
     }
 
-    populateColumnDisplaySelect(table_identifier, current_value){
+    // Renders the JSON in the metadata card. The raw text is stored in the
+    // dataset so the copy button does not have to regenerate it (#178).
+    renderMetadataJson(row, columns){
+        const element = dom.qs('#component_settings_metadata .table_metadata_json');
+        if(!element) return;
+
+        element.textContent = JSON.stringify(this.buildMetadata(row, columns), null, 2);
+    }
+
+    // Copies the metadata JSON to the clipboard. The fallback covers browsers
+    // where the async clipboard API is unavailable (#178).
+    copyMetadata(){
+        const element = dom.qs('#component_settings_metadata .table_metadata_json');
+        const i18n = window.structbxI18n;
+        if(!element) return;
+
+        const text = element.textContent || '';
+        const done = () => {
+            new Notification('SUCCESS', 4000, '#component_settings_metadata .notifications').Show_(
+                i18n ? i18n.t('table.settings_metadata_copied') : 'Metadata copied to clipboard.');
+        };
+
+        if(!navigator.clipboard || !navigator.clipboard.writeText)
+        {
+            this.copyMetadataFallback_(text, done);
+            return;
+        }
+
+        navigator.clipboard.writeText(text).then(done).catch(() => this.copyMetadataFallback_(text, done));
+    }
+
+    copyMetadataFallback_(text, done){
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try {
+            document.execCommand('copy');
+            done();
+        } catch(error) {
+            new Notification('WARNING', 6000, '#component_settings_metadata .notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_metadata_copy_failed') : 'Could not copy the metadata.');
+        }
+        document.body.removeChild(area);
+    }
+
+    populateColumnDisplaySelect(table_identifier, current_value, row){
         const select = dom.qs('#component_settings_general select[name="id_column_display"]');
         if(!select) return;
         const none_text = window.structbxI18n ? window.structbxI18n.t('table.settings_column_display_none') : 'None';
@@ -229,9 +287,9 @@ export class TableSettingsController extends BaseController{
         this.tableColumn.read(table_identifier, '').then(response => {
             const columns = response.body.data || [];
 
-            // The metadata section reuses this response to avoid an extra
-            // request just to count the columns (#178).
-            setText('#component_settings_metadata .table_metadata_columns_display', columns.length);
+            // The metadata JSON reuses this response to avoid an extra
+            // request just to read the columns (#178).
+            this.renderMetadataJson(row, columns);
 
             if(columns.length < 1) return;
             for(const col of columns){

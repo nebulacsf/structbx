@@ -75,27 +75,32 @@ export class TableController extends BaseController {
 
         // ── Sidebar bulk actions (#190) ─────────────────────────────────────
         //
-        // Checkboxes live next to each table link. The actions reuse the
+        // Selection is an explicit mode: the checkboxes stay hidden until the
+        // user presses the toggle, so the sidebar keeps only navigation and the
+        // bulk bar never competes with the table list. The actions reuse the
         // existing endpoints: /api/tables/modify for the state and
         // /api/tables/delete for the removal, applied one table at a time.
 
-        this._updateSidebarBulkBar = () => {
-            const selected = dom.qsa('#component_sidebar_tables .sidebar-table-select:checked');
-            const bar = dom.qs('#sidebar_bulk_bar');
-            if (bar)
-                bar.classList.toggle('d-none', selected.length === 0);
-            const count = dom.qs('#sidebar_bulk_bar .sidebar-bulk-count');
-            if (count)
-                count.textContent = selected.length;
-        };
-
-        dom.bind(document, 'change', '#component_sidebar_tables .sidebar-table-select', () => this._updateSidebarBulkBar());
-
-        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-clear', (e) => {
+        dom.bind(document, 'click', '#sidebar_selection_toggle', (e) => {
             e.preventDefault();
-            for (const checkbox of dom.qsa('#component_sidebar_tables .sidebar-table-select'))
-                checkbox.checked = false;
-            this._updateSidebarBulkBar();
+            this.toggleSelectionMode();
+        });
+
+        dom.bind(document, 'change', '#component_sidebar_tables .sidebar-table-select', () => this._syncSidebarBulkBar());
+
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-select-all', (e) => {
+            e.preventDefault();
+            this.selectAllSidebarTables(true);
+        });
+
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-select-none', (e) => {
+            e.preventDefault();
+            this.selectAllSidebarTables(false);
+        });
+
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-exit', (e) => {
+            e.preventDefault();
+            this.exitSelectionMode();
         });
 
         dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-activate', (e) => {
@@ -171,6 +176,64 @@ export class TableController extends BaseController {
         });
     }
 
+    // ── Sidebar selection mode (#190) ───────────────────────────────────────
+    //
+    // The mode is stored on the controller instead of the DOM because the
+    // sidebar list is re-rendered after any change (readSidebarTables), and the
+    // mode must survive that refresh.
+
+    isSelectionMode(){
+        return this.selectionMode === true;
+    }
+
+    toggleSelectionMode(){
+        if(this.isSelectionMode())
+            this.exitSelectionMode();
+        else
+            this.enterSelectionMode();
+    }
+
+    enterSelectionMode(){
+        this.selectionMode = true;
+        dom.addClass('#component_sidebar_tables', 'selection-mode');
+        dom.addClass('#sidebar_selection_toggle', 'active');
+        dom.qs('#sidebar_selection_toggle')?.setAttribute('aria-pressed', 'true');
+        this._syncSidebarBulkBar();
+    }
+
+    exitSelectionMode(){
+        this.selectionMode = false;
+        dom.removeClass('#component_sidebar_tables', 'selection-mode');
+        dom.removeClass('#sidebar_selection_toggle', 'active');
+        dom.qs('#sidebar_selection_toggle')?.setAttribute('aria-pressed', 'false');
+        this._clearSidebarSelection();
+        this._syncSidebarBulkBar();
+    }
+
+    selectAllSidebarTables(checked){
+        for(const checkbox of dom.qsa('#component_sidebar_tables .sidebar-table-select'))
+            checkbox.checked = checked;
+        this._syncSidebarBulkBar();
+    }
+
+    // Shows the footer only inside the selection mode and disables the actions
+    // while nothing is selected, so the buttons never look available.
+    _syncSidebarBulkBar(){
+        const bar = dom.qs('#sidebar_bulk_bar');
+        const selected = dom.qsa('#component_sidebar_tables .sidebar-table-select:checked');
+
+        if(bar)
+            bar.classList.toggle('d-none', !this.isSelectionMode());
+
+        const count = dom.qs('#sidebar_bulk_bar .sidebar-bulk-count');
+        if(count)
+            count.textContent = selected.length;
+
+        const disabled = selected.length < 1;
+        for(const button of dom.qsa('#sidebar_bulk_bar .sidebar-bulk-activate, #sidebar_bulk_bar .sidebar-bulk-deactivate, #sidebar_bulk_bar .sidebar-bulk-delete'))
+            button.disabled = disabled;
+    }
+
     // Selected table identifiers, in sidebar order (#190).
     _selectedSidebarTables(){
         return dom.qsa('#component_sidebar_tables .sidebar-table-select:checked').map(checkbox => checkbox.value);
@@ -179,8 +242,7 @@ export class TableController extends BaseController {
     _clearSidebarSelection(){
         for (const checkbox of dom.qsa('#component_sidebar_tables .sidebar-table-select'))
             checkbox.checked = false;
-        if (typeof this._updateSidebarBulkBar === 'function')
-            this._updateSidebarBulkBar();
+        this._syncSidebarBulkBar();
     }
 
     // Applies a new state to every selected table. tables/modify replaces the
@@ -293,11 +355,11 @@ export class TableController extends BaseController {
         const i18n = window.structbxI18n;
 
         if(success > 0)
-            new Notification('SUCCESS', 5000, '#component_sidebar_tables .notifications').Show_(
+            new Notification('SUCCESS', 5000, '#sidebar_bulk_bar .notifications').Show_(
                 i18n ? i18n.t(key, {count: success}) : `${success} tables updated.`);
 
         if(errors > 0)
-            new Notification('WARNING', 8000, '#component_sidebar_tables .notifications').Show_(
+            new Notification('WARNING', 8000, '#sidebar_bulk_bar .notifications').Show_(
                 i18n
                     ? i18n.t(kind === 'delete' ? 'table.bulk_delete_error' : 'table.bulk_state_error', {count: errors})
                     : `${errors} tables could not be updated.`);

@@ -599,11 +599,11 @@ export class BaseController {
             dom.addClass('#component_sidebar_tables .contents', 'd-none');
             let elements = [];
             for(let row of response_data.body.data){
-                // Each table gets a checkbox so the bulk actions bar can operate
-                // on several of them (#190).
+                // Each table gets a checkbox that is only visible inside the
+                // sidebar selection mode (#190).
                 elements.push(`
                     <div class="sidebar-table-item d-flex align-items-start" table-identifier="${row.identifier}">
-                        <input type="checkbox" class="form-check-input sidebar-table-select mt-2 me-1" value="${row.identifier}">
+                        <input type="checkbox" class="form-check-input sidebar-table-select mt-2 me-1" value="${row.identifier}" aria-label="${row.name}">
                         <a class="menu_table nav-link mb-2 flex-grow-1 ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${row.state || 'active'}">
                             <i class="fas fa-table"></i>
                             <span class="ms-2">${row.name}</span>
@@ -617,6 +617,16 @@ export class BaseController {
 
             this.hideTablesWithoutPermission();
             dom.removeClass('#component_sidebar_tables .contents', 'd-none');
+
+            // The selection mode lives in the controller, so it is restored
+            // after every re-render of the list (#190).
+            if(typeof this.isSelectionMode === 'function' && this.isSelectionMode())
+            {
+                dom.addClass('#component_sidebar_tables', 'selection-mode');
+                if(typeof this._syncSidebarBulkBar === 'function')
+                    this._syncSidebarBulkBar();
+            }
+
             const search = dom.qs('#sidebar_table_search');
             if (search && search.value.trim() !== '') {
                 dom.trigger(search, 'keyup');

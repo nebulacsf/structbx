@@ -78,6 +78,12 @@ class StructBX::Controllers::Tables::Tables : public Tools::FunctionData
 
             void VerifySourceTable(StructBX::Functions::Action::Ptr action);
             void VerifyNewNameNotTaken(StructBX::Functions::Action::Ptr action);
+
+            // NULL safe readers and SQL builders used while copying the source
+            // table structure (#189).
+            static std::string ReadField_(Query::Row::Ptr row, std::string column_name);
+            static bool IsNumericColumnType_(const std::string& column_type);
+            static std::string EscapeSqlString_(const std::string& value);
         };
 
     private:

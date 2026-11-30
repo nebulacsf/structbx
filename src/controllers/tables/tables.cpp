@@ -785,10 +785,10 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
         }
 
         auto source_metadata = (*read_table->get_results()->begin());
-        std::string source_state = source_metadata->ExtractField_("state")->ToString_();
-        std::string source_public_form = source_metadata->ExtractField_("public_form")->ToString_();
-        std::string source_description = source_metadata->ExtractField_("description")->ToString_();
-        std::string source_display = source_metadata->ExtractField_("id_column_display")->ToString_();
+        std::string source_state = Tables::Duplicate::ReadField_(source_metadata, "state");
+        std::string source_public_form = Tables::Duplicate::ReadField_(source_metadata, "public_form");
+        std::string source_description = Tables::Duplicate::ReadField_(source_metadata, "description");
+        std::string source_display = Tables::Duplicate::ReadField_(source_metadata, "id_column_display");
 
         // Action: insert the new table metadata
         auto insert_table = self.AddAction_("duplicate_insert_table");
@@ -806,7 +806,11 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
         if(!insert_table->Work_())
         {
             cleanup();
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, insert_table->get_custom_error(), ERR_TBL_DUPLICATE_FAIL);
+            self.JSONResponse_(
+                HTTP::Status::kHTTP_BAD_REQUEST,
+                "Failed to create the metadata of the duplicated table.",
+                ERR_TBL_DUPLICATE_FAIL
+            );
             return;
         }
 
@@ -832,14 +836,14 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
 
         for(auto& row : *read_columns->get_results())
         {
-            std::string old_column = row->ExtractField_("identifier")->ToString_();
-            std::string column_name = row->ExtractField_("name")->ToString_();
-            std::string column_type = row->ExtractField_("column_type")->ToString_();
-            std::string column_position = row->ExtractField_("position")->ToString_();
-            std::string column_required = row->ExtractField_("required")->ToString_();
-            std::string column_default = row->ExtractField_("default_value")->ToString_();
-            std::string column_link_to = row->ExtractField_("link_to")->ToString_();
-            std::string column_description = row->ExtractField_("description")->ToString_();
+            std::string old_column = Tables::Duplicate::ReadField_(row, "identifier");
+            std::string column_name = Tables::Duplicate::ReadField_(row, "name");
+            std::string column_type = Tables::Duplicate::ReadField_(row, "column_type");
+            std::string column_position = Tables::Duplicate::ReadField_(row, "position");
+            std::string column_required = Tables::Duplicate::ReadField_(row, "required");
+            std::string column_default = Tables::Duplicate::ReadField_(row, "default_value");
+            std::string column_link_to = Tables::Duplicate::ReadField_(row, "link_to");
+            std::string column_description = Tables::Duplicate::ReadField_(row, "description");
 
             // Self references follow the duplicate, not the original (#189).
             if(column_link_to == source_identifier)
@@ -863,14 +867,29 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             insert_column->AddParameter_("column_type", column_type, false);
             insert_column->AddParameter_("position", column_position.empty() ? std::string("1") : column_position, false);
             insert_column->AddParameter_("required", column_required.empty() ? std::string("0") : column_required, false);
-            insert_column->AddParameter_("column_default", column_default, false);
-            insert_column->AddParameter_("link_to", column_link_to, false);
+
+            // An empty value must reach the driver as NULL: link_to is a foreign
+            // key and default_value/description are nullable columns (#189).
+            if(column_default.empty())
+                insert_column->AddParameter_("column_default", Tools::DValue::Ptr(new Tools::DValue()), false);
+            else
+                insert_column->AddParameter_("column_default", column_default, false);
+
+            if(column_link_to.empty())
+                insert_column->AddParameter_("link_to", Tools::DValue::Ptr(new Tools::DValue()), false);
+            else
+                insert_column->AddParameter_("link_to", column_link_to, false);
+
             insert_column->AddParameter_("description", column_description, false);
             insert_column->AddParameter_("table_identifier", new_identifier, false);
             if(!insert_column->Work_())
             {
                 cleanup();
-                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, insert_column->get_custom_error(), ERR_TBL_DUPLICATE_FAIL);
+                self.JSONResponse_(
+                    HTTP::Status::kHTTP_BAD_REQUEST,
+                    "Failed to duplicate the column \"" + column_name + "\".",
+                    ERR_TBL_DUPLICATE_FAIL
+                );
                 return;
             }
         }
@@ -912,17 +931,27 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             }
 
             auto column_row = (*column_info->get_results()->begin());
-            std::string column_type = column_row->ExtractField_("column_type")->ToString_();
-            std::string column_default = column_row->ExtractField_("default_value")->ToString_();
+            std::string column_type = Tables::Duplicate::ReadField_(column_row, "column_type");
+            std::string column_default = Tables::Duplicate::ReadField_(column_row, "default_value");
 
             Columns::ColumnTypeSetup().Setup(column_type, base_type);
 
+            // The default must be valid for the resulting type: numbers stay
+            // unquoted, TEXT/BLOB cannot carry one and every other type needs
+            // the literal quoted and escaped (#189).
             if(column_type == ColumnType::UpdatedDate)
                 definition = "DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP";
             else if(column_type == ColumnType::CreatedDate)
                 definition = "DEFAULT CURRENT_TIMESTAMP";
             else if(!column_default.empty())
-                definition = "DEFAULT " + column_default;
+            {
+                if(base_type == "TEXT")
+                    definition = "NULL DEFAULT NULL";
+                else if(Tables::Duplicate::IsNumericColumnType_(column_type))
+                    definition = "DEFAULT " + column_default;
+                else
+                    definition = "DEFAULT '" + Tables::Duplicate::EscapeSqlString_(column_default) + "'";
+            }
 
             rename_column->set_sql_code(
                 "ALTER TABLE " + new_path + " CHANGE `" + old_column + "` `" + new_column + "` " + base_type + " " + definition
@@ -930,7 +959,11 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             if(!rename_column->Work_())
             {
                 cleanup();
-                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, rename_column->get_custom_error(), ERR_TBL_DUPLICATE_FAIL);
+                self.JSONResponse_(
+                    HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                    "Failed to prepare the duplicated column \"" + old_column + "\".",
+                    ERR_TBL_DUPLICATE_FAIL
+                );
                 return;
             }
         }
@@ -998,7 +1031,11 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             if(!insert_permission->Work_())
             {
                 cleanup();
-                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, insert_permission->get_custom_error(), ERR_TBL_DUPLICATE_FAIL);
+                self.JSONResponse_(
+                    HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                    "Failed to copy the permissions of the table.",
+                    ERR_TBL_DUPLICATE_FAIL
+                );
                 return;
             }
         }
@@ -1088,4 +1125,42 @@ void Tables::Duplicate::VerifyNewNameNotTaken(StructBX::Functions::Action::Ptr a
         return true;
     });
     action->AddParameter_("id_database", get_database_id(), false);
+}
+
+// Reads a nullable column without throwing. A NULL field cannot be converted to
+// a string (dvalue.cpp throws "Error to convert Empty value to String"), so the
+// empty value is resolved to an empty string and the caller decides what to do
+// with it (#189).
+std::string Tables::Duplicate::ReadField_(Query::Row::Ptr row, std::string column_name)
+{
+    auto field = row->ExtractField_(column_name);
+    if(!field || field->IsNull_())
+        return "";
+
+    auto value = field->get_value();
+    if(!value || value->TypeIsIqual_(Tools::DValue::Type::kEmpty))
+        return "";
+
+    return field->ToString_();
+}
+
+bool Tables::Duplicate::IsNumericColumnType_(const std::string& column_type)
+{
+    return column_type == ColumnType::IntNumber || column_type == ColumnType::DecimalNumber;
+}
+
+std::string Tables::Duplicate::EscapeSqlString_(const std::string& value)
+{
+    std::string escaped;
+    escaped.reserve(value.size());
+
+    for(const char character : value)
+    {
+        if(character == '\'' || character == '\\')
+            escaped.push_back('\\');
+
+        escaped.push_back(character);
+    }
+
+    return escaped;
 }
