@@ -72,6 +72,13 @@ class StructBX::Controllers::Tables::Tables : public Tools::FunctionData
             void VerifyTableExistsForDelete(StructBX::Functions::Action::Ptr action);
             void DeleteTableMetadata(StructBX::Functions::Action::Ptr action);
         };
+        struct Duplicate : public Tools::FunctionData
+        {
+            Duplicate(Tools::FunctionData& function_data);
+
+            void VerifySourceTable(StructBX::Functions::Action::Ptr action);
+            void VerifyNewNameNotTaken(StructBX::Functions::Action::Ptr action);
+        };
 
     private:
         Data function_data_;
@@ -86,6 +93,7 @@ class StructBX::Controllers::Tables::Tables : public Tools::FunctionData
         Add struct_add_;
         Modify struct_modify_;
         Delete struct_delete_;
+        Duplicate struct_duplicate_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_TABLES_TABLES_H

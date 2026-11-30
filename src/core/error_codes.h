@@ -81,6 +81,8 @@
 #define ERR_TBL_CREATE_FAIL ERR_CODE("tables.cpp", "Create_", "execute_create", "create_failed")
 #define ERR_TBL_UPDATE_FAIL ERR_CODE("tables.cpp", "modifyTable", "execute_update", "update_failed")
 #define ERR_TBL_DELETE_FAIL ERR_CODE("tables.cpp", "deleteTable", "execute_delete", "delete_failed")
+#define ERR_TBL_DUPLICATE_FAIL ERR_CODE("tables.cpp", "duplicateTable", "execute_duplicate", "duplicate_failed")
+#define ERR_TBL_DUPLICATE_NAME_TAKEN ERR_CODE("tables.cpp", "duplicateTable", "validate_uniqueness", "name_taken")
 
 // Data controller
 #define ERR_DATA_TABLE_ID_EMPTY ERR_CODE("data.cpp", "readRecords", "validate_input", "table_id_empty")

@@ -215,6 +215,14 @@ export const errorCodes = {
         en: "Failed to delete the table.",
         es: "Error al eliminar la tabla."
     },
+    "tables.cpp:duplicateTable:execute_duplicate:duplicate_failed": {
+        en: "Failed to duplicate the table.",
+        es: "No se pudo duplicar la tabla."
+    },
+    "tables.cpp:duplicateTable:validate_uniqueness:name_taken": {
+        en: "A table with this name already exists in this database.",
+        es: "Ya existe una tabla con este nombre en esta base de datos."
+    },
 
     // Auth
     "backend_handler.cpp:handleRequest:validate_session:session_not_found": {

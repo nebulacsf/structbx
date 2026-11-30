@@ -1,6 +1,6 @@
 import { BaseController } from '../modules/base_controller.js';
 import { ResponseManager } from '../classes/response_manager.js';
-import { CleanForm } from '../classes/tools.js';
+import { CleanForm, formatDateTime } from '../classes/tools.js';
 import { I18n } from '../i18n/i18n.js';
 
 import { Table } from '../models/Table.js';
@@ -86,8 +86,12 @@ export class TableSettingsController extends BaseController{
     bindEvents(){
         super.bindEvents();
 
+        // The modal is built once, so its single-read sections are refreshed on
+        // every open. Otherwise a column created after the page load would not
+        // appear in the display-column selector (#169).
         dom.bind(document, 'click', '.go_settings', (e) => {
             e.preventDefault();
+            this.readSettings();
             showModal('#component_settings');
         });
 
@@ -99,6 +103,11 @@ export class TableSettingsController extends BaseController{
         });
 
         dom.bind(document, 'submit', '#component_settings_delete form', e => this.deleteTable(e));
+
+        dom.bind(document, 'click', '#component_settings_duplicate .duplicate', e => {
+            e.preventDefault();
+            this.duplicateTable();
+        });
 
         dom.bind(document, 'click', '#component_settings_permissions .add', e => {
             e.preventDefault();
@@ -175,7 +184,8 @@ export class TableSettingsController extends BaseController{
             dom.value('#component_settings_general textarea[name="description"]', row.description);
             dom.value('#component_settings_general select[name="state"]', row.state || 'active');
             setText('#component_settings_general .table_identifier_display', row.identifier);
-            setText('#component_settings_general .table_created_at_display', row.created_at || '-');
+            setText('#component_settings_general .table_created_at_display', row.created_at ? formatDateTime(row.created_at) : '-');
+            this.populateMetadata(row);
 
             dom.setHTML('#component_settings_general span.link_form', `
                 <a href="/form?identifier=${row.identifier}" target="_blank" class="mt-2 d-block form-link">
@@ -187,6 +197,29 @@ export class TableSettingsController extends BaseController{
         });
     }
 
+    // Read-only summary of the table (#178). The database name is the one the
+    // header already resolved, so the section needs no extra request except
+    // the columns one, which is reused for the display-column selector.
+    populateMetadata(row){
+        const i18n = window.structbxI18n;
+        const database_name = dom.qs('.database_name');
+        const active_state = (row.state || 'active') === 'active';
+
+        setText('#component_settings_metadata .table_metadata_identifier_display', row.identifier || '-');
+        setText('#component_settings_metadata .table_metadata_database_display',
+            database_name && database_name.textContent.trim() !== '' ? database_name.textContent.trim() : '-');
+        setText('#component_settings_metadata .table_metadata_state_display',
+            active_state
+                ? (i18n ? i18n.t('table_settings.state_active') : 'Active')
+                : (i18n ? i18n.t('table_settings.state_inactive') : 'Inactive'));
+        setText('#component_settings_metadata .table_metadata_public_form_display',
+            Number(row.public_form) === 1
+                ? (i18n ? i18n.t('table.settings_metadata_yes') : 'Yes')
+                : (i18n ? i18n.t('table.settings_metadata_no') : 'No'));
+        setText('#component_settings_metadata .table_metadata_created_at_display',
+            row.created_at ? formatDateTime(row.created_at) : '-');
+    }
+
     populateColumnDisplaySelect(table_identifier, current_value){
         const select = dom.qs('#component_settings_general select[name="id_column_display"]');
         if(!select) return;
@@ -194,8 +227,14 @@ export class TableSettingsController extends BaseController{
         dom.setHTML(select, `<option value="">${none_text}</option>`);
 
         this.tableColumn.read(table_identifier, '').then(response => {
-            if(response.body.data == undefined || response.body.data.length < 1) return;
-            for(const col of response.body.data){
+            const columns = response.body.data || [];
+
+            // The metadata section reuses this response to avoid an extra
+            // request just to count the columns (#178).
+            setText('#component_settings_metadata .table_metadata_columns_display', columns.length);
+
+            if(columns.length < 1) return;
+            for(const col of columns){
                 dom.appendHTML(select, `<option value="${col.identifier}">${col.name}</option>`);
             }
             select.value = current_value || '';
@@ -266,6 +305,41 @@ export class TableSettingsController extends BaseController{
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_deleted') : 'Table deleted successfully.');
             window.location.href = `/`;
+        });
+    }
+
+    // Duplicates the current table with its metadata (#189). The backend
+    // answers the identifier of the copy, so the new table is added to the
+    // sidebar without reloading the page.
+    duplicateTable(){
+        const i18n = window.structbxI18n;
+        const source_identifier = this.getTableIdentifier();
+        if(source_identifier == undefined){
+            new Notification('WARNING').Show_(i18n ? i18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            return;
+        }
+
+        const name_input = dom.qs('#component_settings_duplicate input[name="duplicate_name"]');
+        const new_name = (name_input ? name_input.value : '').trim();
+        if(new_name.length < 3){
+            new Notification('WARNING', 5000, '#component_settings_duplicate .notifications').Show_(
+                i18n ? i18n.t('table.settings_duplicate_name_required') : 'The new table name must be at least 3 characters.');
+            return;
+        }
+
+        const wait = new ElementState('#component_settings_duplicate .duplicate', true, 'button', new WaitAnimation().for_button);
+        dom.empty('#component_settings_duplicate .notifications');
+
+        this.table.duplicate(source_identifier, new_name).then(response => {
+            wait.Off_();
+            const result = new ResponseManager(response, '#component_settings_duplicate .notifications', 'target.table_duplicate');
+            if(!result.Verify_()) return;
+
+            if (name_input)
+                name_input.value = '';
+
+            new Notification('SUCCESS').Show_(i18n ? i18n.t('table.settings_duplicate_success', {name: new_name}) : `Table "${new_name}" created.`);
+            this.readSidebarTables();
         });
     }
 

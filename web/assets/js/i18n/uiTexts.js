@@ -427,6 +427,14 @@ export const uiTexts = {
         en: "Continue",
         es: "Continuar"
     },
+    "base.linked_record_created": {
+        en: "\"${text}\" created.",
+        es: "\"${text}\" creado."
+    },
+    "base.linked_record_failed": {
+        en: "The record could not be created in <b>${table}</b>.",
+        es: "No se pudo crear el registro en <b>${table}</b>."
+    },
 
     // Start Controller
     "start.active": {
@@ -827,6 +835,18 @@ export const uiTexts = {
         en: "Column created successfully.",
         es: "Columna creada exitosamente."
     },
+    "columns.new_table_name_required": {
+        en: "The new table name must be at least 3 characters.",
+        es: "El nombre de la nueva tabla debe tener al menos 3 caracteres."
+    },
+    "columns.new_table_failed": {
+        en: "The new table could not be created.",
+        es: "No se pudo crear la nueva tabla."
+    },
+    "columns.new_table_created": {
+        en: "Table \"${name}\" created.",
+        es: "Tabla \"${name}\" creada."
+    },
     "columns.new_column": {
         en: "New column",
         es: "Nueva columna"
@@ -1153,6 +1173,14 @@ export const uiTexts = {
     "table.row_number": { en: "Row", es: "Fila" },
     "table.records_shown": { en: "${count} records loaded", es: "${count} registros cargados" },
     "table.records_counter_title": { en: "Records loaded in the current view", es: "Registros cargados en la vista actual" },
+    "table.bulk_activate": { en: "Activate selected tables", es: "Activar tablas seleccionadas" },
+    "table.bulk_deactivate": { en: "Deactivate selected tables", es: "Desactivar tablas seleccionadas" },
+    "table.bulk_delete": { en: "Delete selected tables", es: "Eliminar tablas seleccionadas" },
+    "table.bulk_delete_confirm": { en: "Are you sure you want to delete ${count} tables? All their records will be deleted.", es: "¿Seguro que deseas eliminar ${count} tablas? Todos sus registros serán eliminados." },
+    "table.bulk_state_success": { en: "${count} tables updated.", es: "${count} tablas actualizadas." },
+    "table.bulk_state_error": { en: "${count} tables could not be updated.", es: "No se pudieron actualizar ${count} tablas." },
+    "table.bulk_delete_success": { en: "${count} tables deleted.", es: "${count} tablas eliminadas." },
+    "table.bulk_delete_error": { en: "${count} tables could not be deleted.", es: "No se pudieron eliminar ${count} tablas." },
     "table.create_view": { en: "Create new view", es: "Crear nueva vista" },
     "table.no_views": { en: "No views", es: "No hay vistas" },
     "table.add_column": { en: "New column", es: "Nueva columna" },
@@ -1168,6 +1196,9 @@ export const uiTexts = {
     "table.modal_column_name": { en: "Column name", es: "Nombre de columna" },
     "table.modal_column_type": { en: "Type", es: "Tipo" },
     "table.modal_column_link": { en: "Link to", es: "Enlazar a" },
+    "table.modal_column_new_table_option": { en: "+ Create a new table...", es: "+ Crear una nueva tabla..." },
+    "table.modal_column_new_table": { en: "New table name", es: "Nombre de la nueva tabla" },
+    "table.modal_column_new_table_hint": { en: "A table with this name and a default column will be created.", es: "Se creará una tabla con este nombre y una columna por defecto." },
     "table.modal_column_advanced": { en: "Advanced", es: "Avanzado" },
     "table.modal_column_description": { en: "Description", es: "Descripción" },
     "table.modal_column_required": { en: "Required", es: "Obligatorio" },
@@ -1212,6 +1243,12 @@ export const uiTexts = {
     "table.modal_confirm_delete_view": { en: "Are you sure you want to delete the view", es: "Seguro desea eliminar la vista" },
     "table.modal_settings_title": { en: "Settings", es: "Configuraciones" },
     "table.settings_general": { en: "General", es: "General" },
+    "table.settings_metadata": { en: "Metadata", es: "Metadatos" },
+    "table.settings_metadata_hint": { en: "Read-only information about this table.", es: "Información de solo lectura sobre esta tabla." },
+    "table.settings_metadata_database": { en: "Database", es: "Base de datos" },
+    "table.settings_metadata_columns": { en: "Columns", es: "Columnas" },
+    "table.settings_metadata_yes": { en: "Yes", es: "Sí" },
+    "table.settings_metadata_no": { en: "No", es: "No" },
     "table.settings_name": { en: "Name", es: "Nombre" },
     "table.settings_public_form": { en: "Public form", es: "Formulario público" },
     "table.settings_column_display": { en: "Column display", es: "Columna de visualización" },
@@ -1263,6 +1300,12 @@ export const uiTexts = {
     "table.settings_delete_table": { en: "Delete table", es: "Eliminar tabla" },
     "table.settings_irreversible": { en: "This action cannot be undone:", es: "Esta acción no se puede deshacer:" },
     "table.settings_delete_btn": { en: "Delete table", es: "Eliminar tabla" },
+    "table.settings_duplicate_table": { en: "Duplicate table", es: "Duplicar tabla" },
+    "table.settings_duplicate_hint": { en: "Creates a copy of this table with its columns, views, filters and permissions. Records are not copied.", es: "Crea una copia de esta tabla con sus columnas, vistas, filtros y permisos. Los registros no se copian." },
+    "table.settings_duplicate_name": { en: "New table name", es: "Nombre de la nueva tabla" },
+    "table.settings_duplicate_btn": { en: "Duplicate table", es: "Duplicar tabla" },
+    "table.settings_duplicate_name_required": { en: "The new table name must be at least 3 characters.", es: "El nombre de la nueva tabla debe tener al menos 3 caracteres." },
+    "table.settings_duplicate_success": { en: "Table \"${name}\" created.", es: "Tabla \"${name}\" creada." },
     "table.modal_confirm_delete_table": { en: "Are you sure you want to delete the table <strong class=\"name\"></strong>, this will delete all records in it", es: "Seguro desea eliminar la tabla <strong class=\"name\"></strong>, esto eliminará todos los registros en él" },
     "table.delete": { en: "Delete", es: "Eliminar" },
 
@@ -1277,6 +1320,9 @@ export const uiTexts = {
     "table.modal_batch_edit_desc": { en: "Select the columns you want to modify and set their new values.", es: "Selecciona las columnas que deseas modificar y establece sus nuevos valores." },
     "table.modal_batch_edit_btn": { en: "Update all selected", es: "Actualizar todos los seleccionados" },
     "table.modal_batch_delete_confirm": { en: "Are you sure you want to delete <strong class=\"batch-count-target\"></strong> records?", es: "¿Seguro que deseas eliminar <strong class=\"batch-count-target\"></strong> registros?" },
+    "table.batch_color_keep": { en: "-- Keep current color --", es: "-- Mantener color actual --" },
+    "table.batch_color_none": { en: "-- No color --", es: "-- Sin color --" },
+    "table.batch_edit_nothing": { en: "Select at least one column or change the color.", es: "Selecciona al menos una columna o cambia el color." },
     "table.batch_edit_success": { en: "${success} records updated.", es: "${success} registros actualizados." },
     "table.batch_delete_success": { en: "${success} records deleted.", es: "${success} registros eliminados." },
     "table.batch_edit_error": { en: "Error updating record ${identifier}: ${error}", es: "Error al actualizar el registro ${identifier}: ${error}" },

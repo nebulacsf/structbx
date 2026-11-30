@@ -26,6 +26,13 @@ export class Table{
 
         return await new Request("/api/tables/modify", "PUT", data, false).Exec_();
     }
+    async duplicate(source_identifier, name){
+        const data = new FormData();
+        data.append('source-identifier', source_identifier);
+        data.append('name', name);
+
+        return await new Request("/api/tables/duplicate", "POST", data, false).Exec_();
+    }
     async delete(identifier){
         return await new Request(`/api/tables/delete?identifier=${identifier}`, "DEL").Exec_();
     }

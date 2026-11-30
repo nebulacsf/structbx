@@ -375,7 +375,7 @@ export class BaseController {
         return table_identifier;
     }
 
-    linkSelectionOptions(element, link_to_table, column_name, target, selected = undefined, form = ''){
+    linkSelectionOptions(element, link_to_table, column_name, target, selected = undefined, form = '', allow_create = false){
         this.table_data.readToLinkSelectionOptions(link_to_table, form)
         .then((response_data) => {
             try{
@@ -401,10 +401,52 @@ export class BaseController {
                     if(selected == row[col_name])
                         element.setValue(row[col_id]);
                 }
+
+                // Free-value mode: a value that does not exist yet becomes a new
+                // record of the linked table (#177).
+                if(allow_create && typeof element.enableFreeValue_ === 'function')
+                {
+                    element.enableFreeValue_((text, select) => {
+                        this._createLinkedRecord(link_to_table, text, form).then((created) => {
+                            if(!created){
+                                new Notification('WARNING', 0, target).Show_(
+                                    window.structbxI18n ? window.structbxI18n.t('base.linked_record_failed', {table: column_name}) : `The record could not be created in <b>${column_name}</b>.`);
+                                return;
+                            }
+
+                            const i18n = window.structbxI18n;
+                            const option = select.AddOption_(created.identifier, created.text);
+                            select.selectItem_(option);
+                            new Notification('SUCCESS', 4000, target).Show_(
+                                i18n ? i18n.t('base.linked_record_created', {text: created.text}) : `"${created.text}" created.`);
+                        });
+                    });
+                }
             }catch(error){
                 new Notification('WARNING', 0, target).Show_(error);
             }
         });
+    }
+
+    // Creates a record in a linked table using its display column, and returns
+    // the identifier together with the text that was typed (#177).
+    async _createLinkedRecord(link_to_table, text, form = ''){
+        const table_response = await this.table.read(link_to_table);
+        const table_row = table_response.body && table_response.body.data ? table_response.body.data[0] : null;
+        const display_column = table_row ? table_row.id_column_display : '';
+
+        if(!display_column)
+            return null;
+
+        const data = new FormData();
+        data.append('table-identifier', link_to_table);
+        data.append(display_column, text);
+
+        const response = await this.table_data.add(data, form);
+        if(!response || response.status != 200 || !response.body || !response.body.message)
+            return null;
+
+        return { identifier: response.body.message, text: text };
     }
 
     async linkUsersInDatabaseOptions(element, target, selected = undefined, form = '', table_identifier = undefined){
@@ -557,11 +599,16 @@ export class BaseController {
             dom.addClass('#component_sidebar_tables .contents', 'd-none');
             let elements = [];
             for(let row of response_data.body.data){
+                // Each table gets a checkbox so the bulk actions bar can operate
+                // on several of them (#190).
                 elements.push(`
-                    <a class="menu_table nav-link mb-2 ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}">
-                        <i class="fas fa-table"></i>
-                        <span class="ms-2">${row.name}</span>
-                    </a>
+                    <div class="sidebar-table-item d-flex align-items-start" table-identifier="${row.identifier}">
+                        <input type="checkbox" class="form-check-input sidebar-table-select mt-2 me-1" value="${row.identifier}">
+                        <a class="menu_table nav-link mb-2 flex-grow-1 ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${row.state || 'active'}">
+                            <i class="fas fa-table"></i>
+                            <span class="ms-2">${row.name}</span>
+                        </a>
+                    </div>
                 `);
             }
 

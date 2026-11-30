@@ -396,6 +396,7 @@ ENGINE = InnoDB;)"
 ('/api/tables/data/read/changeInt', 'Data: Changes: Read', 'GET'),
 ('/api/tables/data/read/identifier', 'Data: Read (1)', 'GET'),
 ('/api/tables/delete', 'Tables: Delete', 'DEL'),
+('/api/tables/duplicate', 'Tables: Duplicate', 'POST'),
 ('/api/tables/modify', 'Tables: Modify', 'PUT'),
 ('/api/tables/permissions/add', 'Tables: Permissions: Add', 'POST'),
 ('/api/tables/permissions/delete', 'Tables: Permissions: Delete', 'DEL'),

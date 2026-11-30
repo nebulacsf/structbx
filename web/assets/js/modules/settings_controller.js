@@ -369,7 +369,7 @@ export class SettingsController extends BaseController{
                     `<td scope="row">${row.username}</td>`,
                     `<td scope="row">${statusText}</td>`,
                     `<td scope="row">${row.group}</td>`,
-                    `<td scope="row">${row.created_at}</td>`
+                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
                 ];
                 return new UIElementsPackage(`<tr user-identifier="${row.identifier}"></tr>`, elements).Pack_();
             });
@@ -668,7 +668,7 @@ export class SettingsController extends BaseController{
                     `<td scope="row">${row.size} MB</td>`,
                     `<td scope="row">${row.directory_size} MB</td>`,
                     `<td scope="row">${row.description}</td>`,
-                    `<td scope="row">${row.created_at}</td>`
+                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
                 ];
                 return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}"></tr>`, elements).Pack_();
             });
@@ -840,7 +840,7 @@ export class SettingsController extends BaseController{
             new UIElementsCreator('#component_databases_users_read table tbody', response.body.data).Build_(row => {
                 const elements = [
                     `<td scope="row">${row.username}</td>`,
-                    `<td scope="row">${row.created_at}</td>`
+                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
                 ];
                 return new UIElementsPackage(`<tr user-identifier="${row.identifier}" user-username="${row.username}"></tr>`, elements).Pack_();
             });
@@ -969,7 +969,7 @@ export class SettingsController extends BaseController{
                 const elements = [
                     `<td scope="row">${row.title}</td>`,
                     `<td scope="row">${row.action}</td>`,
-                    `<td scope="row">${row.created_at}</td>`
+                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
                 ];
                 return new UIElementsPackage(`<tr permission-endpoint="${row.endpoint}" permission-endpoint-name="${row.title}"></tr>`, elements).Pack_();
             });

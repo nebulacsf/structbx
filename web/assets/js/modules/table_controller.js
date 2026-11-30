@@ -10,7 +10,9 @@ import { ViewsController } from '../submodules/views_controller.js';
 import { TableSettingsController } from '../submodules/table_settings_controller.js';
 import { DataImportController } from '../submodules/data_import_controller.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
+import { Notification } from '../core/notification.js';
 import * as dom from '../core/dom.js';
+import { showModal } from '../core/modal.js';
 
 export class TableController extends BaseController {
     constructor() {
@@ -71,6 +73,46 @@ export class TableController extends BaseController {
             this.addTable(e, () => this.readSidebarTables());
         });
 
+        // ── Sidebar bulk actions (#190) ─────────────────────────────────────
+        //
+        // Checkboxes live next to each table link. The actions reuse the
+        // existing endpoints: /api/tables/modify for the state and
+        // /api/tables/delete for the removal, applied one table at a time.
+
+        this._updateSidebarBulkBar = () => {
+            const selected = dom.qsa('#component_sidebar_tables .sidebar-table-select:checked');
+            const bar = dom.qs('#sidebar_bulk_bar');
+            if (bar)
+                bar.classList.toggle('d-none', selected.length === 0);
+            const count = dom.qs('#sidebar_bulk_bar .sidebar-bulk-count');
+            if (count)
+                count.textContent = selected.length;
+        };
+
+        dom.bind(document, 'change', '#component_sidebar_tables .sidebar-table-select', () => this._updateSidebarBulkBar());
+
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-clear', (e) => {
+            e.preventDefault();
+            for (const checkbox of dom.qsa('#component_sidebar_tables .sidebar-table-select'))
+                checkbox.checked = false;
+            this._updateSidebarBulkBar();
+        });
+
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-activate', (e) => {
+            e.preventDefault();
+            this.sidebarBulkState('active');
+        });
+
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-deactivate', (e) => {
+            e.preventDefault();
+            this.sidebarBulkState('inactive');
+        });
+
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-delete', (e) => {
+            e.preventDefault();
+            this.preSidebarBulkDelete();
+        });
+
         // Sidebar table search / filter
         const filterSidebarTables = () => {
             const search = dom.qs('#sidebar_table_search');
@@ -81,7 +123,9 @@ export class TableController extends BaseController {
             for (const item of items) {
                 const name = (dom.qs('span', item)?.textContent || '').toLowerCase();
                 const match = name.includes(query);
-                item.style.display = match ? '' : 'none';
+                // Hide the whole row so the checkbox is filtered too (#190).
+                const holder = item.closest('.sidebar-table-item') || item;
+                holder.style.display = match ? '' : 'none';
                 if (match) visibleCount++;
             }
 
@@ -125,5 +169,137 @@ export class TableController extends BaseController {
             dom.removeClass('#component_sidebar_tables .contents a.menu_table', 'active');
             e.delegateTarget.classList.add('active');
         });
+    }
+
+    // Selected table identifiers, in sidebar order (#190).
+    _selectedSidebarTables(){
+        return dom.qsa('#component_sidebar_tables .sidebar-table-select:checked').map(checkbox => checkbox.value);
+    }
+
+    _clearSidebarSelection(){
+        for (const checkbox of dom.qsa('#component_sidebar_tables .sidebar-table-select'))
+            checkbox.checked = false;
+        if (typeof this._updateSidebarBulkBar === 'function')
+            this._updateSidebarBulkBar();
+    }
+
+    // Applies a new state to every selected table. tables/modify replaces the
+    // whole row, so the current values are read first and only the state
+    // changes (#190).
+    async sidebarBulkState(state){
+        const identifiers = this._selectedSidebarTables();
+        if(identifiers.length < 1)
+            return;
+
+        const wait = new ElementState('#sidebar_bulk_bar', true, 'block', new WaitAnimation().for_block);
+        let success = 0;
+        let errors = 0;
+
+        for(const identifier of identifiers){
+            const current = await this.table.read(identifier);
+            const row = current.body && current.body.data ? current.body.data[0] : null;
+
+            if(!row){
+                errors++;
+                continue;
+            }
+
+            const response = await this.table.modify(
+                identifier,
+                row.name,
+                row.public_form,
+                row.description || '',
+                row.id_column_display || '',
+                state
+            );
+
+            if(response.status == 200)
+                success++;
+            else
+                errors++;
+        }
+
+        wait.Off_();
+        this._reportSidebarBulk(success, errors, 'table.bulk_state_success', 'state');
+        this._clearSidebarSelection();
+        this.readSidebarTables();
+    }
+
+    preSidebarBulkDelete(){
+        const identifiers = this._selectedSidebarTables();
+        if(identifiers.length < 1)
+            return;
+
+        const i18n = window.structbxI18n;
+        const setText = (selector, text) => {
+            const element = dom.qs(selector);
+            if(element)
+                element.textContent = text;
+        };
+
+        setText('#component_confirm_modal .confirm-title-text', i18n ? i18n.t('table.settings_delete_table') : 'Delete table');
+        setText('#component_confirm_modal .confirm-message',
+            i18n ? i18n.t('table.bulk_delete_confirm', {count: identifiers.length}) : `Are you sure you want to delete ${identifiers.length} tables?`);
+        setText('#component_confirm_modal .confirm-yes-text', i18n ? i18n.t('table.delete') : 'Delete');
+
+        window._confirmCallback = () => this.sidebarBulkDelete(identifiers);
+        showModal('#component_confirm_modal');
+    }
+
+    async sidebarBulkDelete(identifiers){
+        const wait = new ElementState('#sidebar_bulk_bar', true, 'block', new WaitAnimation().for_block);
+        const current_table = this.getTableIdentifier();
+        let success = 0;
+        let errors = 0;
+        let deleted_current = false;
+
+        for(const identifier of identifiers){
+            const response = await this.table.delete(identifier);
+
+            if(response.status == 200){
+                success++;
+                if(identifier === current_table)
+                    deleted_current = true;
+            }
+            else
+                errors++;
+        }
+
+        wait.Off_();
+        this._reportSidebarBulk(success, errors, 'table.bulk_delete_success', 'delete');
+        this._clearSidebarSelection();
+
+        // The open table no longer exists, so the first remaining one is opened.
+        if(deleted_current){
+            const tables = await this.table.readAll();
+            const first = tables.body && tables.body.data ? tables.body.data[0] : null;
+
+            if(first){
+                const url = new URL(window.location.href);
+                url.searchParams.delete('v');
+                url.searchParams.set('t', first.identifier);
+                window.location.href = url.toString();
+                return;
+            }
+
+            window.location.href = '/';
+            return;
+        }
+
+        this.readSidebarTables();
+    }
+
+    _reportSidebarBulk(success, errors, key, kind){
+        const i18n = window.structbxI18n;
+
+        if(success > 0)
+            new Notification('SUCCESS', 5000, '#component_sidebar_tables .notifications').Show_(
+                i18n ? i18n.t(key, {count: success}) : `${success} tables updated.`);
+
+        if(errors > 0)
+            new Notification('WARNING', 8000, '#component_sidebar_tables .notifications').Show_(
+                i18n
+                    ? i18n.t(kind === 'delete' ? 'table.bulk_delete_error' : 'table.bulk_state_error', {count: errors})
+                    : `${errors} tables could not be updated.`);
     }
 }

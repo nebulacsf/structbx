@@ -19,6 +19,10 @@ import { createSortable } from '../core/sortable.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 
+// Sentinel option of the "Link to" select that creates a new table instead of
+// pointing to an existing one (#185).
+const NEW_TABLE_VALUE = '__new_table__';
+
 export class ColumnsController extends BaseController{
     constructor(onChangedCallback = () => {}) {
         super();
@@ -71,6 +75,14 @@ export class ColumnsController extends BaseController{
 
                 options.options = tmp_options;
                 options.Build_('#component_columns_add select[name="link_to"]');
+
+                // Only the add modal can create the table it links to (#185).
+                dom.appendHTML('#component_columns_add select[name="link_to"]', `
+                    <option value="${NEW_TABLE_VALUE}">
+                        ${window.structbxI18n ? window.structbxI18n.t('table.modal_column_new_table_option') : '+ Create a new table...'}
+                    </option>
+                `);
+
                 options.Build_('#component_columns_modify select[name="link_to"]');
                 callback();
             }
@@ -123,8 +135,22 @@ export class ColumnsController extends BaseController{
                     link_to_select.value = "";
                     link_to_select.disabled = true;
                 }
+                toggle_new_table_row(target, false);
             }
+            toggle_new_table_row(target, dom.value(`${target} select[name=link_to]`) === NEW_TABLE_VALUE);
         }
+
+        // The "create a new table" choice only exists while adding a column,
+        // because it runs the add-column request afterwards (#185).
+        const toggle_new_table_row = (target, show) => {
+            const row = dom.qs(`${target} .new_table_tr`);
+            if(!row) return;
+            row.classList.toggle('d-none', !show);
+        }
+
+        dom.bind(document, 'change', '#component_columns_add select[name=link_to]', (e) => {
+            toggle_new_table_row('#component_columns_add', e.delegateTarget.value === NEW_TABLE_VALUE);
+        });
         dom.bind(document, 'change', `#component_columns_add select[name=column_type]`, () => {
             change_column_type('#component_columns_add');
         });
@@ -284,31 +310,83 @@ export class ColumnsController extends BaseController{
         const description = dom.value('#component_columns_add textarea[name=description]');
         const required = dom.value('#component_columns_add select[name=required]');
         const default_value = dom.value('#component_columns_add input[name=default_value]');
-        const link_to = dom.value('#component_columns_add select[name=link_to]');
+        let link_to = dom.value('#component_columns_add select[name=link_to]');
 
         // Verify if column type is selection then link_to is required
-        if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined)){
-            wait.Off_();
-            this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_table_required') : 'You must specify the table to link.');
+        if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined || link_to == NEW_TABLE_VALUE)){
+            if(link_to != NEW_TABLE_VALUE){
+                wait.Off_();
+                this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_table_required') : 'You must specify the table to link.');
+                return;
+            }
+        }
+
+        // The linked table can be created from here (#185). The column is added
+        // only after the table exists, so a failure never leaves a broken link.
+        const addColumn = (link_identifier) => {
+            this.tableColumn.add(this.getTableIdentifier(), column_name, column_type, description, required, default_value, link_identifier).then((response_data) =>
+            {
+                wait.Off_();
+
+                // Manage response
+                const result = new ResponseManager(response_data, '#component_columns_add .notifications', 'target.columns_add');
+                if(!result.Verify_())
+                    return;
+
+                this.notification.ok.Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_created') : 'Column created successfully.');
+                hideModal('#component_columns_add');
+                Tools.CleanForm('#component_columns_add form');
+                this._reloadLinkOptions();
+                this.read();
+                this.onChanged();
+            });
+        };
+
+        if(column_type == ColumnType.Selection && link_to == NEW_TABLE_VALUE){
+            const new_table_name = (dom.value('#component_columns_add input[name=new_table_name]') || '').trim();
+            if(new_table_name.length < 3){
+                wait.Off_();
+                this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.new_table_name_required') : 'The new table name must be at least 3 characters.');
+                return;
+            }
+
+            this._createLinkedTable(new_table_name).then((new_identifier) => {
+                if(!new_identifier){
+                    wait.Off_();
+                    this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.new_table_failed') : 'The new table could not be created.');
+                    return;
+                }
+                addColumn(new_identifier);
+            });
             return;
         }
 
         // Request
-        this.tableColumn.add(this.getTableIdentifier(), column_name, column_type, description, required, default_value, link_to).then((response_data) =>
-        {
-            wait.Off_();
+        addColumn(link_to);
+    }
 
-            // Manage response
-            const result = new ResponseManager(response_data, '#component_columns_add .notifications', 'target.columns_add');
-            if(!result.Verify_())
-                return;
+    // Creates an empty table and resolves the identifier the API assigned to it.
+    // POST /api/tables/add answers only "Ok.", so the identifier is looked up in
+    // the freshly read table list (#185).
+    async _createLinkedTable(name){
+        const response = await this.table.add(name, '');
+        const result = new ResponseManager(response, '#component_columns_add .notifications', 'target.tables_add');
+        if(!result.Verify_())
+            return null;
 
-            this.notification.ok.Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_created') : 'Column created successfully.');
-            hideModal('#component_columns_add');
-            Tools.CleanForm('#component_columns_add form');
-            this.read();
-            this.onChanged();
-        });
+        this.notification.ok.Show_(window.structbxI18n ? window.structbxI18n.t('columns.new_table_created', {name: name}) : `Table "${name}" created.`);
+
+        const read_response = await this.table.readAll();
+        const tables = (read_response.body && read_response.body.data) || [];
+        const created = tables.find(row => row.name === name);
+
+        return created ? created.identifier : null;
+    }
+
+    // Refreshes the "Link to" options so a table created from the modal can be
+    // picked without reloading the page (#185).
+    _reloadLinkOptions(){
+        this.options_link_to_init(this.options_link_to, () => {});
     }
 
     setVisible(e){

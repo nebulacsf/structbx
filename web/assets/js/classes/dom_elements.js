@@ -12,6 +12,12 @@ export class CustomSelect
         this.selectText = options.selectText || (i18n ? i18n.t('custom_select.select_option') : 'Select an Option...');
         this.searchText = options.searchText || (i18n ? i18n.t('custom_select.search') : 'Search options...');
 
+        // Free-value mode: the typed text can be accepted as a new record of the
+        // linked table. The callback resolves the created value (#177).
+        this.onFreeValue = options.onFreeValue || null;
+        this.freeItem = null;
+        this.freeItemLink = null;
+
         // 2. Save the original selector/element
         this.originalElement = element;
         this.containerSelector = element;
@@ -30,6 +36,12 @@ export class CustomSelect
                     </div>
                     <ul class="selectOptions custom-select-list list-unstyled mb-0">
                     </ul>
+                    <div class="custom-select-free d-none border-top">
+                        <a href="#" class="d-block p-2 text-decoration-none">
+                            <i class="fas fa-plus me-1"></i>
+                            <span class="free-text"></span>
+                        </a>
+                    </div>
                 </div>
             </div>
         `);
@@ -47,6 +59,9 @@ export class CustomSelect
         this.searchBox = dom.qs('.searchBox', this.container);
         this.hiddenInput = dom.qs('.selectValue', this.container);
         this.selectedText = dom.qs('.selectedText', this.container);
+        this.freeContainer = dom.qs('.custom-select-free', this.container);
+        this.freeText = dom.qs('.free-text', this.container);
+        this.freeLink = dom.qs('a', this.freeContainer);
 
         // Listeners owned by this instance, removed only in destroy()
         this.listeners = [];
@@ -87,13 +102,24 @@ export class CustomSelect
         // --- 4. Instant Search Functionality ---
         this.listeners.push(dom.on(this.searchBox, 'keyup', function()
         {
-            const searchText = this.value.toLowerCase().trim();
+            const rawText = this.value.trim();
+            const searchText = rawText.toLowerCase();
 
             for (const item of dom.qsa('.custom-select-item', self.options))
             {
                 const itemText = item.textContent.toLowerCase();
                 item.classList.toggle('d-none', !itemText.includes(searchText));
             }
+
+            self.updateFreeOption_(rawText);
+        }));
+
+        // --- 5. Free value (creates the record in the linked table) ---
+        this.listeners.push(dom.on(this.freeLink, 'click', function(e)
+        {
+            e.preventDefault();
+            e.stopPropagation();
+            self.confirmFreeValue_();
         }));
 
         // 6. Handle Escape key to close
@@ -134,6 +160,52 @@ export class CustomSelect
         dom.emit(this.container, 'customselect:change', [selectedValue, selectedHtml]);
     }
 
+    // Enables free-value mode: the typed text can become a new record of the
+    // linked table through the onFreeValue callback (#177).
+    enableFreeValue_(callback)
+    {
+        this.onFreeValue = callback || null;
+
+        if (!this.onFreeValue)
+            this.freeContainer.classList.add('d-none');
+    }
+
+    // Shows/hides the "create <text>" entry according to what was typed.
+    updateFreeOption_(text)
+    {
+        if (!this.onFreeValue)
+            return;
+
+        if (text === '')
+        {
+            this.freeContainer.classList.add('d-none');
+            this.freeText.textContent = '';
+            return;
+        }
+
+        const i18n = window.structbxI18n;
+        this.freeText.textContent = i18n
+            ? i18n.t('custom_select.create_option', {text: text})
+            : `Create "${text}"`;
+        this.freeContainer.classList.remove('d-none');
+    }
+
+    // Sends the typed text to the owner controller, which creates the record
+    // and resolves the new option value.
+    confirmFreeValue_()
+    {
+        if (!this.onFreeValue)
+            return;
+
+        const text = this.searchBox.value.trim();
+        if (text === '')
+            return;
+
+        this.freeContainer.classList.add('d-none');
+        this.CloseDropdown_();
+        this.onFreeValue(text, this);
+    }
+
     // Method to close dropdown (reusable)
     CloseDropdown_()
     {
@@ -142,6 +214,8 @@ export class CustomSelect
 
         // Clear search when closing
         this.searchBox.value = '';
+        this.freeContainer.classList.add('d-none');
+        this.freeText.textContent = '';
         for (const item of dom.qsa('.custom-select-item', this.options))
             item.classList.remove('d-none');
     }
@@ -263,6 +337,10 @@ export class CustomSelect
         this.searchBox = null;
         this.hiddenInput = null;
         this.selectedText = null;
+        this.freeContainer = null;
+        this.freeText = null;
+        this.freeLink = null;
+        this.onFreeValue = null;
     }
 };
 

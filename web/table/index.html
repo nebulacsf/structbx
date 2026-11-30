@@ -62,6 +62,28 @@
                                 </button>
                             </div>
                             <div class="notifications"></div>
+                            <!-- Sidebar bulk actions (#190) -->
+                            <div id="sidebar_bulk_bar" class="d-none px-2 pb-2">
+                                <div class="d-flex align-items-center gap-1">
+                                    <span class="small text-muted flex-grow-1">
+                                        <span class="sidebar-bulk-count">0</span>
+                                        <span data-i18n="table.selected">selected</span>
+                                    </span>
+                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-activate" data-i18n-title="table.bulk_activate" title="Activate">
+                                        <i class="fas fa-toggle-on"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-deactivate" data-i18n-title="table.bulk_deactivate" title="Deactivate">
+                                        <i class="fas fa-toggle-off"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-danger sidebar-bulk-delete" data-i18n-title="table.bulk_delete" title="Delete">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-link sidebar-bulk-clear" data-i18n-title="table.clear_selection" title="Clear">
+                                        <i class="fas fa-times"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <!-- /Sidebar bulk actions -->
                             <div class="contents" style="flex:1 1 auto; overflow-y:auto; min-height:0;"></div>
                         </div>
                     </nav>
@@ -247,6 +269,14 @@
                                                     <td>
                                                         <select class="form-select" name="link_to">
                                                         </select>
+                                                    </td>
+                                                </tr>
+                                                <!-- New table created from this selection column (#185) -->
+                                                <tr class="new_table_tr d-none">
+                                                    <th scope="row" data-i18n="table.modal_column_new_table">New table name</th>
+                                                    <td>
+                                                        <input type="text" class="form-control" name="new_table_name" placeholder="New table name" data-i18n-placeholder="table.modal_column_new_table">
+                                                        <small class="text-muted" data-i18n="table.modal_column_new_table_hint">A table with this name and a default column will be created.</small>
                                                     </td>
                                                 </tr>
                                             </tbody>
@@ -970,6 +1000,53 @@
                                         </article>
                                         <!-- /Settings: General -->
 
+                                        <!-- Settings: Metadata -->
+                                        <article id="component_settings_metadata" class="card p-4 bg-white mb-4">
+                                            <!-- Card header -->
+                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
+                                                <div class="flex-grow-1 align-self-center">
+                                                    <span class="fw-bold" data-i18n="table.settings_metadata">Metadata</span>
+                                                </div>
+                                            </header>
+                                            <!-- /Card header -->
+                                            <!-- Contents -->
+                                            <div class="mb-2">
+                                                <p class="text-muted mb-3" data-i18n="table.settings_metadata_hint">
+                                                    Read-only information about this table.
+                                                </p>
+                                                <table class="table">
+                                                    <tbody>
+                                                        <tr>
+                                                            <th scope="row" data-i18n="table_settings.identifier">Identifier</th>
+                                                            <td><span class="text-muted table_metadata_identifier_display">-</span></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th scope="row" data-i18n="table.settings_metadata_database">Database</th>
+                                                            <td><span class="text-muted table_metadata_database_display">-</span></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th scope="row" data-i18n="table_settings.state">Status</th>
+                                                            <td><span class="text-muted table_metadata_state_display">-</span></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th scope="row" data-i18n="table.settings_public_form">Public form</th>
+                                                            <td><span class="text-muted table_metadata_public_form_display">-</span></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th scope="row" data-i18n="table.settings_metadata_columns">Columns</th>
+                                                            <td><span class="text-muted table_metadata_columns_display">-</span></td>
+                                                        </tr>
+                                                        <tr>
+                                                            <th scope="row" data-i18n="table_settings.created_at">Created at</th>
+                                                            <td><span class="text-muted table_metadata_created_at_display">-</span></td>
+                                                        </tr>
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                            <!-- /Contents -->
+                                        </article>
+                                        <!-- /Settings: Metadata -->
+
                                         <!-- Settings: Permissions -->
                                         <article id="component_settings_permissions" class="card p-4 bg-white mb-4">
                                             <!-- Card header -->
@@ -1234,6 +1311,30 @@
                                             <!-- /Contents -->
                                         </article>
                                         <!-- /Settings: General: Delete -->
+
+                                        <!-- Settings: Duplicate (#189) -->
+                                        <article id="component_settings_duplicate" class="card p-4 bg-white mb-4">
+                                            <!-- Card header -->
+                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
+                                                <div class="flex-grow-1 align-self-center">
+                                                    <span class="fw-bold" data-i18n="table.settings_duplicate_table">Duplicate table</span>
+                                                </div>
+                                            </header>
+                                            <!-- /Card header -->
+                                            <!-- Contents -->
+                                            <div class="mb-2">
+                                                <div class="notifications"></div>
+                                                <p class="text-muted" data-i18n="table.settings_duplicate_hint">
+                                                    Creates a copy of this table with its columns, views, filters and permissions. Records are not copied.
+                                                </p>
+                                                <div class="mt-2">
+                                                    <input type="text" class="form-control mb-2" name="duplicate_name" placeholder="New table name" data-i18n-placeholder="table.settings_duplicate_name">
+                                                    <button class="btn btn-primary duplicate" data-i18n="table.settings_duplicate_btn">Duplicate table</button>
+                                                </div>
+                                            </div>
+                                            <!-- /Contents -->
+                                        </article>
+                                        <!-- /Settings: Duplicate -->
 
                                     </div>
 

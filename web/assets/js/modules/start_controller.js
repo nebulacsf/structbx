@@ -2,6 +2,7 @@ import { BaseController } from './base_controller.js';
 import { I18n } from '../i18n/i18n.js';
 import * as DOME from '../classes/dom_elements.js';
 import { ResponseManager } from '../classes/response_manager.js';
+import * as Tools from '../classes/tools.js';
 
 import { Session } from '../models/Session.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
@@ -67,7 +68,7 @@ export class StartController extends BaseController {
             if (field)
                 field.textContent = value;
         };
-        setFieldText('.database_created_at', data.created_at || '-');
+        setFieldText('.database_created_at', data.created_at ? Tools.formatDateTime(data.created_at) : '-');
         setFieldText('.database_size', data.size != null ? data.size + ' MB' : '-');
         setFieldText('.database_directory_size', data.directory_size != null ? data.directory_size + ' MB' : '-');
 
@@ -191,7 +192,7 @@ export class StartController extends BaseController {
                     ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="fas fa-globe"></i></span>'
                     : '';
                 const created_html = row.created_at
-                    ? '<small class="text-muted d-block mt-1"><i class="far fa-calendar-alt"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + row.created_at + '</small>'
+                    ? '<small class="text-muted d-block mt-1"><i class="far fa-calendar-alt"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + Tools.formatDateTime(row.created_at) + '</small>'
                     : '';
 
                 if(cont < 2)

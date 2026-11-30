@@ -20,6 +20,10 @@ import { createEdgeAutoScroller, nearestScrollable } from '../core/auto_scroll.j
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 
+// Sentinel used by the batch edit color selector to mean "keep the color each
+// record already has", which is different from an empty value (clear) (#186).
+const BATCH_COLOR_KEEP = '__keep__';
+
 export class DataController extends BaseController{
     constructor(onChangedCallback = () => {}) {
         super();
@@ -620,6 +624,24 @@ export class DataController extends BaseController{
         });
     }
 
+    // Header color of a record, as returned by the data read endpoint.
+    _rowColorHeader(row){
+        const color = row ? (row._structbx_column_colorHeader || '') : '';
+        return typeof color === 'string' ? color : '';
+    }
+
+    // Color each selected record currently has, read from the rows already
+    // rendered in the table (#186).
+    _selectedRowColors(){
+        const colors = new Map();
+        for(const identifier of this.selectedRecords){
+            const row = document.getElementById(identifier);
+            if(row)
+                colors.set(identifier, row.getAttribute('data-color-header') || '');
+        }
+        return colors;
+    }
+
     createRow(response_data, row)
     {
         let elements = [];
@@ -765,7 +787,9 @@ export class DataController extends BaseController{
                 new UIElementsCreator('#component_data_read #tableBody', data).Build_((row) => {
                     // Create rows
                     const elements = this.createRow(response_data, row);
-                    return new UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}"></div>`, elements).Pack_();
+                    // The record color is cached in the row so the batch edit can
+                    // keep it without one request per selected record (#186).
+                    return new UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}" data-color-header="${this._rowColorHeader(row)}"></div>`, elements).Pack_();
                 });
 
                 // Restore selection state for existing rows
@@ -828,6 +852,7 @@ export class DataController extends BaseController{
                 if(row){
                     dom.setHTML(row, '');
                     dom.appendHTML(row, elements.join(''));
+                    row.setAttribute('data-color-header', this._rowColorHeader(response_data.body.data[0]));
 
                     // Preserve selected state after update
                     if(this.selectedRecords.has(row_identifier)){
@@ -1142,13 +1167,17 @@ export class DataController extends BaseController{
                 return;
             }
 
-            // Get color select for batch edit
+            // Get color select for batch edit. "Keep" is the default so editing
+            // columns does not wipe the color of every selected record (#186).
+            dom.empty('#component_data_batch_edit_colorHeader');
             this.colorSelectBatchEdit = new DOME.CustomSelect('#component_data_batch_edit_colorHeader');
-            this.colorSelectBatchEdit.AddOption_('', window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --');
+            this.colorSelectBatchEdit.AddOption_(BATCH_COLOR_KEEP, window.structbxI18n ? window.structbxI18n.t('table.batch_color_keep') : '-- Keep current color --');
+            this.colorSelectBatchEdit.AddOption_('', window.structbxI18n ? window.structbxI18n.t('table.batch_color_none') : '-- No color --');
             this.colorsSelect.forEach(co => {
                 this.colorSelectBatchEdit.AddOption_(co.color, co.html);
             });
             this.colorSelectBatchEdit.hiddenInput.setAttribute('name', '_structbx_column_colorHeader');
+            this.colorSelectBatchEdit.setValue(BATCH_COLOR_KEEP);
 
             // Build rows: checkbox + field for each column
             new UIElementsCreator('#component_data_batch_edit table tbody', response_data.body.data)
@@ -1205,17 +1234,22 @@ export class DataController extends BaseController{
             checkedColumns.push(cb.value);
         });
 
-        if(checkedColumns.length === 0){
+        // A color change alone is a valid batch operation, so the column
+        // requirement only applies when the color is left untouched (#186).
+        const color_selection = formData.get('_structbx_column_colorHeader') || BATCH_COLOR_KEEP;
+        const color_changed = color_selection !== BATCH_COLOR_KEEP;
+
+        if(checkedColumns.length === 0 && !color_changed){
             dom.empty('#component_data_batch_edit .notifications');
             new Notification('WARNING', 5000, '#component_data_batch_edit .notifications').Show_(
-                window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'Select at least one column to modify.');
+                window.structbxI18n ? window.structbxI18n.t('table.batch_edit_nothing') : 'Select at least one column or change the color.');
             return;
         }
 
         let wait = new ElementState('#component_data_batch_edit form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
-        const color_header = formData.get('_structbx_column_colorHeader') || '';
+        const current_colors = this._selectedRowColors();
         let success = 0;
         let errors = 0;
         let errorDetails = [];
@@ -1240,6 +1274,11 @@ export class DataController extends BaseController{
             }
 
             const id = this.batchEditIdentifiers[index];
+            // "Keep" resends each record's own color, otherwise the chosen one.
+            const color_header = color_changed
+                ? color_selection
+                : (current_colors.has(id) ? current_colors.get(id) : '');
+
             const data = new FormData();
             data.append('table-identifier', table_identifier);
             data.append('identifier', id);
@@ -1331,7 +1370,9 @@ export class DataController extends BaseController{
             table_element = dom.createFromHTML('<td></td>');
             let customSelect = new DOME.CustomSelect(table_element);
             customSelect.hiddenInput.setAttribute('name', row.identifier);
-            this.linkSelectionOptions(customSelect, row.link_to, row.name, `${target} .notifications`, value);
+            // A value that does not exist yet is created in the linked table
+            // without asking, as requested in #177.
+            this.linkSelectionOptions(customSelect, row.link_to, row.name, `${target} .notifications`, value, '', true);
         }
         else if(row.column_type == ColumnType.User)
         {
