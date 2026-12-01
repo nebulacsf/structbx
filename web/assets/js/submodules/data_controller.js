@@ -212,9 +212,12 @@ export class DataController extends BaseController{
         // Date <td> row - renders Date, CreatedDate and UpdatedDate values with
         // the format of the UI language while the raw value is kept untouched
         // in the response data, so editing still sends the original (#170, #184).
+        // The time is only appended when the value actually carries one, so a
+        // value stored as "2024-05-31" is not shown as "13:45" or "00:00".
         this.date_row = (elements, row, column, columnIdentifier = '', with_time = false) => {
             const raw = row[column];
-            const formatted = with_time ? tools.formatDateTime(raw) : tools.formatDate(raw);
+            const has_time = with_time && typeof raw === 'string' && /[ T]\d{1,2}:\d{2}/.test(raw);
+            const formatted = has_time ? tools.formatDateTime(raw) : tools.formatDate(raw);
             elements.push(this.row_cell(`<span class="date-value">${formatted}</span>`, columnIdentifier));
         };
 
@@ -659,8 +662,12 @@ export class DataController extends BaseController{
             if(column.includes("_structbx_column") || column == "identifier")
                 continue;
 
-            // Get the metadata for this column from response_data.body.columns_meta.data.
-            let column_meta = response_data.body.columns_meta.data[key];
+            // Get the metadata for this column. It is matched by name instead
+            // of by index: columns_meta also contains hidden columns, so the
+            // position inside the data response can diverge and point a date
+            // cell at the metadata of a different column (#170).
+            const columns_meta = (response_data.body.columns_meta && response_data.body.columns_meta.data) || [];
+            let column_meta = columns_meta.find(meta => meta.name === column);
 
             // If there's metadata and a value exists for this column, process it based on its type.
             if(column_meta != undefined && row[column] != ""){

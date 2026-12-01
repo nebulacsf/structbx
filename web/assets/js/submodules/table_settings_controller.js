@@ -1,6 +1,6 @@
 import { BaseController } from '../modules/base_controller.js';
 import { ResponseManager } from '../classes/response_manager.js';
-import { CleanForm, formatDateTime } from '../classes/tools.js';
+import { CleanForm, formatDateTime, setDateFormatPreference } from '../classes/tools.js';
 import { I18n } from '../i18n/i18n.js';
 
 import { Table } from '../models/Table.js';
@@ -38,8 +38,9 @@ function hideElements(target)
 }
 
 export class TableSettingsController extends BaseController{
-    constructor() {
+    constructor(onChangedCallback = () => {}) {
         super();
+        this.onChanged = onChangedCallback;
 
         this.table = new Table;
         this.tableColumn = new TableColumn;
@@ -333,9 +334,16 @@ export class TableSettingsController extends BaseController{
             if(!result.Verify_()) return;
             dom.empty('#component_settings_general .notifications');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_updated') : 'Table updated successfully.');
+
+            // Apply the new preference synchronously so the data grid re-renders
+            // with it, instead of waiting for readCurrentTableInfo's request to
+            // return (#170).
+            setDateFormatPreference(date_format);
+
             this.readSettings();
             this.readCurrentTableInfo();
             this.readSidebarTables();
+            this.onChanged();
         });
     }
 

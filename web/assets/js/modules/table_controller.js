@@ -20,7 +20,11 @@ export class TableController extends BaseController {
         this.session = new Session;
 
         this.views_controller = new ViewsController;
-        this.table_settings_controller = new TableSettingsController;
+        this.table_settings_controller = new TableSettingsController(() => {
+            // Date format is table-wide; when it changes, the grid must reload
+            // with the new preference applied (#170).
+            this.views_controller.refreshData();
+        });
         this.data_import_controller = new DataImportController;
     }
 
@@ -43,10 +47,13 @@ export class TableController extends BaseController {
         super.readCurrentDatabase();
         super.readCurrentUser();
 
-        this.readCurrentTableInfo();
+        // The grid must be rendered after the table metadata arrives: that is
+        // what sets the date format preference used by every date cell (#170).
+        this.readCurrentTableInfo().then(() => {
+            this.views_controller.read();
+        });
         this.readSidebarTables();
-        
-        this.views_controller.read();
+
         this.table_settings_controller.readSettings();
         this.table_settings_controller.readPermissions();
 

@@ -116,6 +116,28 @@ export class TableElements
                 );
                 break;
             }
+            case ColumnType.CreatedDate:
+            case ColumnType.UpdatedDate:
+            {
+                // Auto-managed date columns are rendered as dates and never as
+                // free text, even though their value comes from the database.
+                return_element = this.Date_
+                (
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
+                );
+                break;
+            }
+            case ColumnType.CurrentUser:
+            {
+                return_element = this.User_
+                (
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                );
+                break;
+            }
             default:
             {
                 return_element = this.Text_
@@ -184,6 +206,21 @@ export class TableElements
             case ColumnType.User:
             {
                 return_element = '<i class="fas fa-users';
+                break;
+            }
+            case ColumnType.CurrentUser:
+            {
+                return_element = '<i class="fas fa-user';
+                break;
+            }
+            case ColumnType.CreatedDate:
+            {
+                return_element = '<i class="fas fa-calendar-plus';
+                break;
+            }
+            case ColumnType.UpdatedDate:
+            {
+                return_element = '<i class="fas fa-calendar-check';
                 break;
             }
             default:
@@ -257,14 +294,19 @@ export class TableElements
     }
     Date_(identifier, required, value)
     {
-        if(value != undefined || value != "")
+        // The input[type=date] only accepts "YYYY-MM-DD". DateTime values are
+        // reduced to the day part and anything unusable becomes an empty value
+        // instead of the literal "NaN-NaN-NaN".
+        const date = (typeof value === 'string' && value !== '') ? new Date(value) : null;
+        if(date && !Number.isNaN(date.getTime()))
         {
-            let date = new Date(value);
             let day = ("0" + date.getDate()).slice(-2);
             let month = ("0" + (date.getMonth() + 1)).slice(-2);
-            let today = date.getFullYear() + "-" + (month) + "-" + (day) ;
-            
-            value = today;
+            value = date.getFullYear() + "-" + month + "-" + day;
+        }
+        else
+        {
+            value = "";
         }
 
         return `

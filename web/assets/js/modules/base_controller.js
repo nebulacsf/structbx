@@ -538,8 +538,9 @@ export class BaseController {
         // Get Form identifier
         const table_identifier = this.getTableIdentifier();
 
-        // Request
-        this.table.read(table_identifier).then((response_data) => {
+        // Request. The promise is returned so callers can wait for the date
+        // format preference to be applied before rendering the data grid (#170).
+        return this.table.read(table_identifier).then((response_data) => {
             // Clean
             wait.Off_();
             dom.empty('.table_title');

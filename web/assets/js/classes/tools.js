@@ -49,7 +49,11 @@ export function headerRowColor(link_color, value)
 // rendered text is formatted: the raw value is still used for requests and
 // edition (#170, #184).
 
-const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/;
+// Accepts the shapes the API can return for a date column: "YYYY-MM-DD",
+// "YYYY/MM/DD", "YYYY-MM-DD HH:MM", with seconds and with a fractional part,
+// because a DATETIME can arrive as "2024-05-31 13:45:00.000". Values that do
+// not match are rendered untouched (#170, #184).
+const ISO_DATE_PATTERN = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?$/;
 
 // Supported display formats. They are symbolic keys, not free patterns,
 // because the table stores the preference and the backend only accepts one of
