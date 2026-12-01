@@ -1,8 +1,10 @@
 /* ═══════════════════════════════════════════════════════════════════════
    CUSTOM SELECT (combobox)
    The panel is fixed positioned and its coordinates are computed in
-   dom_elements.js, so it can escape the `overflow: auto` of .modal-body
-   without losing the stacking context of the modal it belongs to.
+   dom_elements.js, so it can escape the `overflow: auto` of .modal-body.
+   Inside a modal it is reparented to the .modal element to stay within the
+   focus trap, and it is not clipped there because no ancestor in its
+   containing block chain establishes an overflow clip.
    ═══════════════════════════════════════════════════════════════════════ */
 
 /* Container styles */

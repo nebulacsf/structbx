@@ -1,5 +1,9 @@
 import * as dom from '../core/dom.js';
 
+// Only one panel may be open at a time: opening a select closes the previous
+// one even when the click never reaches the document listener.
+let openInstance = null;
+
 // Combobox with an internal search field.
 // The visible value lives in .custom-select-display (a button-like trigger);
 // the text input of the panel is the ARIA combobox, the <ul> is its listbox and
@@ -119,8 +123,9 @@ export class CustomSelect
             if (!self.open)
                 return;
 
-            // Clicks inside this select are handled by their own listeners
-            if (self.container.contains(e.target))
+            // Clicks inside this select (or inside the portalled panel) are
+            // handled by their own listeners.
+            if (self.container.contains(e.target) || self.dropdown.contains(e.target))
                 return;
 
             self.closePanel_();
@@ -169,6 +174,9 @@ export class CustomSelect
                     break;
                 case 'Escape':
                     e.preventDefault();
+                    // The panel lives inside the modal, so the event would
+                    // otherwise bubble up and dismiss the whole modal.
+                    e.stopPropagation();
                     self.closePanel_(true);
                     break;
                 case 'Tab':
@@ -203,6 +211,10 @@ export class CustomSelect
 
         track(document, 'scroll', true);
         track(window, 'resize', { passive: true });
+
+        // Hiding the modal that owns the select would leave the portalled panel
+        // floating on top of the page.
+        this.listeners.push(dom.on(document, 'hidden.bs.modal', () => this.closePanel_()));
     }
 
     // ── Panel placement ──────────────────────────────────────────────────
@@ -243,6 +255,29 @@ export class CustomSelect
         }
     }
 
+    // The panel is reparented the first time it opens. It must leave
+    // .custom-select-container because that chain carries the sliding
+    // .modal-dialog `transform`, which becomes the containing block of every
+    // `position: fixed` descendant (the viewport coordinates and the escape from
+    // the modal `overflow: auto` would both be lost).
+    //
+    // Inside a modal it is attached to the .modal element itself, never to
+    // <body>: Bootstrap traps the focus on that element and its `focusin`
+    // listener on document pulls the focus back into the modal, which made the
+    // search field impossible to type into. The .modal has no transform, so it
+    // is still not the containing block of the fixed panel, and fixed children
+    // are not clipped by its overflow.
+    mount_()
+    {
+        if (!this.dropdown)
+            return;
+
+        const host = this.container.closest('.modal') || document.body;
+
+        if (this.dropdown.parentElement !== host)
+            host.append(this.dropdown);
+    }
+
     openPanel_()
     {
         if (this.open || !this.dropdown)
@@ -250,6 +285,13 @@ export class CustomSelect
 
         if (this.display.classList.contains('disabled'))
             return;
+
+        // Another instance may still be showing its panel.
+        if (openInstance && openInstance !== this)
+            openInstance.closePanel_();
+        openInstance = this;
+
+        this.mount_();
 
         this.open = true;
         this.dropdown.classList.remove('d-none');
@@ -273,6 +315,9 @@ export class CustomSelect
     {
         if (!this.dropdown)
             return;
+
+        if (openInstance === this)
+            openInstance = null;
 
         this.open = false;
         this.dropdown.classList.add('d-none');
@@ -640,7 +685,13 @@ export class CustomSelect
             cleanup();
         this.cleanups = [];
 
-        // Remove HTML
+        if (openInstance === this)
+            openInstance = null;
+
+        // Remove HTML: the panel lives outside the container (see constructor).
+        if (this.dropdown)
+            this.dropdown.remove();
+
         const root = dom.toElements(this.originalElement)[0];
         if (root)
             root.replaceChildren();
