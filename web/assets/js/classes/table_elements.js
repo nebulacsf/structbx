@@ -160,72 +160,72 @@ export class TableElements
         {
             case ColumnType.Text:
             {
-                return_element = '<i class="fas fa-font';
+                return_element = '<i class="bi bi-fonts';
                 break;
             }
             case ColumnType.LongText:
             {
-                return_element = '<i class="fas fa-text-height';
+                return_element = '<i class="bi bi-textarea-resize';
                 break;
             }
             case ColumnType.IntNumber:
             {
-                return_element = '<i class="fas fa-sort-numeric-up';
+                return_element = '<i class="bi bi-sort-numeric-up';
                 break;
             }
             case ColumnType.DecimalNumber:
             {
-                return_element = '<i class="fas fa-sort-numeric-up';
+                return_element = '<i class="bi bi-sort-numeric-up';
                 break;
             }
             case ColumnType.Date:
             {
-                return_element = '<i class="fas fa-calendar-alt';
+                return_element = '<i class="bi bi-calendar-event';
                 break;
             }
             case ColumnType.Time:
             {
-                return_element = '<i class="fas fa-clock';
+                return_element = '<i class="bi bi-clock';
                 break;
             }
             case ColumnType.File:
             {
-                return_element = '<i class="fas fa-file';
+                return_element = '<i class="bi bi-file-earmark';
                 break;
             }
             case ColumnType.Image:
             {
-                return_element = '<i class="fas fa-image';
+                return_element = '<i class="bi bi-image';
                 break;
             }
             case ColumnType.Selection:
             {
-                return_element = '<i class="fas fa-hand-pointer';
+                return_element = '<i class="bi bi-hand-index';
                 break;
             }
             case ColumnType.User:
             {
-                return_element = '<i class="fas fa-users';
+                return_element = '<i class="bi bi-people';
                 break;
             }
             case ColumnType.CurrentUser:
             {
-                return_element = '<i class="fas fa-user';
+                return_element = '<i class="bi bi-person';
                 break;
             }
             case ColumnType.CreatedDate:
             {
-                return_element = '<i class="fas fa-calendar-plus';
+                return_element = '<i class="bi bi-calendar-plus';
                 break;
             }
             case ColumnType.UpdatedDate:
             {
-                return_element = '<i class="fas fa-calendar-check';
+                return_element = '<i class="bi bi-calendar-check';
                 break;
             }
             default:
             {
-                return_element = '<i class="fas fa-font';
+                return_element = '<i class="bi bi-fonts';
                 break;
             }
         }

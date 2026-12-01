@@ -11,6 +11,7 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { createSortable } from '../core/sortable.js';
 import * as dom from '../core/dom.js';
+import { setIcon } from '../core/icons.js';
 import { showModal } from '../core/modal.js';
 
 export class SortType
@@ -107,7 +108,7 @@ export class SortsController extends BaseController{
         const drag_title = window.structbxI18n ? window.structbxI18n.t('common.drag_to_reorder') : 'Drag to reorder';
         return dom.createFromHTML(`
             <div class="input-group mb-2">
-                <a class="btn me-2"><i class="fas fa-sort" title="${drag_title}" aria-label="${drag_title}"></i></a>
+                <a class="btn me-2"><i class="bi bi-grip-vertical" title="${drag_title}" aria-label="${drag_title}"></i></a>
                 <div class="form-check d-flex align-items-center">
                     <input class="form-check-input" type="checkbox" name="is_active"/>
                 </div>
@@ -115,8 +116,8 @@ export class SortsController extends BaseController{
                 <select class="form-select" name="sort" required>
                     ${options}
                 </select>
-                <button type="button" class="btn btn-sm btn-dark-shadow ${type}"><i class="fas fa-${type=="modify" ? "pen" : "save"}"></i></button>
-                <button type="button" class="btn btn-sm btn-dark-shadow me-2 delete"><i class="fas fa-trash"></i></button>
+                <button type="button" class="btn btn-sm btn-dark-shadow ${type}"><i class="bi bi-${type=="modify" ? "pencil" : "check-lg"}"></i></button>
+                <button type="button" class="btn btn-sm btn-dark-shadow me-2 delete"><i class="bi bi-trash"></i></button>
             </div>
         `);
     }
@@ -256,11 +257,7 @@ export class SortsController extends BaseController{
             
             e.target.classList.remove('save');
             e.target.classList.add('modify');
-            const icon = dom.qs('i', e.target);
-            if(icon){
-                icon.classList.remove('fa-save');
-                icon.classList.add('fa-pen');
-            }
+            setIcon(dom.qs('i', e.target), 'edit');
 
             parent.setAttribute('sort-identifier', response_data.body.message);
             this.updateSortCount();

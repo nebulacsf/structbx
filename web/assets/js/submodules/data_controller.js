@@ -620,7 +620,7 @@ export class DataController extends BaseController{
             let display_mark = '';
             if(id_column_display && column.identifier === id_column_display){
                 let tooltip = window.structbxI18n ? window.structbxI18n.t('table.column_display_indicator') : 'Display column';
-                display_mark = ` <i class="fas fa-star ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
+                display_mark = ` <i class="bi bi-star-fill ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
             }
 
             return [this.column_cell(column.identifier, table_icon + column.name + display_mark)];
@@ -1402,7 +1402,7 @@ export class DataController extends BaseController{
         let display_mark = '';
         if(id_column_display && row.identifier === id_column_display){
             let tooltip = window.structbxI18n ? window.structbxI18n.t('table.column_display_indicator') : 'Display column';
-            display_mark = ` <i class="fas fa-star ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
+            display_mark = ` <i class="bi bi-star-fill ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
         }
 
         // Final elements

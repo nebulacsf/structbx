@@ -281,7 +281,7 @@ export class ColumnsController extends BaseController{
                     let display_mark = '';
                     if(id_column_display && row.identifier === id_column_display){
                         let tooltip = window.structbxI18n ? window.structbxI18n.t('table.column_display_indicator') : 'Display column';
-                        display_mark = ` <i class="fas fa-star ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
+                        display_mark = ` <i class="bi bi-star-fill ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
                     }
 
                     // Add column
@@ -293,12 +293,12 @@ export class ColumnsController extends BaseController{
                     return `
                         <div column-identifier="${row.identifier}" class="p-0 dropdown-item d-flex align-items-center" style="cursor:pointer;">
                             <a column-identifier="${row.identifier}" href="#" class="py-2 ps-4 text-dark text-decoration-none flex-fill me-2" title="${description_title}">
-                                <i class="fas fa-sort me-2" title="${drag_title}" aria-label="${drag_title}"></i>${table_icon}${row.name}${required_mark}${display_mark}
+                                <i class="bi bi-grip-vertical me-2" title="${drag_title}" aria-label="${drag_title}"></i>${table_icon}${row.name}${required_mark}${display_mark}
                                 <small class="text-muted ms-1">(${row.column_type})</small>${default_text}
                             </a>
                             <div class="form-check form-switch pe-4">
                                 <input class="form-check-input" type="checkbox" ${row.visible == 1? 'checked' : ""} column-identifier="${row.identifier}" column-name="${row.name}">
-                                <label class="form-check-label"><i class="fas fa-eye"></i></label>
+                                <label class="form-check-label"><i class="bi bi-eye"></i></label>
                             </div>
                         </div>
                     `;

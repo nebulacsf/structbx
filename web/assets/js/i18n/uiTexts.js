@@ -1074,11 +1074,53 @@ export const uiTexts = {
         en: "Apache 2.0 License",
         es: "Licencia Apache 2.0"
     },
+    "footer.rights": {
+        en: "All rights reserved.",
+        es: "Todos los derechos reservados."
+    },
 
     // Sidebar
     "sidebar.databases": {
         en: "DATABASES",
         es: "BASES DE DATOS"
+    },
+    "sidebar.tables": {
+        en: "TABLES",
+        es: "TABLAS"
+    },
+
+    // Application shell (static header on every page)
+    "shell.toggle_navigation": {
+        en: "Toggle navigation",
+        es: "Mostrar u ocultar el menú"
+    },
+    "shell.home": {
+        en: "Go to the dashboard",
+        es: "Ir al panel principal"
+    },
+    "shell.logo_alt": {
+        en: "StructBX",
+        es: "StructBX"
+    },
+    "shell.switch_database": {
+        en: "Switch database",
+        es: "Cambiar de base de datos"
+    },
+    "shell.change_language": {
+        en: "Change language",
+        es: "Cambiar idioma"
+    },
+    "shell.my_account": {
+        en: "My account",
+        es: "Mi cuenta"
+    },
+    "shell.settings": {
+        en: "Settings",
+        es: "Configuración"
+    },
+    "shell.logout": {
+        en: "Log out",
+        es: "Cerrar sesión"
     },
 
     // Table elements

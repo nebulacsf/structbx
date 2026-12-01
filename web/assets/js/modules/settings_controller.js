@@ -1,9 +1,9 @@
 import { BaseController } from './base_controller.js';
 import * as Tools from '../classes/tools.js';
-import * as DOME from '../classes/dom_elements.js';
 import { ResponseManager } from '../classes/response_manager.js';
 import { TableElements } from '../classes/table_elements.js';
 import { I18n } from '../i18n/i18n.js';
+import { setIcon } from '../core/icons.js';
 
 // Data models
 import { Session } from '../models/Session.js';
@@ -21,6 +21,7 @@ import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 import { MenuManager } from '../core/menu.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
+import { initShell } from '../core/shell.js';
 
 export class SettingsController extends BaseController{
     constructor() {
@@ -99,8 +100,7 @@ export class SettingsController extends BaseController{
             }
         });
 
-        new DOME.Headers().header();
-        new DOME.Footers().footer();
+        initShell();
         new MenuManager('#section_settings .sidebar', true);
 
         super.hideWithoutPermission();
@@ -165,19 +165,9 @@ export class SettingsController extends BaseController{
                 return;
 
             const icon = dom.qs('i', e.delegateTarget);
-            if (input.getAttribute('type') === 'password') {
-                input.setAttribute('type', 'text');
-                if (icon) {
-                    icon.classList.remove('fa-eye');
-                    icon.classList.add('fa-eye-slash');
-                }
-            } else {
-                input.setAttribute('type', 'password');
-                if (icon) {
-                    icon.classList.remove('fa-eye-slash');
-                    icon.classList.add('fa-eye');
-                }
-            }
+            const hidden = input.getAttribute('type') === 'password';
+            input.setAttribute('type', hidden ? 'text' : 'password');
+            setIcon(icon, hidden ? 'hidden' : 'view');
         });
         dom.bind(document, 'click', '#component_my_account_apikey .copy', function() {
             const input = dom.qs('#component_my_account_apikey input[name="api_key"]');

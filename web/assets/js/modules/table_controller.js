@@ -1,6 +1,5 @@
 import { BaseController } from './base_controller.js';
 import * as Tools from '../classes/tools.js';
-import * as DOME from '../classes/dom_elements.js';
 import { ResponseManager } from '../classes/response_manager.js';
 import { I18n } from '../i18n/i18n.js';
 
@@ -13,6 +12,7 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification, consumeFlash } from '../core/notification.js';
 import * as dom from '../core/dom.js';
 import { showModal } from '../core/modal.js';
+import { initShell } from '../core/shell.js';
 
 export class TableController extends BaseController {
     constructor() {
@@ -40,7 +40,7 @@ export class TableController extends BaseController {
             }
         });
 
-        new DOME.Headers().header();
+        initShell();
 
         super.hideWithoutPermission();
         super.readInstanceName();

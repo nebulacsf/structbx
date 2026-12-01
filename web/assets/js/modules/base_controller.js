@@ -1,5 +1,4 @@
 import * as tools from '../classes/tools.js';
-import * as DOME from '../classes/dom_elements.js';
 import {ResponseManager} from '../classes/response_manager.js';
 import { I18n } from '../i18n/i18n.js';
 
@@ -115,7 +114,7 @@ export class BaseController {
                     `
                         <div class="d-flex justify-content-center align-items-center position-fixed top-0 w-100 h-100 bg-white" style="z-index: 100000;">
                             <p class="ms-4">
-                                <i class="fas fa-users me-2"></i>
+                                <i class="bi bi-people me-2"></i>
                                 ${error_message}
                             </p>
                         </div>
@@ -269,7 +268,7 @@ export class BaseController {
                     element = `
                         <div class="nav-item">
                             <a class="nav-link mb-2 active" href="#" database_id="${row.identifier}">
-                                <i class="fas fa-database"></i>
+                                <i class="bi bi-database"></i>
                                 <span class="ms-2">${row.name}</span>
                             </a>
                         </div>`
@@ -277,7 +276,7 @@ export class BaseController {
                     element = `
                         <div class="nav-item">
                             <a class="nav-link mb-2" href="#" database_id="${row.identifier}">
-                                <i class="fas fa-database"></i>
+                                <i class="bi bi-database"></i>
                                 <span class="ms-2">${row.name}</span>
                             </a>
                         </div>`
@@ -611,7 +610,7 @@ export class BaseController {
                     <div class="sidebar-table-item d-flex align-items-start" table-identifier="${row.identifier}">
                         <input type="checkbox" class="form-check-input sidebar-table-select mt-2 me-1" value="${row.identifier}" aria-label="${row.name}">
                         <a class="menu_table nav-link mb-2 flex-grow-1 ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${row.state || 'active'}">
-                            <i class="fas fa-table"></i>
+                            <i class="bi bi-table"></i>
                             <span class="ms-2">${row.name}</span>
                         </a>
                     </div>

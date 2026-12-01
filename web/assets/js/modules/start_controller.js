@@ -1,6 +1,5 @@
 import { BaseController } from './base_controller.js';
 import { I18n } from '../i18n/i18n.js';
-import * as DOME from '../classes/dom_elements.js';
 import { ResponseManager } from '../classes/response_manager.js';
 import * as Tools from '../classes/tools.js';
 
@@ -10,6 +9,7 @@ import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsPackage } from '../core/ui.js';
 import { MenuManager } from '../core/menu.js';
 import * as dom from '../core/dom.js';
+import { initShell } from '../core/shell.js';
 
 export class StartController extends BaseController {
     constructor() {
@@ -33,9 +33,7 @@ export class StartController extends BaseController {
             }
         });
 
-        new DOME.Sidebars().sidebarMenu();
-        new DOME.Headers().header();
-        new DOME.Footers().footer();
+        initShell();
         new MenuManager('#menu_main', true);
 
         super.hideWithoutPermission();
@@ -131,7 +129,7 @@ export class StartController extends BaseController {
                     : window.structbxI18n.t('start.no_search_match');
                 dom.appendHTML('#component_tables_read .contents', `
                     <div class="table-search-no-results text-center">
-                        <i class="fas fa-search mb-2 d-block"></i>
+                        <i class="bi bi-search mb-2 d-block"></i>
                         <span>${note}</span>
                     </div>
                 `);
@@ -172,7 +170,7 @@ export class StartController extends BaseController {
                 dom.appendHTML('#component_tables_read .contents', `
                     <div class="p-2 text-center">
                         <button class="btn btn-primary table_add">
-                            <i class="fas fa-plus"></i> ${window.structbxI18n.t('start.create_table')}
+                            <i class="bi bi-plus-lg"></i> ${window.structbxI18n.t('start.create_table')}
                         </button>
                     </div>
                 `);
@@ -189,10 +187,10 @@ export class StartController extends BaseController {
                     ? window.structbxI18n.t('start.state_active')
                     : window.structbxI18n.t('start.state_inactive');
                 const public_icon = row.public_form == 1
-                    ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="fas fa-globe"></i></span>'
+                    ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="bi bi-globe"></i></span>'
                     : '';
                 const created_html = row.created_at
-                    ? '<small class="text-muted d-block mt-1"><i class="far fa-calendar-alt"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + Tools.formatDateTime(row.created_at) + '</small>'
+                    ? '<small class="text-muted d-block mt-1"><i class="bi bi-calendar-event"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + Tools.formatDateTime(row.created_at) + '</small>'
                     : '';
 
                 if(cont < 2)
@@ -212,7 +210,7 @@ export class StartController extends BaseController {
                                     </div>
                                     
                                     <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
-                                        <span class="badge rounded-pill bg-dark me-2"><i class="fas fa-pen fa-fw"></i> ${row.total}</span>
+                                        <span class="badge rounded-pill bg-dark me-2"><i class="bi bi-pencil icon-fw"></i> ${row.total}</span>
                                     </div>
                                     ${created_html}
                                 </a>

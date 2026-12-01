@@ -139,8 +139,8 @@ export class ViewsController extends BaseController{
                             ${row.name}
                         </a>
                         <div class="py-2 pe-4 btn-group" role="group">
-                            <button type="button" class="btn btn-sm btn-dark-shadow modify" view-identifier="${row.identifier}" view-name="${row.name}"><i class="fas fa-pen"></i></button>
-                            <button type="button" class="btn btn-sm btn-dark-shadow delete" view-identifier="${row.identifier}" view-name="${row.name}"><i class="fas fa-trash"></i></button>
+                            <button type="button" class="btn btn-sm btn-dark-shadow modify" view-identifier="${row.identifier}" view-name="${row.name}"><i class="bi bi-pencil"></i></button>
+                            <button type="button" class="btn btn-sm btn-dark-shadow delete" view-identifier="${row.identifier}" view-name="${row.name}"><i class="bi bi-trash"></i></button>
                         </div>
                     </div>
                 `;
