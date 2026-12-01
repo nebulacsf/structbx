@@ -4,6 +4,40 @@
     overflow: hidden;
 }
 
+/* ── Density ─────────────────────────────────────────────────────────────
+   Row height, paddings and type size of the grid are driven by custom
+   properties so a caller only swaps the preset class on the container.
+   The defaults below are the current (comfortable) values. */
+#component_data_read {
+    --td-row-min-h: 30px;
+    --td-cell-py: 0.4rem;
+    --td-cell-px: 1rem;
+    --td-cell-font-size: 0.875rem;
+    --td-header-font-size: 0.75rem;
+}
+
+/* Dense listing: more rows per screen without touching the markup. */
+#component_data_read.density-compact {
+    --td-row-min-h: 24px;
+    --td-cell-py: 0.15rem;
+    --td-cell-px: 0.65rem;
+    --td-cell-font-size: 0.8125rem;
+    --td-header-font-size: 0.7rem;
+}
+
+#component_data_read.density-comfortable {
+    --td-row-min-h: 38px;
+    --td-cell-py: 0.6rem;
+    --td-cell-px: 1.15rem;
+    --td-cell-font-size: 0.875rem;
+    --td-header-font-size: 0.75rem;
+}
+
+/* Empty state inside the grid */
+#component_data_read .app-empty {
+    padding: var(--space-8) var(--space-4);
+}
+
 /* Container with scroll (both vertical and horizontal) */
 #component_data_read .dynamic-table-wrapper {
     overflow: auto;
@@ -27,22 +61,22 @@
     z-index: 10;
     background: var(--td-header-bg);
     border-bottom: 1px solid var(--td-header-border);
-    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    box-shadow: var(--elev-1);
 }
 
 /* Header row */
 #component_data_read .header-row {
     display: flex;
     background: var(--td-header-bg);
-    min-height: 30px;
+    min-height: var(--td-row-min-h);
 }
 
 /* Header cells */
 #component_data_read .header-cell {
     flex: 0 0 auto;
-    padding: 0rem 1rem;
-    font-weight: 600;
-    font-size: 0.75rem;
+    padding: 0 var(--td-cell-px);
+    font-weight: var(--weight-bold);
+    font-size: var(--td-header-font-size);
     color: var(--td-header-color);
     background: inherit;
     border-right: 1px solid var(--td-header-border);
@@ -100,6 +134,14 @@
     width: 8px;
 }
 
+/* The handle is a real control: keyboard focus must be visible. */
+#component_data_read .resize-handle:focus-visible {
+    outline: none;
+    background: var(--td-resize-handle);
+    box-shadow: var(--focus-ring);
+    border-radius: var(--radius-xs);
+}
+
 /* Table body */
 #component_data_read .table-body {
     background: var(--td-body-bg);
@@ -110,17 +152,17 @@
 /* Rows */
 #component_data_read .data-row {
     display: flex;
-    min-height: 30px;
+    min-height: var(--td-row-min-h);
     background: var(--td-row-bg);
     border-bottom: 1px solid var(--td-row-border);
-    transition: background 0.2s;
+    transition: background var(--duration-fast) var(--ease);
 }
 
 /* Data cells */
 #component_data_read .data-cell {
     flex: 0 0 auto;
-    padding: 0.4rem 1rem;
-    font-size: 0.875rem;
+    padding: var(--td-cell-py) var(--td-cell-px);
+    font-size: var(--td-cell-font-size);
     color: var(--td-row-color);
     border-right: 1px solid var(--td-row-border);
     white-space: nowrap;
@@ -226,7 +268,7 @@
 /* Batch actions bar */
 #component_data_read .batch-actions-bar {
     position: sticky;
-    top: 30px;
+    top: var(--td-row-min-h);
     z-index: 9;
     display: flex;
     align-items: center;
@@ -289,8 +331,9 @@
     #component_data_read .dynamic-table-wrapper {
         height: calc(100vh - 8rem);
     }
-    #component_data_read .header-cell, #component_data_read .data-cell {
-        padding: 0.5rem 0.75rem;
+    #component_data_read {
+        --td-cell-py: 0.5rem;
+        --td-cell-px: 0.75rem;
     }
 }
 

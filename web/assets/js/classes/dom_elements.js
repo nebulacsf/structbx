@@ -1,15 +1,31 @@
 import * as dom from '../core/dom.js';
 
+// Combobox with an internal search field.
+// The visible value lives in .custom-select-display (a button-like trigger);
+// the text input of the panel is the ARIA combobox, the <ul> is its listbox and
+// the items are role="option". The panel is positioned with `position: fixed`
+// because it is rendered inside .modal-body, whose `overflow-y: auto` would clip
+// an absolutely positioned dropdown.
 export class CustomSelect
 {
     constructor(element, options = {})
     {
-        // 1. Variables
+        if (element === undefined || element === null)
+            throw new TypeError('CustomSelect cannot be created without an element or a selector.');
+
         const self = this;
-        this.open = false;
         const i18n = window.structbxI18n;
+
+        // 1. Identity and state
+        this.uid = `custom-select-${CustomSelect.counter_ = (CustomSelect.counter_ || 0) + 1}`;
+        this.listboxId = `${this.uid}-listbox`;
+        this.optionId = 0;
+        this.open = false;
+        this.activeItem = null;
+
         this.selectText = options.selectText || (i18n ? i18n.t('custom_select.select_option') : 'Select an Option...');
         this.searchText = options.searchText || (i18n ? i18n.t('custom_select.search') : 'Search options...');
+        this.emptyText = options.emptyText || (i18n ? i18n.t('custom_select.no_options') : 'No options available');
 
         // Free-value mode: the typed text can be accepted as a new record of the
         // linked table. The callback resolves the created value (#177).
@@ -17,27 +33,37 @@ export class CustomSelect
         this.freeItem = null;
         this.freeItemLink = null;
 
+        // Original innerHTML of every option, needed to undo the search
+        // highlighting and to keep the display free of <mark> fragments.
+        this.originalHTML = new WeakMap();
+
         // 2. Save the original selector/element
         this.originalElement = element;
         this.containerSelector = element;
 
-        // 3. Create HTML first
+        // 3. Create the markup
         this.html_element = dom.createFromHTML(`
             <div class="custom-select-container">
                 <input type="hidden" class="selectValue" name="selected_option" value="">
-                <div class="custom-select-display form-control d-flex justify-content-between align-items-center shadow-sm" tabindex="0">
+                <div class="custom-select-display form-control d-flex justify-content-between align-items-center shadow-sm"
+                     tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false">
                     <span class="selectedText">${this.selectText}</span>
-                    <i class="bi bi-chevron-down"></i>
+                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
                 </div>
                 <div class="custom-select-dropdown shadow-lg d-none">
                     <div class="p-2 border-bottom">
-                        <input type="text" class="form-control searchBox" placeholder="${this.searchText}">
+                        <input type="text" class="form-control searchBox" autocomplete="off"
+                               role="combobox" aria-expanded="false" aria-autocomplete="list"
+                               aria-controls="${this.listboxId}" aria-label="${this.searchText}"
+                               placeholder="${this.searchText}">
                     </div>
-                    <ul class="selectOptions custom-select-list list-unstyled mb-0">
+                    <ul class="selectOptions custom-select-list list-unstyled mb-0"
+                        id="${this.listboxId}" role="listbox" aria-label="${this.searchText}">
+                        <li class="custom-select-empty" role="presentation">${this.emptyText}</li>
                     </ul>
                     <div class="custom-select-free d-none border-top">
                         <a href="#" class="d-block p-2 text-decoration-none">
-                            <i class="bi bi-plus-lg me-1"></i>
+                            <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>
                             <span class="free-text"></span>
                         </a>
                     </div>
@@ -49,12 +75,12 @@ export class CustomSelect
         this.Build_();
 
         // 5. Search elements INSIDE the already created container
-        // Use find() instead of concatenated selectors
         const root = dom.toElements(element)[0];
         this.container = dom.qs('.custom-select-container', root);
         this.display = dom.qs('.custom-select-display', this.container);
         this.dropdown = dom.qs('.custom-select-dropdown', this.container);
         this.options = dom.qs('.selectOptions', this.container);
+        this.emptyState = dom.qs('.custom-select-empty', this.container);
         this.searchBox = dom.qs('.searchBox', this.container);
         this.hiddenInput = dom.qs('.selectValue', this.container);
         this.selectedText = dom.qs('.selectedText', this.container);
@@ -64,22 +90,30 @@ export class CustomSelect
 
         // Listeners owned by this instance, removed only in destroy()
         this.listeners = [];
+        // Extra teardown callbacks for listeners that need capture/passive flags.
+        this.cleanups = [];
 
-        // --- 1. Dropdown Toggle Handling ---
+        // --- 1. Open the panel from the display (mouse and keyboard) ---
         this.listeners.push(dom.on(this.display, 'click', (e) =>
         {
             e.stopPropagation(); // Prevent click from propagating to document
-            this.dropdown.classList.toggle('d-none');
-            this.open = !this.dropdown.classList.contains('d-none');
+            this.open ? this.closePanel_() : this.openPanel_();
+        }));
 
-            // Focus on search box when opening
-            if (!this.dropdown.classList.contains('d-none'))
+        this.listeners.push(dom.on(this.display, 'keydown', (e) =>
+        {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ')
             {
-                setTimeout(() => this.searchBox.focus(), 50); // Small delay to ensure visibility
+                e.preventDefault();
+                this.openPanel_();
+            }
+            else if (e.key === 'Escape')
+            {
+                this.closePanel_();
             }
         }));
 
-        // --- 2. Close Dropdown when clicking outside ---
+        // --- 2. Close the panel when clicking outside ---
         this.listeners.push(dom.on(document, 'click', function(e)
         {
             if (!self.open)
@@ -89,31 +123,62 @@ export class CustomSelect
             if (self.container.contains(e.target))
                 return;
 
-            self.CloseDropdown_();
+            self.closePanel_();
         }));
 
-        // --- 3. Option Selection and Update ---
+        // --- 3. Option selection ---
         this.listeners.push(dom.on(this.options, 'click', '.custom-select-item', (e) =>
         {
             self.selectItem_(e.delegateTarget);
         }));
 
-        // --- 4. Instant Search Functionality ---
-        this.listeners.push(dom.on(this.searchBox, 'keyup', function()
+        // --- 4. Instant search (filters, highlights and moves the active item) ---
+        this.listeners.push(dom.on(this.searchBox, 'input', function()
         {
-            const rawText = this.value.trim();
-            const searchText = rawText.toLowerCase();
-
-            for (const item of dom.qsa('.custom-select-item', self.options))
-            {
-                const itemText = item.textContent.toLowerCase();
-                item.classList.toggle('d-none', !itemText.includes(searchText));
-            }
-
-            self.updateFreeOption_(rawText);
+            self.filter_(this.value.trim());
+            self.updateFreeOption_(this.value.trim());
         }));
 
-        // --- 5. Free value (creates the record in the linked table) ---
+        // --- 5. Keyboard navigation of the listbox ---
+        this.listeners.push(dom.on(this.searchBox, 'keydown', function(e)
+        {
+            switch (e.key)
+            {
+                case 'ArrowDown':
+                    e.preventDefault();
+                    self.moveActive_(1);
+                    break;
+                case 'ArrowUp':
+                    e.preventDefault();
+                    self.moveActive_(-1);
+                    break;
+                case 'Home':
+                    e.preventDefault();
+                    self.moveActive_('first');
+                    break;
+                case 'End':
+                    e.preventDefault();
+                    self.moveActive_('last');
+                    break;
+                case 'Enter':
+                    e.preventDefault();
+                    if (self.activeItem)
+                        self.selectItem_(self.activeItem);
+                    else
+                        self.confirmFreeValue_();
+                    break;
+                case 'Escape':
+                    e.preventDefault();
+                    self.closePanel_(true);
+                    break;
+                case 'Tab':
+                    // Leave the default tabbing untouched, only collapse the panel
+                    self.closePanel_();
+                    break;
+            }
+        }));
+
+        // --- 6. Free value (creates the record in the linked table) ---
         this.listeners.push(dom.on(this.freeLink, 'click', function(e)
         {
             e.preventDefault();
@@ -121,15 +186,246 @@ export class CustomSelect
             self.confirmFreeValue_();
         }));
 
-        // 6. Handle Escape key to close
-        this.listeners.push(dom.on(this.searchBox, 'keydown', function(e)
+        // --- 7. Keep a fixed panel glued to its trigger ---
+        // Scroll does not bubble, so the listener is registered in capture
+        // phase to catch the inner scrolling of .modal-body as well.
+        const reposition = () =>
         {
-            if (e.key === 'Escape')
-            {
-                self.CloseDropdown_();
-            }
-        }));
+            if (this.open)
+                this.position_();
+        };
+
+        const track = (target, type, flags) =>
+        {
+            target.addEventListener(type, reposition, flags);
+            this.cleanups.push(() => target.removeEventListener(type, reposition, flags));
+        };
+
+        track(document, 'scroll', true);
+        track(window, 'resize', { passive: true });
     }
+
+    // ── Panel placement ──────────────────────────────────────────────────
+
+    // Fixed rectangle under (or above) the display, never wider than it.
+    position_()
+    {
+        if (!this.dropdown || !this.display)
+            return;
+
+        const rect = this.display.getBoundingClientRect();
+        const gap = 2;
+        const margin = 8;
+        const preferred = 250;
+        const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
+        const spaceAbove = rect.top - gap - margin;
+        // Flip upwards only when there is clearly more room there.
+        const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
+        const maxHeight = Math.max(96, Math.min(preferred, openUp ? spaceAbove : spaceBelow));
+
+        const width = rect.width;
+        const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
+
+        this.dropdown.style.width = `${width}px`;
+        this.dropdown.style.left = `${left}px`;
+        this.dropdown.style.maxHeight = `${maxHeight}px`;
+        this.dropdown.classList.toggle('is-flipped', openUp);
+
+        if (openUp)
+        {
+            this.dropdown.style.top = '';
+            this.dropdown.style.bottom = `${window.innerHeight - rect.top + gap}px`;
+        }
+        else
+        {
+            this.dropdown.style.bottom = '';
+            this.dropdown.style.top = `${rect.bottom + gap}px`;
+        }
+    }
+
+    openPanel_()
+    {
+        if (this.open || !this.dropdown)
+            return;
+
+        if (this.display.classList.contains('disabled'))
+            return;
+
+        this.open = true;
+        this.dropdown.classList.remove('d-none');
+        this.display.setAttribute('aria-expanded', 'true');
+        this.display.classList.add('is-open');
+        this.searchBox.setAttribute('aria-expanded', 'true');
+
+        this.position_();
+
+        // Reopen with a clean list, active item on the current selection.
+        this.searchBox.value = '';
+        this.filter_('');
+
+        const selected = dom.qs('.custom-select-item.selected', this.options);
+        this.setActive_(selected || this.visibleItems_()[0] || null);
+
+        setTimeout(() => this.searchBox.focus(), 0);
+    }
+
+    closePanel_(focusDisplay = false)
+    {
+        if (!this.dropdown)
+            return;
+
+        this.open = false;
+        this.dropdown.classList.add('d-none');
+        this.dropdown.classList.remove('is-flipped');
+        this.display.setAttribute('aria-expanded', 'false');
+        this.display.classList.remove('is-open');
+        this.searchBox.setAttribute('aria-expanded', 'false');
+        this.searchBox.removeAttribute('aria-activedescendant');
+        this.setActive_(null);
+
+        // Clear search when closing
+        this.searchBox.value = '';
+        this.freeContainer.classList.add('d-none');
+        this.freeText.textContent = '';
+        this.filter_('');
+
+        if (focusDisplay)
+            this.display.focus();
+    }
+
+    // Kept for backwards compatibility with the previous public name.
+    CloseDropdown_()
+    {
+        this.closePanel_();
+    }
+
+    // ── Filtering and keyboard state ─────────────────────────────────────
+
+    allItems_()
+    {
+        return dom.qsa('.custom-select-item', this.options);
+    }
+
+    visibleItems_()
+    {
+        return this.allItems_().filter(item => !item.classList.contains('d-none'));
+    }
+
+    // Hides the items that do not match and highlights the match inside the
+    // ones that do. The original markup is cached so the highlighting is
+    // reversible (options may carry icons or colour swatches).
+    filter_(query)
+    {
+        const needle = String(query ?? '').toLowerCase();
+
+        for (const item of this.allItems_())
+        {
+            if (!this.originalHTML.has(item))
+                this.originalHTML.set(item, item.innerHTML);
+
+            const text = item.textContent.toLowerCase();
+            const match = needle === '' || text.includes(needle);
+
+            item.classList.toggle('d-none', !match);
+            this.restore_(item);
+
+            if (match && needle !== '')
+                this.highlight_(item, needle);
+
+            if (!match && item === this.activeItem)
+                this.setActive_(null);
+        }
+
+        if (this.emptyState)
+            this.emptyState.classList.toggle('d-none', this.visibleItems_().length > 0);
+
+        // The active item may have been filtered out
+        if (!this.activeItem && this.open)
+            this.setActive_(this.visibleItems_()[0] || null);
+    }
+
+    restore_(item)
+    {
+        const html = this.originalHTML.get(item);
+        if (html !== undefined && item.innerHTML !== html)
+            item.innerHTML = html;
+    }
+
+    // Wraps the matched substring of every text node in a <mark>.
+    highlight_(item, needle)
+    {
+        const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+
+        while (walker.nextNode())
+            nodes.push(walker.currentNode);
+
+        for (const node of nodes)
+        {
+            const text = node.nodeValue;
+            const index = text.toLowerCase().indexOf(needle);
+            if (index < 0)
+                continue;
+
+            const mark = document.createElement('mark');
+            mark.className = 'custom-select-match';
+            mark.textContent = text.slice(index, index + needle.length);
+
+            const fragment = document.createDocumentFragment();
+            if (index > 0)
+                fragment.append(text.slice(0, index));
+            fragment.append(mark);
+
+            const rest = text.slice(index + needle.length);
+            if (rest)
+                fragment.append(rest);
+
+            node.parentNode.replaceChild(fragment, node);
+        }
+    }
+
+    setActive_(item)
+    {
+        if (this.activeItem)
+            this.activeItem.classList.remove('is-active');
+
+        this.activeItem = item || null;
+
+        if (!this.activeItem)
+        {
+            this.searchBox.removeAttribute('aria-activedescendant');
+            return;
+        }
+
+        this.activeItem.classList.add('is-active');
+
+        if (this.activeItem.id)
+            this.searchBox.setAttribute('aria-activedescendant', this.activeItem.id);
+
+        this.activeItem.scrollIntoView({ block: 'nearest' });
+    }
+
+    moveActive_(step)
+    {
+        const items = this.visibleItems_();
+        if (items.length === 0)
+            return;
+
+        if (step === 'first')
+            return this.setActive_(items[0]);
+
+        if (step === 'last')
+            return this.setActive_(items[items.length - 1]);
+
+        const current = items.indexOf(this.activeItem);
+        const next = current < 0
+            ? (step > 0 ? 0 : items.length - 1)
+            : (current + step + items.length) % items.length;
+
+        this.setActive_(items[next]);
+    }
+
+    // ── Selection ────────────────────────────────────────────────────────
 
     // Applies one option: value, display text, visual state and change event
     selectItem_(item)
@@ -137,9 +433,11 @@ export class CustomSelect
         if (!item)
             return;
 
-        // a) Get data value and enriched HTML content
+        // a) Get data value and the un-highlighted HTML content
         const selectedValue = item.dataset.value;
-        const selectedHtml = item.innerHTML;
+        if (!this.originalHTML.has(item))
+            this.originalHTML.set(item, item.innerHTML);
+        const selectedHtml = this.originalHTML.get(item);
 
         // b) Update hidden field for form submission
         this.hiddenInput.value = selectedValue;
@@ -147,13 +445,17 @@ export class CustomSelect
         // c) Update visible display text with HTML content
         this.selectedText.innerHTML = selectedHtml;
 
-        // d) Mark item as selected (visual style)
-        for (const option of dom.qsa('.custom-select-item', this.options))
+        // d) Mark item as selected (visual + ARIA state)
+        for (const option of this.allItems_())
+        {
             option.classList.remove('selected');
+            option.setAttribute('aria-selected', 'false');
+        }
         item.classList.add('selected');
+        item.setAttribute('aria-selected', 'true');
 
         // e) Close dropdown using method
-        this.CloseDropdown_();
+        this.closePanel_();
 
         // f) Trigger custom event so other scripts know
         dom.emit(this.container, 'customselect:change', [selectedValue, selectedHtml]);
@@ -184,7 +486,7 @@ export class CustomSelect
 
         const i18n = window.structbxI18n;
         this.freeText.textContent = i18n
-            ? i18n.t('custom_select.create_option', {text: text})
+            ? i18n.t('custom_select.create_option', { text: text })
             : `Create "${text}"`;
         this.freeContainer.classList.remove('d-none');
     }
@@ -201,25 +503,12 @@ export class CustomSelect
             return;
 
         this.freeContainer.classList.add('d-none');
-        this.CloseDropdown_();
+        this.closePanel_();
         this.onFreeValue(text, this);
     }
 
-    // Method to close dropdown (reusable)
-    CloseDropdown_()
-    {
-        this.dropdown.classList.add('d-none');
-        this.open = false;
+    // ── Build / public API ───────────────────────────────────────────────
 
-        // Clear search when closing
-        this.searchBox.value = '';
-        this.freeContainer.classList.add('d-none');
-        this.freeText.textContent = '';
-        for (const item of dom.qsa('.custom-select-item', this.options))
-            item.classList.remove('d-none');
-    }
-
-    // Improved Build method
     Build_()
     {
         const root = dom.toElements(this.originalElement)[0];
@@ -241,13 +530,18 @@ export class CustomSelect
     // Set value programmatically
     setValue(value)
     {
-        const item = dom.qs(`[data-value="${value}"]`, this.options);
+        const item = this.findItem_(value);
         if (item)
         {
             this.selectItem_(item);
             return true;
         }
         return false;
+    }
+
+    findItem_(value)
+    {
+        return this.allItems_().find(item => String(item.dataset.value) === String(value)) || null;
     }
 
     // Get current value
@@ -266,16 +560,22 @@ export class CustomSelect
     AddOption_(value, html, data = {})
     {
         const newItem = dom.createFromHTML(`
-            <li data-value="${value}" class="custom-select-item p-2">
+            <li data-value="${value}" class="custom-select-item p-2" role="option" aria-selected="false">
                 ${html}
             </li>
         `);
+
+        newItem.id = `${this.uid}-option-${++this.optionId}`;
 
         // Add additional data if exists
         if (data.class)
             newItem.classList.add(...String(data.class).trim().split(/\s+/).filter(Boolean));
         if (data.icon)
             newItem.prepend(dom.createFromHTML(`<i class="${data.icon} me-2"></i>`));
+
+        // Keep the empty-state entry as the only placeholder
+        if (this.emptyState && this.emptyState.parentNode === this.options)
+            this.emptyState.classList.add('d-none');
 
         this.options.append(newItem);
         return newItem;
@@ -284,7 +584,7 @@ export class CustomSelect
     // Remove option
     RemoveOption_(value)
     {
-        const item = dom.qs(`[data-value="${value}"]`, this.options);
+        const item = this.findItem_(value);
         if (item)
         {
             // If it's the selected item, clear selection
@@ -293,7 +593,15 @@ export class CustomSelect
                 this.hiddenInput.value = '';
                 this.selectedText.innerHTML = this.selectText;
             }
+
+            if (item === this.activeItem)
+                this.setActive_(null);
+
             item.remove();
+
+            if (this.emptyState && this.allItems_().length === 0)
+                this.emptyState.classList.remove('d-none');
+
             return true;
         }
         return false;
@@ -304,14 +612,19 @@ export class CustomSelect
     {
         if (disabled)
         {
+            this.closePanel_();
             this.display.classList.add('disabled');
             this.display.setAttribute('tabindex', '-1');
+            this.display.setAttribute('aria-disabled', 'true');
+            this.searchBox.setAttribute('disabled', '');
             this.container.classList.add('disabled');
         }
         else
         {
             this.display.classList.remove('disabled');
             this.display.setAttribute('tabindex', '0');
+            this.display.removeAttribute('aria-disabled');
+            this.searchBox.removeAttribute('disabled');
             this.container.classList.remove('disabled');
         }
     }
@@ -323,6 +636,10 @@ export class CustomSelect
         dom.off(this.listeners);
         this.listeners = [];
 
+        for (const cleanup of this.cleanups)
+            cleanup();
+        this.cleanups = [];
+
         // Remove HTML
         const root = dom.toElements(this.originalElement)[0];
         if (root)
@@ -333,12 +650,15 @@ export class CustomSelect
         this.display = null;
         this.dropdown = null;
         this.options = null;
+        this.emptyState = null;
         this.searchBox = null;
         this.hiddenInput = null;
         this.selectedText = null;
         this.freeContainer = null;
         this.freeText = null;
         this.freeLink = null;
+        this.activeItem = null;
         this.onFreeValue = null;
+        this.originalHTML = null;
     }
-};
+}

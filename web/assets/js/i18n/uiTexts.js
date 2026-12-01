@@ -1056,6 +1056,14 @@ export const uiTexts = {
         en: "Search options...",
         es: "Buscar opciones..."
     },
+    "custom_select.no_options": {
+        en: "No options available",
+        es: "No hay opciones disponibles"
+    },
+    "custom_select.create_option": {
+        en: "Create \"${text}\"",
+        es: "Crear \"${text}\""
+    },
 
     // Footer
     "footer.copyright": {
@@ -1256,6 +1264,9 @@ export const uiTexts = {
     "table.modal_delete_column": { en: "Delete column", es: "Borrar columna" },
     "table.modal_modify": { en: "Modify", es: "Modificar" },
     "table.modal_confirm_delete_column": { en: "Are you sure you want to delete the column", es: "Seguro desea eliminar la columna" },
+    "table.modal_delete_table_title": { en: "Delete table <strong class=\"header\"></strong>", es: "Borrar tabla <strong class=\"header\"></strong>" },
+    "table.yes": { en: "Yes", es: "Sí" },
+    "table.no": { en: "No", es: "No" },
     "table.cancel": { en: "Cancel", es: "Cancelar" },
     "table.modal_add_record": { en: "New record", es: "Nuevo registro" },
     "table.modal_options": { en: "Options", es: "Opciones" },

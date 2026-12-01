@@ -112,11 +112,13 @@ export class BaseController {
             case "error":{
                 new ElementState('#wait_animation_page', true, 'block', 
                     `
-                        <div class="d-flex justify-content-center align-items-center position-fixed top-0 w-100 h-100 bg-white" style="z-index: 100000;">
-                            <p class="ms-4">
-                                <i class="bi bi-people me-2"></i>
-                                ${error_message}
-                            </p>
+                        <div class="app-overlay app-overlay--message" role="status" aria-live="polite">
+                            <div class="app-overlay__box">
+                                <p class="app-overlay__text">
+                                    <i class="bi bi-people me-2"></i>
+                                    ${error_message}
+                                </p>
+                            </div>
                         </div>
                     `
                 );

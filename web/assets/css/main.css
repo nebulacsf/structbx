@@ -25,25 +25,6 @@ body{
     background: var(--bg-sidebar) !important;
 }
 
-#notifications{
-    /* Above the Bootstrap modals (1055) so the toasts stay visible while a
-       modal is open (#189). */
-    z-index: 1080;
-}
-
-#notifications .alert p{
-    margin-bottom: 0;
-}
-
-#notifications .alert .btn{
-    color: inherit;
-    opacity: 0.7;
-}
-
-#notifications .alert .btn:hover{
-    opacity: 1;
-}
-
 .response-details-list li + li{
     margin-top: 0.25rem;
 }

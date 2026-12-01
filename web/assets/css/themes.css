@@ -177,6 +177,21 @@
     --bs-link-hover-color: var(--accent-hover);
     --bs-primary: var(--accent);
     --bs-focus-ring-color: rgba(90, 171, 255, 0.35);
+
+    /* Status surfaces: Bootstrap feeds .alert-*, .table-* and .bg-*-subtle
+       from these, so declaring them here keeps the variants theme aware. */
+    --bs-success-bg-subtle: rgba(61, 220, 151, 0.14);
+    --bs-success-border-subtle: rgba(61, 220, 151, 0.38);
+    --bs-success-text-emphasis: #7ef0c1;
+    --bs-warning-bg-subtle: rgba(240, 180, 41, 0.16);
+    --bs-warning-border-subtle: rgba(240, 180, 41, 0.42);
+    --bs-warning-text-emphasis: #ffd66b;
+    --bs-danger-bg-subtle: rgba(240, 86, 107, 0.16);
+    --bs-danger-border-subtle: rgba(240, 86, 107, 0.42);
+    --bs-danger-text-emphasis: #ff9aa8;
+    --bs-info-bg-subtle: rgba(90, 171, 255, 0.16);
+    --bs-info-border-subtle: rgba(90, 171, 255, 0.40);
+    --bs-info-text-emphasis: #a8ceff;
 }
 
 /* ── Light theme ─────────────────────────────────────────────────────── */
@@ -347,4 +362,18 @@
     --bs-link-hover-color: var(--accent-hover);
     --bs-primary: var(--accent);
     --bs-focus-ring-color: rgba(28, 98, 214, 0.28);
+
+    /* Status surfaces (see the dark palette for the rationale) */
+    --bs-success-bg-subtle: #e6f7ef;
+    --bs-success-border-subtle: #bfe9d8;
+    --bs-success-text-emphasis: #10694a;
+    --bs-warning-bg-subtle: #fdf4dd;
+    --bs-warning-border-subtle: #f2dfae;
+    --bs-warning-text-emphasis: #7a5a09;
+    --bs-danger-bg-subtle: #fdeaec;
+    --bs-danger-border-subtle: #f5c7ce;
+    --bs-danger-text-emphasis: #96202f;
+    --bs-info-bg-subtle: #e8f1fd;
+    --bs-info-border-subtle: #c3daf8;
+    --bs-info-text-emphasis: #1a4b8c;
 }
