@@ -73,6 +73,12 @@ sudo structbx-server --db-init --config /etc/structbx/properties.yaml # to init 
 sudo structbx-server --config /etc/structbx/properties.yaml
 ```
 
+`--db-init` is only for a brand new database. On an existing installation use
+`sudo structbx-server --db-update --config /etc/structbx/properties.yaml` to apply the
+pending schema patches; `install.sh` runs it automatically when it detects a previous
+installation (a failed migration never aborts the install, the command is printed again
+at the end so you can retry it).
+
 Open `https://localhost:3001` in your browser.
 
 ## Screenshots
