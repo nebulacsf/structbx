@@ -1,3 +1,11 @@
+# Changelog - StructBX v0.4.1
+
+## Internal Build System (Under the Hood)
+
+* Install Conan deps for release builds (#199).
+
+---
+
 # Changelog - StructBX v0.4.0
 
 ## New Features & Enhancements (Added)
