@@ -11,6 +11,11 @@ SHELL := /bin/bash
 BUILD_DIR      ?= build/Debug
 BUILD_TYPE     ?= Debug
 BUILD_STATIC   ?= ON
+# Directory where Conan generates the toolchain and the *-config.cmake files.
+# It defaults to the development build directory, so `make dev` keeps working as
+# before; `make release` overrides it with RELEASE_DIR to install the
+# dependencies next to the release build instead of a separate directory.
+DEPS_DIR       ?= $(BUILD_DIR)
 JOBS           ?= $(shell nproc 2>/dev/null || echo 1)
 INSTALL_PREFIX ?=
 SUDO           ?= sudo
@@ -28,7 +33,8 @@ DOCKER_CONTAINER ?= test-structbx
 DOCKER_PORT      ?= 3001
 
 # --- Release -----------------------------------------------------------------
-RELEASE_DIR ?= build
+RELEASE_DIR ?= build/Release
+SERVER_BIN_RELEASE     := $(RELEASE_DIR)/structbx-server
 VERSION     ?=
 TAG         := v$(VERSION)
 
@@ -42,7 +48,7 @@ cmake -S "$(SOURCE_DIR)" -B "$(1)" -DCMAKE_BUILD_TYPE="$(2)" -DBUILD_STATIC="$(B
 	$(if $(wildcard $(1)/conan_toolchain.cmake),-DCMAKE_TOOLCHAIN_FILE="$(1)/conan_toolchain.cmake")
 endef
 
-.PHONY: help deps configure dev dev-run dev-db-init release run run-db-init run-db-update clean \
+.PHONY: help deps configure dev release run run-release run-db-init run-db-update clean \
 	clean-dev install doxygen web-deps docker-image docker-run changelog release-tag version
 
 help: ## Show this help
@@ -58,6 +64,8 @@ help: ## Show this help
 	@echo "  RELEASE_DIR    release build directory           ($(RELEASE_DIR))"
 	@echo "  BUILD_TYPE     Debug or Release                  ($(BUILD_TYPE))"
 	@echo "  BUILD_STATIC   fully static binary               ($(BUILD_STATIC))"
+	@echo "                 ON requires Conan (no system .a packages on Debian/Ubuntu), OFF uses -dev packages"
+	@echo "  DEPS_DIR       Conan output directory            ($(DEPS_DIR))"
 	@echo "  JOBS           parallel build jobs               ($(JOBS))"
 	@echo "  INSTALL_PREFIX install prefix                    ($(INSTALL_PREFIX))"
 	@echo "  SUDO           installer command                 ($(SUDO))"
@@ -67,13 +75,19 @@ help: ## Show this help
 
 # --- Dependencies ------------------------------------------------------------
 
-deps: ## Install Conan dependencies into BUILD_DIR
-	@mkdir -p "$(BUILD_DIR)"
+deps: ## Install Conan dependencies into DEPS_DIR
+	@command -v conan >/dev/null 2>&1 || { \
+		echo "Error: 'conan' not found in PATH."; \
+		echo "  Install it (pip install conan) and rerun 'make deps',"; \
+		echo "  or build against system packages with 'make release BUILD_STATIC=OFF'."; \
+		exit 1; \
+	}
+	@mkdir -p "$(DEPS_DIR)"
 	@echo "- Detecting Conan profile"
 	@cd "$(SOURCE_DIR)" && conan profile detect --force
-	@echo "- Installing Conan dependencies ($(BUILD_TYPE)) in $(BUILD_DIR)"
+	@echo "- Installing Conan dependencies ($(BUILD_TYPE)) in $(DEPS_DIR)"
 	@cd "$(SOURCE_DIR)" && conan install . \
-		--output-folder="$(BUILD_DIR)" \
+		--output-folder="$(DEPS_DIR)" \
 		--build=missing \
 		-s build_type=$(BUILD_TYPE)
 
@@ -88,8 +102,27 @@ dev: deps configure ## Development build (Debug + Conan dependencies)
 	@cmake --build "$(BUILD_DIR)" --parallel $(JOBS)
 
 release: BUILD_TYPE := Release
-release: ## Release build in RELEASE_DIR (clears the CMake cache, static by default)
+release: ## Release build in RELEASE_DIR (Conan deps when BUILD_STATIC=ON)
 	@echo "- Preparing $(RELEASE_DIR) (Release, BUILD_STATIC=$(BUILD_STATIC))"
+ifeq ($(BUILD_STATIC),ON)
+	@command -v conan >/dev/null 2>&1 || { \
+		echo "Error: BUILD_STATIC=ON needs Conan, but 'conan' is not in PATH."; \
+		echo "  Install it (pip install conan) and rerun 'make release',"; \
+		echo "  or build against system packages with 'make release BUILD_STATIC=OFF'."; \
+		exit 1; \
+	}
+	@echo "- Installing Conan dependencies (Release) in $(RELEASE_DIR)"
+	@$(MAKE) --no-print-directory deps DEPS_DIR="$(RELEASE_DIR)" BUILD_TYPE=Release
+	@if [ ! -f "$(RELEASE_DIR)/conan_toolchain.cmake" ]; then \
+		echo "Error: $(RELEASE_DIR)/conan_toolchain.cmake not found after installing dependencies."; \
+		echo "  CMake would fall back to the system Find modules, which cannot provide"; \
+		echo "  static libraries. Rerun 'make deps DEPS_DIR=$(RELEASE_DIR) BUILD_TYPE=Release',"; \
+		echo "  or build against system packages with 'make release BUILD_STATIC=OFF'."; \
+		exit 1; \
+	fi
+else
+	@echo "- BUILD_STATIC=OFF: using system packages (requires the -dev libraries)"
+endif
 	@mkdir -p "$(RELEASE_DIR)"
 	@rm -rf "$(RELEASE_DIR)/CMakeCache.txt" "$(RELEASE_DIR)/CMakeFiles"
 	@$(call configure_cmd,$(RELEASE_DIR),$(BUILD_TYPE))
@@ -100,6 +133,9 @@ release: ## Release build in RELEASE_DIR (clears the CMake cache, static by defa
 
 run: ## Run the server built in BUILD_DIR
 	@"$(SERVER_BIN)" --config "$(CONFIG_FILE)"
+
+run-release: ## Run the server built in RELEASE_DIR
+	@"$(SERVER_BIN_RELEASE)" --config "$(CONFIG_FILE)"
 
 run-db-init: ## Run the server with --db-init
 	@"$(SERVER_BIN)" --config "$(CONFIG_FILE)" --db-init
@@ -173,3 +209,9 @@ changelog: ## Generate the CHANGELOG.md entry for a release (VERSION=X.Y.Z)
 
 release-tag: ## Create the git tag for a reviewed changelog entry (VERSION=X.Y.Z)
 	@"$(RELEASE_SCRIPT)" tag "$(VERSION)" $(if $(filter-out 0,$(ASSUME_YES)),--yes)
+
+deploy: ## merge to dev and push master and dev
+	git checkout master && git merge dev
+	git checkout dev
+	git push github master dev
+	git push github --tags
