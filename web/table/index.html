@@ -32,6 +32,7 @@
         <link rel="stylesheet" href="/assets/css/modal.css">
         <link rel="stylesheet" href="/assets/css/custom-select.css">
         <link rel="stylesheet" href="/assets/css/tableData.css">
+        <link rel="stylesheet" href="/assets/css/form-layout.css">
         <!-- /CSS files -->
 
         <!-- JS Libraries -->
@@ -1048,72 +1049,67 @@
                                     <div class="modal-body">
 
                                         <!-- Settings: General -->
-                                        <article id="component_settings_general" class="card p-4 bg-white mb-4 app-tab-panel is-active" data-tab-panel="general">
+                                        <article id="component_settings_general" class="app-card app-tab-panel is-active" data-tab-panel="general">
                                             <!-- Card header -->
-                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
-                                                <div class="flex-grow-1 align-self-center">
-                                                    <span class="fw-bold" data-i18n="table.settings_general">General</span>
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_general">General</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_general_hint">Name, status and how this table presents its data.</p>
                                                 </div>
                                             </header>
                                             <!-- /Card header -->
                                             <!-- Contents -->
-                                            <div class="mb-2">
+                                            <div class="app-card__body">
 
                                                 <div class="notifications"></div>
+                                                <div class="app-meta">
+                                                    <div class="app-meta__item">
+                                                        <span class="app-meta__label" data-i18n="table_settings.identifier">Identifier</span>
+                                                        <span class="app-meta__value table_identifier_display"></span>
+                                                    </div>
+                                                    <div class="app-meta__item">
+                                                        <span class="app-meta__label" data-i18n="table_settings.created_at">Created at</span>
+                                                        <span class="app-meta__value table_created_at_display"></span>
+                                                    </div>
+                                                </div>
                                                 <form novalidate>
-                                                    <table class="table">
-                                                        <tbody>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table_settings.identifier">Identifier</th>
-                                                                <td><span class="text-muted table_identifier_display"></span></td>
-                                                            </tr>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table.settings_name">Name</th>
-                                                                <td><input type="text" class="form-control" name="name"/></td>
-                                                            </tr>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table_settings.state">Status</th>
-                                                                <td><select class="form-select" name="state"></select></td>
-                                                            </tr>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table.settings_public_form">Public form</th>
-                                                                <td>
-                                                                    <select class="form-select" name="public_form"></select>
-                                                                    <span class="link_form"></span>
-                                                                </td>
-                                                            </tr>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table.settings_column_display">Column display</th>
-                                                                <td>
-                                                                    <select class="form-select" name="id_column_display">
-                                                                        <option value="" data-i18n="table.settings_column_display_none">None</option>
-                                                                    </select>
-                                                                    <small class="text-muted" data-i18n="table.settings_column_display_hint">Column shown in selection type fields</small>
-                                                                </td>
-                                                            </tr>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table.settings_date_format">Date format</th>
-                                                                <td>
-                                                                    <select class="form-select" name="date_format">
-                                                                        <option value="locale" data-i18n="table.settings_date_format_locale">Language default</option>
-                                                                        <option value="iso" data-i18n="table.settings_date_format_iso">ISO (2024-05-31)</option>
-                                                                        <option value="dmy" data-i18n="table.settings_date_format_dmy">Day first (31/05/2024)</option>
-                                                                        <option value="mdy" data-i18n="table.settings_date_format_mdy">Month first (05/31/2024)</option>
-                                                                    </select>
-                                                                    <small class="text-muted" data-i18n="table.settings_date_format_hint">Format used to display date columns in this table</small>
-                                                                </td>
-                                                            </tr>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table.settings_description">Description</th>
-                                                                <td><textarea class="form-control" name="description"></textarea></td>
-                                                            </tr>
-                                                            <tr>
-                                                                <th scope="row" data-i18n="table_settings.created_at">Created at</th>
-                                                                <td><span class="text-muted table_created_at_display"></span></td>
-                                                            </tr>
-                                                        </tbody>
-                                                    </table>
-                                                    <div class="mt-2">
+                                                    <div class="app-form">
+                                                        <div class="app-field">
+                                                            <label class="app-field__label" for="table_settings_name" data-i18n="table.settings_name">Name</label>
+                                                            <input type="text" class="form-control" id="table_settings_name" name="name"/>
+                                                        </div>
+                                                        <div class="app-field">
+                                                            <label class="app-field__label" for="table_settings_state" data-i18n="table_settings.state">Status</label>
+                                                            <select class="form-select" id="table_settings_state" name="state"></select>
+                                                        </div>
+                                                        <div class="app-field">
+                                                            <label class="app-field__label" for="table_settings_public_form" data-i18n="table.settings_public_form">Public form</label>
+                                                            <select class="form-select" id="table_settings_public_form" name="public_form"></select>
+                                                            <span class="link_form"></span>
+                                                        </div>
+                                                        <div class="app-field">
+                                                            <label class="app-field__label" for="table_settings_date_format" data-i18n="table.settings_date_format">Date format</label>
+                                                            <select class="form-select" id="table_settings_date_format" name="date_format">
+                                                                <option value="locale" data-i18n="table.settings_date_format_locale">Language default</option>
+                                                                <option value="iso" data-i18n="table.settings_date_format_iso">ISO (2024-05-31)</option>
+                                                                <option value="dmy" data-i18n="table.settings_date_format_dmy">Day first (31/05/2024)</option>
+                                                                <option value="mdy" data-i18n="table.settings_date_format_mdy">Month first (05/31/2024)</option>
+                                                            </select>
+                                                            <p class="app-field__hint" data-i18n="table.settings_date_format_hint">Format used to display date columns in this table</p>
+                                                        </div>
+                                                        <div class="app-field app-field--full">
+                                                            <label class="app-field__label" for="table_settings_column_display" data-i18n="table.settings_column_display">Column display</label>
+                                                            <select class="form-select" id="table_settings_column_display" name="id_column_display">
+                                                                <option value="" data-i18n="table.settings_column_display_none">None</option>
+                                                            </select>
+                                                            <p class="app-field__hint" data-i18n="table.settings_column_display_hint">Column shown in selection type fields</p>
+                                                        </div>
+                                                        <div class="app-field app-field--full">
+                                                            <label class="app-field__label" for="table_settings_description" data-i18n="table.settings_description">Description</label>
+                                                            <textarea class="form-control" id="table_settings_description" name="description"></textarea>
+                                                        </div>
+                                                    </div>
+                                                    <div class="app-card__foot">
                                                         <button type="submit" class="btn btn-primary" data-i18n="table.settings_save">Save</button>
                                                     </div>
                                                 </form>
@@ -1123,19 +1119,17 @@
                                         <!-- /Settings: General -->
 
                                         <!-- Settings: Metadata -->
-                                        <article id="component_settings_metadata" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="metadata">
+                                        <article id="component_settings_metadata" class="app-card app-tab-panel" data-tab-panel="metadata">
                                             <!-- Card header -->
-                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
-                                                <div class="flex-grow-1 align-self-center">
-                                                    <span class="fw-bold" data-i18n="table.settings_metadata">Metadata</span>
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_metadata">Metadata</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_metadata_hint">JSON description of this table and its columns, ready to be consumed by another application.</p>
                                                 </div>
                                             </header>
                                             <!-- /Card header -->
                                             <!-- Contents -->
-                                            <div class="mb-2">
-                                                <p class="text-muted mb-3" data-i18n="table.settings_metadata_hint">
-                                                    JSON description of this table and its columns, ready to be consumed by another application.
-                                                </p>
+                                            <div class="app-card__body">
                                                 <div class="notifications"></div>
                                                 <pre class="table_metadata_json border rounded p-3 mb-3">-</pre>
                                                 <div class="d-flex flex-wrap align-items-center gap-2">
@@ -1153,23 +1147,23 @@
                                         <!-- /Settings: Metadata -->
 
                                         <!-- Settings: Permissions -->
-                                        <article id="component_settings_permissions" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="permissions">
+                                        <article id="component_settings_permissions" class="app-card app-tab-panel" data-tab-panel="permissions">
                                             <!-- Card header -->
-                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
-                                                <div class="flex-grow-1 align-self-center">
-                                                    <span class="fw-bold" data-i18n="table.settings_permissions">Table permissions</span>
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_permissions">Table permissions</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_permissions_hint">Which users may read, add, modify or delete records in this table.</p>
                                                 </div>
-                                                <div class="p-2 bd-highlight">
-                                                    <div class="dropdown">
-                                                        <a class="btn btn-dark-shadow add">
-                                                            <i class="bi bi-plus-lg"></i>
-                                                        </a>
-                                                    </div>
+                                                <div class="app-card__actions">
+                                                    <a class="btn btn-primary add" data-i18n-title="table.modal_add_permission" title="Add table permission">
+                                                        <i class="bi bi-plus-lg me-1"></i>
+                                                        <span data-i18n="table.settings_permissions_add_btn">Add permission</span>
+                                                    </a>
                                                 </div>
                                             </header>
                                             <!-- /Card header -->
                                             <!-- Contents -->
-                                            <div class="mb-2">
+                                            <div class="app-card__body">
 
                                                 <div class="notifications"></div>
                                                 <div class="table-responsive">
@@ -1355,23 +1349,23 @@
                                         <!-- /Settings: Permissions: Delete -->
 
                                         <!-- Settings: Row Policies -->
-                                        <article id="component_settings_row_policies" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="row_policies">
+                                        <article id="component_settings_row_policies" class="app-card app-tab-panel" data-tab-panel="row_policies">
                                             <!-- Card header -->
-                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
-                                                <div class="flex-grow-1 align-self-center">
-                                                    <span class="fw-bold" data-i18n="table.settings_row_policies">Row security policies</span>
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_row_policies">Row security policies</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_row_policies_hint">Filter the rows each user can see, edit or delete.</p>
                                                 </div>
-                                                <div class="p-2 bd-highlight">
-                                                    <div class="dropdown">
-                                                        <a class="btn btn-dark-shadow add">
-                                                            <i class="bi bi-plus-lg"></i>
-                                                        </a>
-                                                    </div>
+                                                <div class="app-card__actions">
+                                                    <a class="btn btn-primary add" data-i18n-title="table.modal_add_row_policy" title="Add row policy">
+                                                        <i class="bi bi-plus-lg me-1"></i>
+                                                        <span data-i18n="table.settings_row_policies_add_btn">Add policy</span>
+                                                    </a>
                                                 </div>
                                             </header>
                                             <!-- /Card header -->
                                             <!-- Contents -->
-                                            <div class="mb-2">
+                                            <div class="app-card__body">
 
                                                 <div class="notifications"></div>
                                                 <div class="table-responsive">
@@ -1396,21 +1390,21 @@
                                         <!-- /Settings: Row Policies -->
 
                                         <!-- Settings: General: Delete -->
-                                        <article id="component_settings_general_delete" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="danger">
+                                        <article id="component_settings_general_delete" class="app-card app-card--danger app-tab-panel" data-tab-panel="danger">
                                             <!-- Card header -->
-                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
-                                                <div class="flex-grow-1 align-self-center">
-                                                    <span class="fw-bold" data-i18n="table.settings_delete_table">Delete table</span>
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_delete_table">Delete table</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_delete_table_hint">Deletes the table and every record in it. This action cannot be undone.</p>
                                                 </div>
                                             </header>
                                             <!-- /Card header -->
                                             <!-- Contents -->
-                                            <div class="mb-2">
+                                            <div class="app-card__body">
 
                                                 <div class="notifications"></div>
-                                                <div class="mt-2">
-                                                    <span data-i18n="table.settings_irreversible">This action cannot be undone:</span>
-                                                    <button class="btn btn-danger ms-2 delete" data-i18n="table.settings_delete_btn">Delete table</button>
+                                                <div>
+                                                    <button class="btn btn-danger delete" data-i18n="table.settings_delete_btn">Delete table</button>
                                                 </div>
                                             </div>
                                             <!-- /Contents -->
@@ -1420,22 +1414,25 @@
                                         <!-- Settings: Duplicate (#189): bottom rows only while the
                                              General tab is the active one, because the article
                                              declares data-tab-panel="general" -->
-                                        <article id="component_settings_duplicate" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="general">
+                                        <article id="component_settings_duplicate" class="app-card app-tab-panel" data-tab-panel="general">
                                             <!-- Card header -->
-                                            <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
-                                                <div class="flex-grow-1 align-self-center">
-                                                    <span class="fw-bold" data-i18n="table.settings_duplicate_table">Duplicate table</span>
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_duplicate_table">Duplicate table</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_duplicate_hint">Creates a copy of this table with its columns, views, filters and permissions. Records are not copied.</p>
                                                 </div>
                                             </header>
                                             <!-- /Card header -->
                                             <!-- Contents -->
-                                            <div class="mb-2">
+                                            <div class="app-card__body">
                                                 <div class="notifications"></div>
-                                                <p class="text-muted" data-i18n="table.settings_duplicate_hint">
-                                                    Creates a copy of this table with its columns, views, filters and permissions. Records are not copied.
-                                                </p>
-                                                <div class="mt-2">
-                                                    <input type="text" class="form-control mb-2" name="duplicate_name" placeholder="New table name" data-i18n-placeholder="table.settings_duplicate_name">
+                                                <div class="app-form">
+                                                    <div class="app-field app-field--full">
+                                                        <label class="app-field__label" for="table_duplicate_name" data-i18n="table.settings_duplicate_name">New table name</label>
+                                                        <input type="text" class="form-control" id="table_duplicate_name" name="duplicate_name" placeholder="New table name" data-i18n-placeholder="table.settings_duplicate_name">
+                                                    </div>
+                                                </div>
+                                                <div class="app-card__foot">
                                                     <button class="btn btn-primary duplicate" data-i18n="table.settings_duplicate_btn">Duplicate table</button>
                                                 </div>
                                             </div>
@@ -1730,7 +1727,6 @@
                                         </div>
                                         <!-- /Settings: Delete -->
 
-                                    </div>
                                 </div>
                             </div>
                         </div>

@@ -22,6 +22,7 @@ import { MenuManager } from '../core/menu.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 import { initShell } from '../core/shell.js';
+import { initInlineEdit, commitInlineEdit, setInlineValue } from '../core/inline_edit.js';
 
 export class SettingsController extends BaseController{
     constructor() {
@@ -102,6 +103,7 @@ export class SettingsController extends BaseController{
 
         initShell();
         new MenuManager('#section_settings .sidebar', true);
+        initInlineEdit();
 
         super.hideWithoutPermission();
         super.readInstanceName();
@@ -269,6 +271,7 @@ export class SettingsController extends BaseController{
             }
 
             dom.value('#component_instance_name_read input[name="name"]', response_data.body.data[0].value);
+            setInlineValue('#component_instance_name_read .app-setting', response_data.body.data[0].value);
         });
     }
 
@@ -298,6 +301,7 @@ export class SettingsController extends BaseController{
             if(!result.Verify_())
                 return;
 
+            commitInlineEdit('#component_instance_name_read .app-setting');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.instance_name_updated') : 'Instance name updated successfully.');
             new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             location.reload();
@@ -377,6 +381,7 @@ export class SettingsController extends BaseController{
                 return;
             }
             dom.value('#component_my_account_general input[name="username"]', response.body.data[0].username);
+            setInlineValue('#component_my_account_general .app-setting', response.body.data[0].username);
         });
     }
 
@@ -395,6 +400,7 @@ export class SettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_my_account_general .notifications', 'target.current_user_modify');
             if (!result.Verify_()) return;
+            commitInlineEdit('#component_my_account_general .app-setting');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.current_user_updated') : 'Current user updated successfully.');
         });
     }
@@ -660,7 +666,7 @@ export class SettingsController extends BaseController{
                     `<td scope="row">${row.description}</td>`,
                     `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
                 ];
-                return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}"></tr>`, elements).Pack_();
+                return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}" database-description="${row.description ?? ''}"></tr>`, elements).Pack_();
             });
         });
     }
@@ -717,7 +723,13 @@ export class SettingsController extends BaseController{
             if(!result.Verify_())
                 return;
 
+            this.currentDatabaseName = name;
+            this.currentDatabaseDescription = description;
+            const users_name = dom.qs('#component_databases_users_read .database-name');
+            if (users_name)
+                users_name.textContent = name;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_modified') : 'Database modified successfully.');
+            hideModal('#component_databases_modify');
             this.readDatabases();
         });
     }
@@ -764,7 +776,7 @@ export class SettingsController extends BaseController{
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_deleted') : 'Database deleted.');
             hideModal('#component_databases_delete');
-            dom.addClass('#component_databases_modify', 'd-none');
+            hideModal('#component_databases_modify');
             dom.addClass('#component_databases_users_read', 'd-none');
             this.currentDatabaseIdentifier = null;
             this.currentDatabaseName = null;
@@ -791,7 +803,9 @@ export class SettingsController extends BaseController{
     showDatabaseUsers(e){
         const identifier = e.delegateTarget.getAttribute('database-identifier');
         const name = e.delegateTarget.getAttribute('database-name');
-        const description = dom.qs('td:nth-child(4)', e.delegateTarget)?.textContent.trim();
+        // The description travels as a row attribute, not as a column index:
+        // the listing stays free to reorder or drop columns.
+        const description = e.delegateTarget.getAttribute('database-description') ?? '';
         if (!identifier) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
             return;
@@ -805,11 +819,12 @@ export class SettingsController extends BaseController{
         dom.value('#component_databases_modify input[name="identifier"]', identifier);
         dom.value('#component_databases_modify input[name="name"]', name);
         dom.value('#component_databases_modify textarea[name="description"]', description);
-        dom.removeClass('#component_databases_modify', 'd-none');
+        dom.empty('#component_databases_modify .notifications');
         const users_name = dom.qs('#component_databases_users_read .database-name');
         if (users_name)
             users_name.textContent = name;
         dom.removeClass('#component_databases_users_read', 'd-none');
+        showModal('#component_databases_modify');
         this.readDatabaseUsers();
     }
 
