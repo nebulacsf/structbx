@@ -1,3 +1,43 @@
+# Changelog - StructBX v0.4.0
+
+## New Features & Enhancements (Added)
+
+* Improve main data table layout, row numbering and record counter (#166).
+* Format dates, normalize imported decimals and auto-scroll on drag (#166).
+* Refresh table settings, duplicate tables and add sidebar bulk (#166).
+* Open duplicated table and flash its result (#189).
+* Add per-table date format and copy views when duplicating a table (#170, #187, #189).
+* Render the app shell as static HTML and load one controller per (#166).
+* Redesign the home layout and split table settings into tabs (#166).
+* Rebuild the settings forms on a card, grid and inline-edit layout (#166).
+
+---
+
+## Bug Fixes (Fixed)
+
+* Allow color-only edits and refine table tools (#186).
+* Render date columns with the table date format and the right icon (#170, #187).
+* Keep sidebar nav items stacked in one column (#166).
+* Portal custom select panel into modals (#166).
+* Keep modal tab strip from clipping labels (#166).
+* Pin batch actions bar to viewport bottom (#166).
+* Run schema updates on existing installs.
+* Repair the Docker, release and build workflows (#199).
+
+---
+
+## Architectural & Interface Refactoring (Changed)
+
+* Rebuild modals, selects and feedback UI (#166).
+
+---
+
+## Internal Build System (Under the Hood)
+
+* Update repository references to nebulacsf.
+
+---
+
 # Changelog - StructBX v0.3.2
 
 ## Architectural & Interface Refactoring (Changed)
