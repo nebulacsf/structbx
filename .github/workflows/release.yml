@@ -5,6 +5,11 @@ on:
     workflows: ["Build StructBX"]
     types: [completed]
 
+# One upload per finished build run; asset uploads are never cancelled mid-way.
+concurrency:
+  group: release-assets-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
 jobs:
   upload-release-assets:
     runs-on: ubuntu-22.04
