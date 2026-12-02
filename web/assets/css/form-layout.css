@@ -1,0 +1,329 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   FORM & SETTINGS LAYOUT
+   Three primitives shared by the settings surfaces, so a form is never a
+   <table> again (a table cell stretched every input to the full width of
+   the page):
+
+     .app-card      flat surface card, replacing `.card` + header-pill
+     .app-form      labelled field grid with a bounded width
+     .app-setting   label / current value / inline edit row
+
+   Loaded only by /settings and /table.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Card ─────────────────────────────────────────────────────────────── */
+
+.app-card
+{
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-5) var(--space-6);
+    background: var(--surface-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+}
+
+.app-card + .app-card
+{
+    margin-top: var(--space-4);
+}
+
+.app-card__head
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: var(--space-2) var(--space-4);
+    padding-bottom: var(--space-3);
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+.app-card__heading
+{
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.app-card__title
+{
+    margin: 0;
+    font-size: var(--text-md);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-tight);
+    color: var(--text-primary);
+}
+
+.app-card__desc
+{
+    margin: var(--space-1) 0 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+    color: var(--text-muted);
+}
+
+.app-card__actions
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 0 0 auto;
+}
+
+/* Same height as the toolbar buttons, so a card head and a page toolbar
+   never disagree on control size. */
+.app-card__actions .btn
+{
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    height: 32px;
+    padding: 0 var(--space-3);
+    font-size: var(--text-sm);
+}
+
+.app-card__body
+{
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+}
+
+.app-card__foot
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--border-subtle);
+}
+
+/* Destructive card: the border carries the warning, no red header band. */
+.app-card--danger
+{
+    border-color: var(--danger);
+}
+
+.app-card--danger .app-card__title
+{
+    color: var(--danger);
+}
+
+/* ── Form grid ────────────────────────────────────────────────────────────
+   Two columns so related fields sit side by side, capped so no single
+   input can ever stretch to the width of the page again. */
+
+.app-form
+{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-4);
+    width: 100%;
+    max-width: 46rem;
+}
+
+/* Side panels are narrow: one column, no cap. */
+.app-form--inline
+{
+    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
+}
+
+.app-field
+{
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+/* Long values (descriptions, JSON, policy conditions) span both columns. */
+.app-field--full
+{
+    grid-column: 1 / -1;
+}
+
+.app-field__label
+{
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    line-height: var(--leading-tight);
+    color: var(--text-secondary);
+}
+
+.app-field__hint
+{
+    margin: 0;
+    font-size: var(--text-xs);
+    line-height: var(--leading-normal);
+    color: var(--text-muted);
+}
+
+.app-field .form-control,
+.app-field .form-select
+{
+    width: 100%;
+}
+
+@media (max-width: 767.98px)
+{
+    .app-form
+    {
+        grid-template-columns: minmax(0, 1fr);
+        max-width: none;
+    }
+}
+
+/* ── Read-only meta (identifier, timestamps) ──────────────────────────── */
+
+.app-meta
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-6);
+    min-width: 0;
+}
+
+.app-meta__item
+{
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+    min-width: 0;
+}
+
+.app-meta__label
+{
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.app-meta__value
+{
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+/* ── Inline setting row ───────────────────────────────────────────────────
+   Shows the current value in plain text; the edit button swaps it for the
+   form that already owns the submit handler (see core/inline_edit.js). */
+
+.app-setting
+{
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+    min-width: 0;
+}
+
+.app-setting + .app-setting
+{
+    padding-top: var(--space-4);
+    border-top: 1px dashed var(--border-subtle);
+}
+
+.app-setting__info
+{
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 220px;
+    min-width: 0;
+}
+
+.app-setting__label
+{
+    font-size: var(--text-xs);
+    font-weight: var(--weight-medium);
+    color: var(--text-muted);
+}
+
+.app-setting__value
+{
+    font-size: var(--text-md);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+/* The form is declared next to the value, so it inherits the row layout
+   once the row switches state; nothing is moved in the DOM. */
+.app-setting__form
+{
+    display: none;
+    flex: 1 1 100%;
+    align-items: flex-end;
+    gap: var(--space-2);
+}
+
+.app-setting__form .app-field
+{
+    flex: 1 1 220px;
+}
+
+.app-setting.is-editing .app-setting__info,
+.app-setting.is-editing > .app-setting__edit
+{
+    display: none;
+}
+
+.app-setting.is-editing .app-setting__form
+{
+    display: flex;
+}
+
+/* Compact control that lives in a card head (the permission group picker). */
+.app-card__select
+{
+    width: auto;
+    min-width: 9rem;
+    max-width: 14rem;
+    height: 32px;
+    padding-top: 0;
+    padding-bottom: 0;
+    font-size: var(--text-sm);
+}
+
+/* Logo preview: bounded box so the image never dictates the card width. */
+.app-logo-preview
+{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 96px;
+    padding: var(--space-4);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+}
+
+.app-logo-preview img
+{
+    max-width: 200px;
+    max-height: 72px;
+    object-fit: contain;
+}
+
+/* ── Tab panels inside the table settings modal ───────────────────────────
+   Panels already sit on the modal surface, so they only contribute the
+   head/body rhythm: a second box would nest two borders and two paddings.
+   Only one panel is visible at a time; the hiding rule lives in styles.css
+   (`.app-tab-panel:not(.is-active)`, two classes, so it beats .app-card). */
+
+.app-tab-panel.app-card
+{
+    gap: var(--space-4);
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+}

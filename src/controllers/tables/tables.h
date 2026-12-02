@@ -72,6 +72,19 @@ class StructBX::Controllers::Tables::Tables : public Tools::FunctionData
             void VerifyTableExistsForDelete(StructBX::Functions::Action::Ptr action);
             void DeleteTableMetadata(StructBX::Functions::Action::Ptr action);
         };
+        struct Duplicate : public Tools::FunctionData
+        {
+            Duplicate(Tools::FunctionData& function_data);
+
+            void VerifySourceTable(StructBX::Functions::Action::Ptr action);
+            void VerifyNewNameNotTaken(StructBX::Functions::Action::Ptr action);
+
+            // NULL safe readers and SQL builders used while copying the source
+            // table structure (#189).
+            static std::string ReadField_(Query::Row::Ptr row, std::string column_name);
+            static bool IsNumericColumnType_(const std::string& column_type);
+            static std::string EscapeSqlString_(const std::string& value);
+        };
 
     private:
         Data function_data_;
@@ -86,6 +99,7 @@ class StructBX::Controllers::Tables::Tables : public Tools::FunctionData
         Add struct_add_;
         Modify struct_modify_;
         Delete struct_delete_;
+        Duplicate struct_duplicate_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_TABLES_TABLES_H

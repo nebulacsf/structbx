@@ -1,12 +1,14 @@
-import { LoginController } from './modules/login_controller.js';
-import { StartController } from './modules/start_controller.js';
-import { TableController } from './modules/table_controller.js';
-import { SettingsController } from './modules/settings_controller.js';
+// Entry point for every authenticated page.
+// Only the page controller is fetched: importing the four controllers
+// statically pulled the whole model/core graph into every navigation (#UI).
+
 import { I18n } from './i18n/i18n.js';
 import { on, whenReady, qs, qsa } from './core/dom.js';
+import { initShell } from './core/shell.js';
 
-const savedTheme = localStorage.getItem('structbx_theme') || 'dark';
-document.documentElement.setAttribute('data-theme', savedTheme);
+const savedTheme = localStorage.getItem('structbx_theme');
+if (savedTheme)
+    document.documentElement.setAttribute('data-theme', savedTheme);
 
 const FOCUSABLE_MODAL_SELECTOR = [
     'input:not([type=hidden]):not([type=submit]):not([type=button]):not([type=reset]):not([type=image]):not([type=checkbox]):not([type=radio]):not(:disabled)',
@@ -28,6 +30,11 @@ function focusFirstField(modal)
                 continue;
 
             if (field.classList.contains('custom-select-display') && field.closest('.dropdown-menu'))
+                continue;
+
+            // A field inside an inactive tab panel has no layout box. Focusing
+            // it would leave the modal without a visible caret.
+            if (field.getClientRects().length === 0)
                 continue;
 
             field.focus();
@@ -57,27 +64,40 @@ on(document, 'shown.bs.modal', '.modal', (event) => {
     setTimeout(() => observer.disconnect(), 4000);
 });
 
-const Pages = {
-    'Login': LoginController
-    ,'Start': StartController
-    ,'Table': TableController
-    ,'Settings': SettingsController
+// Lazy controller per page. The dynamic import keeps the initial bundle down
+// to the i18n dictionaries plus the shell behaviour.
+const PAGES = {
+    'Login': () => import('./modules/login_controller.js').then(m => m.LoginController),
+    'Start': () => import('./modules/start_controller.js').then(m => m.StartController),
+    'Table': () => import('./modules/table_controller.js').then(m => m.TableController),
+    'Settings': () => import('./modules/settings_controller.js').then(m => m.SettingsController)
 };
 
-whenReady(() => {
+whenReady(async () => {
     if (!window.structbxI18n)
     {
         window.structbxI18n = new I18n();
     }
     window.structbxI18n.translateDOM();
 
-    const pageName = document.body.dataset.page;
-    const ControllerClass = Pages[pageName];
+    initShell();
 
-    if (ControllerClass) {
-        const app = new ControllerClass();
-        app.init();
-    } else {
+    const pageName = document.body.dataset.page;
+    const loader = PAGES[pageName];
+
+    if (!loader)
+    {
         console.warn(`Controller not found: ${pageName}`);
+        return;
+    }
+
+    try
+    {
+        const ControllerClass = await loader();
+        new ControllerClass().init();
+    }
+    catch (error)
+    {
+        console.error(`Could not start the ${pageName} page.`, error);
     }
 });

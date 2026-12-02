@@ -1,67 +1,133 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   CUSTOM SELECT (combobox)
+   The panel is fixed positioned and its coordinates are computed in
+   dom_elements.js, so it can escape the `overflow: auto` of .modal-body.
+   Inside a modal it is reparented to the .modal element to stay within the
+   focus trap, and it is not clipped there because no ancestor in its
+   containing block chain establishes an overflow clip.
+   ═══════════════════════════════════════════════════════════════════════ */
+
 /* Container styles */
-.custom-select-container {
+.custom-select-container
+{
     position: relative;
     width: 100%;
 }
 
 /* Display style (the button that is clicked) */
-.custom-select-display {
+.custom-select-display
+{
     cursor: pointer;
+    padding: var(--space-2) var(--space-3);
     background-color: var(--select-bg);
-    border-radius: .25rem;
-    padding: 0.375rem 0.75rem;
-    transition: all 0.2s ease;
-    border-color: var(--select-border);
+    border: 1px solid var(--select-border);
+    border-radius: var(--radius-sm);
     color: var(--text-color);
+    transition: var(--transition-fast);
 }
 
-/* Active/focus state of the display */
-.custom-select-display:focus {
-    box-shadow: 0 0 0 0.25rem rgba(77, 163, 255, 0.25);
+.custom-select-display:hover
+{
+    border-color: var(--border-strong);
+}
+
+.custom-select-display:focus-visible,
+.custom-select-display.is-open
+{
+    outline: none;
     border-color: var(--link-color);
+    box-shadow: var(--focus-ring);
+}
+
+.custom-select-container.disabled .custom-select-display
+{
+    cursor: not-allowed;
+    opacity: .6;
 }
 
 /* Dropdown style (the expandable menu) */
-.custom-select-dropdown {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 1050;
+.custom-select-dropdown
+{
+    position: fixed;
+    z-index: 1060;
     background-color: var(--select-dropdown-bg);
     border: 1px solid var(--select-border);
-    border-radius: .25rem;
-    margin-top: 2px;
-    max-height: 250px;
+    border-radius: var(--radius-sm);
+    box-shadow: var(--elev-3);
     overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 /* Option list style */
-.custom-select-list {
+.custom-select-list
+{
     padding: 0;
     margin: 0;
 }
 
 /* Style for each item in the list */
-.custom-select-item {
+.custom-select-item
+{
     cursor: pointer;
-    font-size: 0.95rem;
-    transition: background-color 0.1s;
+    font-size: var(--text-sm);
     color: var(--text-color);
+    transition: background-color var(--duration-fast) var(--ease);
 }
 
-/* Hover on options */
-.custom-select-item:hover {
+/* Keyboard highlight (aria-activedescendant target) */
+.custom-select-item.is-active
+{
+    background-color: var(--select-item-hover);
+    outline: none;
+}
+
+/* Pointer hover */
+.custom-select-item:hover
+{
     background-color: var(--select-item-hover);
 }
 
 /* Selected item */
-.custom-select-item.selected {
+.custom-select-item.selected,
+.custom-select-item[aria-selected="true"]
+{
     background-color: var(--select-item-selected);
-    font-weight: bold;
+    color: var(--select-item-selected-color, var(--link-color));
+    font-weight: var(--weight-bold);
 }
 
-/* Style for options hidden by the search box */
-.custom-select-item.hidden {
-    display: none !important;
+/* Search match */
+.custom-select-match
+{
+    padding: 0;
+    background-color: transparent;
+    color: var(--link-color);
+    font-weight: var(--weight-bold);
+}
+
+/* Empty list */
+.custom-select-empty
+{
+    padding: var(--space-3) var(--space-4);
+    color: var(--text-muted);
+    font-size: var(--text-sm);
+    text-align: center;
+    list-style: none;
+}
+
+/* Free value entry */
+.custom-select-free .free-text
+{
+    font-size: var(--text-sm);
+}
+
+.custom-select-free a
+{
+    color: var(--link-color);
+}
+
+.custom-select-free a:focus-visible
+{
+    outline: none;
+    box-shadow: var(--focus-ring);
 }

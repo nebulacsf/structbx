@@ -1,0 +1,319 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   FEEDBACK SURFACES
+   The fixed toast stack (#notifications), the inline alert stacks that live
+   inside modals and cards (.notifications), the full page overlay used while
+   a request is in flight, the skeleton placeholder and the reusable empty
+   state. Colours come from Bootstrap's --bs-alert-* variables (fed by
+   themes.css) so the same markup works in the app shell, /login and /form.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* ── Fixed toast stack ───────────────────────────────────────────────── */
+
+.app-notifications
+{
+    position: fixed;
+    top: var(--space-4, 1rem);
+    right: var(--space-4, 1rem);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2, .5rem);
+    width: min(360px, calc(100vw - 2rem));
+    /* Above the Bootstrap modals (1055) so the toasts stay visible while a
+       modal is open (#189). */
+    z-index: var(--z-notifications, 1080);
+    pointer-events: none;
+}
+
+/* The stack clears the fixed header only on pages that own the app shell. */
+.app-shell-page .app-notifications
+{
+    top: calc(var(--header-height, 56px) + var(--space-3, .75rem));
+}
+
+.app-notifications > *
+{
+    pointer-events: auto;
+}
+
+/* ── Toast ───────────────────────────────────────────────────────────── */
+
+.app-toast
+{
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2, .5rem);
+    margin: 0;
+    padding: var(--space-3, .75rem) var(--space-4, 1rem);
+    border: 1px solid var(--bs-alert-border-color, var(--border-subtle, rgba(0, 0, 0, .12)));
+    border-radius: var(--radius-md, 10px);
+    box-shadow: var(--elev-2, 0 2px 8px rgba(0, 0, 0, .16));
+    overflow: hidden;
+    transition:
+        opacity var(--duration-base, 180ms) var(--ease, ease),
+        transform var(--duration-base, 180ms) var(--ease, ease);
+}
+
+/* The variant surfaces are declared explicitly: styles.css resets .alert to a
+   neutral surface, and these rules must win over it. */
+.app-toast.alert-success
+{
+    background-color: var(--bs-success-bg-subtle);
+    border-color: var(--bs-success-border-subtle);
+    color: var(--bs-success-text-emphasis);
+}
+
+.app-toast.alert-warning
+{
+    background-color: var(--bs-warning-bg-subtle);
+    border-color: var(--bs-warning-border-subtle);
+    color: var(--bs-warning-text-emphasis);
+}
+
+.app-toast.alert-danger
+{
+    background-color: var(--bs-danger-bg-subtle);
+    border-color: var(--bs-danger-border-subtle);
+    color: var(--bs-danger-text-emphasis);
+}
+
+.app-toast.is-closing
+{
+    opacity: 0;
+    transform: translateX(12px);
+}
+
+.app-toast__icon
+{
+    flex: 0 0 auto;
+    margin-top: .1rem;
+    font-size: var(--text-lg, 1rem);
+    line-height: 1;
+    opacity: .95;
+}
+
+.app-toast__body
+{
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.app-toast__title
+{
+    margin: 0 0 .15rem;
+    font-size: var(--text-sm, .8125rem);
+    font-weight: var(--weight-bold, 650);
+    line-height: var(--leading-tight, 1.25);
+}
+
+.app-toast__message
+{
+    font-size: var(--text-sm, .8125rem);
+    line-height: var(--leading-normal, 1.5);
+    word-break: break-word;
+}
+
+.app-toast__message > :last-child
+{
+    margin-bottom: 0;
+}
+
+.app-toast__message p
+{
+    margin-bottom: 0;
+}
+
+.app-toast__close
+{
+    flex: 0 0 auto;
+    margin: 0;
+    padding: .15rem;
+    font-size: var(--text-xs, .75rem);
+    opacity: .6;
+    transition: opacity var(--duration-fast, 120ms) var(--ease, ease);
+}
+
+.app-toast__close:hover,
+.app-toast__close:focus-visible
+{
+    opacity: 1;
+}
+
+/* Auto-close indicator: only rendered when the toast has a lifetime. */
+.app-toast__progress
+{
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    height: 2px;
+    background: currentColor;
+    opacity: .35;
+    transform-origin: left center;
+    animation: app-toast-progress var(--toast-duration, 5000ms) linear forwards;
+}
+
+.app-toast.is-paused .app-toast__progress
+{
+    animation-play-state: paused;
+}
+
+@keyframes app-toast-progress
+{
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+
+/* ── Inline alert stacks (modals, cards, sidebar) ────────────────────── */
+
+.notifications
+{
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2, .5rem);
+}
+
+/* An empty stack must not add gap or padding to its parent. */
+.notifications:empty
+{
+    display: none;
+}
+
+.notifications .alert
+{
+    margin-bottom: 0;
+}
+
+.notifications .alert p:last-child
+{
+    margin-bottom: 0;
+}
+
+.notifications .alert .btn
+{
+    color: inherit;
+    opacity: .7;
+}
+
+.notifications .alert .btn:hover
+{
+    opacity: 1;
+}
+
+/* ── Full page overlay (page load, blocking messages) ────────────────── */
+
+.app-overlay
+{
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--space-6, 1.5rem);
+    background: var(--backdrop, rgba(10, 12, 17, .72));
+    z-index: var(--z-overlay, 1070);
+}
+
+.app-overlay__box
+{
+    display: flex;
+    align-items: center;
+    gap: var(--space-4, 1rem);
+    max-width: 34rem;
+    padding: var(--space-6, 1.5rem) var(--space-8, 2rem);
+    border: 1px solid var(--border-subtle, rgba(255, 255, 255, .12));
+    border-radius: var(--radius-lg, 14px);
+    background: var(--surface-2, #191d24);
+    color: var(--text-primary, #e4e7ec);
+    box-shadow: var(--elev-4, 0 16px 48px rgba(0, 0, 0, .3));
+}
+
+.app-overlay__spinner
+{
+    flex: 0 0 auto;
+    color: var(--accent, #5aabff);
+}
+
+.app-overlay__text,
+.app-overlay__title
+{
+    margin: 0;
+    font-size: var(--text-lg, 1rem);
+    font-weight: var(--weight-bold, 650);
+    line-height: var(--leading-normal, 1.5);
+}
+
+/* ── Skeleton placeholder ────────────────────────────────────────────── */
+
+.app-skeleton
+{
+    position: relative;
+    overflow: hidden;
+    min-height: 1rem;
+    border-radius: var(--radius-sm, 6px);
+    background: var(--surface-3, rgba(127, 127, 127, .16));
+}
+
+.app-skeleton::after
+{
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .1), transparent);
+    animation: app-skeleton-sweep 1.4s var(--ease, ease) infinite;
+}
+
+@keyframes app-skeleton-sweep
+{
+    from { transform: translateX(-100%); }
+    to { transform: translateX(100%); }
+}
+
+/* ── Empty state ─────────────────────────────────────────────────────── */
+
+.app-empty
+{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2, .5rem);
+    padding: var(--space-8, 2rem) var(--space-4, 1rem);
+    text-align: center;
+    color: var(--text-muted, #98a0ae);
+    font-size: var(--text-sm, .8125rem);
+}
+
+.app-empty > i
+{
+    font-size: 1.75rem;
+    opacity: .5;
+}
+
+.app-empty__title
+{
+    margin: 0;
+    font-weight: var(--weight-bold, 650);
+    color: var(--text-secondary, inherit);
+}
+
+.app-empty__text
+{
+    margin: 0;
+}
+
+/* ── Reduced motion ──────────────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce)
+{
+    .app-toast__progress
+    {
+        animation: none;
+        opacity: 0;
+    }
+
+    .app-skeleton::after
+    {
+        animation: none;
+    }
+}

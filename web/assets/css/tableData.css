@@ -4,6 +4,40 @@
     overflow: hidden;
 }
 
+/* ── Density ─────────────────────────────────────────────────────────────
+   Row height, paddings and type size of the grid are driven by custom
+   properties so a caller only swaps the preset class on the container.
+   The defaults below are the current (comfortable) values. */
+#component_data_read {
+    --td-row-min-h: 30px;
+    --td-cell-py: 0.4rem;
+    --td-cell-px: 1rem;
+    --td-cell-font-size: 0.875rem;
+    --td-header-font-size: 0.75rem;
+}
+
+/* Dense listing: more rows per screen without touching the markup. */
+#component_data_read.density-compact {
+    --td-row-min-h: 24px;
+    --td-cell-py: 0.15rem;
+    --td-cell-px: 0.65rem;
+    --td-cell-font-size: 0.8125rem;
+    --td-header-font-size: 0.7rem;
+}
+
+#component_data_read.density-comfortable {
+    --td-row-min-h: 38px;
+    --td-cell-py: 0.6rem;
+    --td-cell-px: 1.15rem;
+    --td-cell-font-size: 0.875rem;
+    --td-header-font-size: 0.75rem;
+}
+
+/* Empty state inside the grid */
+#component_data_read .app-empty {
+    padding: var(--space-8) var(--space-4);
+}
+
 /* Container with scroll (both vertical and horizontal) */
 #component_data_read .dynamic-table-wrapper {
     overflow: auto;
@@ -27,22 +61,22 @@
     z-index: 10;
     background: var(--td-header-bg);
     border-bottom: 1px solid var(--td-header-border);
-    box-shadow: 0 2px 4px rgba(0,0,0,0.02);
+    box-shadow: var(--elev-1);
 }
 
 /* Header row */
 #component_data_read .header-row {
     display: flex;
     background: var(--td-header-bg);
-    min-height: 30px;
+    min-height: var(--td-row-min-h);
 }
 
 /* Header cells */
 #component_data_read .header-cell {
     flex: 0 0 auto;
-    padding: 0rem 1rem;
-    font-weight: 600;
-    font-size: 0.75rem;
+    padding: 0 var(--td-cell-px);
+    font-weight: var(--weight-bold);
+    font-size: var(--td-header-font-size);
     color: var(--td-header-color);
     background: inherit;
     border-right: 1px solid var(--td-header-border);
@@ -100,25 +134,35 @@
     width: 8px;
 }
 
+/* The handle is a real control: keyboard focus must be visible. */
+#component_data_read .resize-handle:focus-visible {
+    outline: none;
+    background: var(--td-resize-handle);
+    box-shadow: var(--focus-ring);
+    border-radius: var(--radius-xs);
+}
+
 /* Table body */
 #component_data_read .table-body {
     background: var(--td-body-bg);
+    /* Extra breathing room after the last row (#172) */
+    padding-bottom: 2.5rem;
 }
 
 /* Rows */
 #component_data_read .data-row {
     display: flex;
-    min-height: 30px;
+    min-height: var(--td-row-min-h);
     background: var(--td-row-bg);
     border-bottom: 1px solid var(--td-row-border);
-    transition: background 0.2s;
+    transition: background var(--duration-fast) var(--ease);
 }
 
 /* Data cells */
 #component_data_read .data-cell {
     flex: 0 0 auto;
-    padding: 0.4rem 1rem;
-    font-size: 0.875rem;
+    padding: var(--td-cell-py) var(--td-cell-px);
+    font-size: var(--td-cell-font-size);
     color: var(--td-row-color);
     border-right: 1px solid var(--td-row-border);
     white-space: nowrap;
@@ -157,6 +201,63 @@
     height: 16px;
 }
 
+/* Row numbering cell (#175) */
+#component_data_read .row-number-cell {
+    flex: 0 0 56px !important;
+    width: 56px !important;
+    min-width: 56px;
+    padding: 0 0.5rem !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.7rem;
+    letter-spacing: 0.02em;
+    color: var(--td-header-icon);
+    user-select: none;
+    cursor: default;
+    background: inherit;
+}
+
+#component_data_read .header-row .row-number-cell {
+    font-weight: 700;
+    text-transform: uppercase;
+    border-right: 1px solid var(--td-header-border);
+}
+
+#component_data_read .data-row .row-number-cell {
+    border-right: 1px solid var(--td-row-border);
+}
+
+#component_data_read .data-row:hover .row-number-cell {
+    color: var(--td-header-color);
+}
+
+/* Records counter (#179) */
+#records_counter {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.15rem 0.6rem;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    background: var(--bg-surface);
+    white-space: nowrap;
+}
+
+#records_counter i {
+    font-size: 0.65rem;
+    opacity: 0.8;
+}
+
+#records_counter .records-counter-num {
+    color: var(--text-color);
+}
+
 /* Selected row highlight */
 #component_data_read .data-row.selected {
     background: var(--td-selected-row-bg);
@@ -164,19 +265,32 @@
     outline-offset: -1px;
 }
 
-/* Batch actions bar */
+/* Batch actions bar
+   Fixed to the viewport instead of the grid flow: showing or hiding it never
+   moves the rows, and it stays reachable while the table scrolls. The z-index
+   sits above the sticky table header (10) and below the Bootstrap modal
+   backdrop (1050), so a modal always covers it. */
 #component_data_read .batch-actions-bar {
-    position: sticky;
-    top: 30px;
-    z-index: 9;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    width: fit-content;
+    max-width: min(46rem, calc(100vw - 2 * var(--space-4)));
+    margin-inline: auto;
+    z-index: calc(var(--z-sidebar) - 10);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 1rem;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
     background: var(--batch-bar-bg);
-    border-bottom: 1px solid var(--batch-bar-border);
+    border: 1px solid var(--batch-bar-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--elev-3);
     font-size: 0.875rem;
-    transition: opacity 0.2s;
+    animation: td-batch-bar-in var(--duration-fast) var(--ease);
 }
 
 #component_data_read .batch-actions-bar .batch-count {
@@ -185,9 +299,30 @@
     color: var(--td-header-color);
 }
 
+#component_data_read .batch-actions-bar .btn {
+    white-space: nowrap;
+}
+
 #component_data_read .batch-actions-bar .btn-link {
     text-decoration: none;
     font-size: 0.8rem;
+}
+
+@keyframes td-batch-bar-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #component_data_read .batch-actions-bar {
+        animation: none;
+    }
 }
 
 /* Batch edit modal: checkbox + field row */
@@ -230,8 +365,17 @@
     #component_data_read .dynamic-table-wrapper {
         height: calc(100vh - 8rem);
     }
-    #component_data_read .header-cell, #component_data_read .data-cell {
-        padding: 0.5rem 0.75rem;
+    #component_data_read {
+        --td-cell-py: 0.5rem;
+        --td-cell-px: 0.75rem;
+    }
+    /* Full width bar on small screens so the buttons never get clipped. */
+    #component_data_read .batch-actions-bar {
+        bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+        max-width: calc(100vw - 2 * var(--space-3));
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        font-size: 0.8rem;
     }
 }
 

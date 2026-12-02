@@ -16,8 +16,13 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
+import { createEdgeAutoScroller, nearestScrollable } from '../core/auto_scroll.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
+
+// Sentinel used by the batch edit color selector to mean "keep the color each
+// record already has", which is different from an empty value (clear) (#186).
+const BATCH_COLOR_KEEP = '__keep__';
 
 export class DataController extends BaseController{
     constructor(onChangedCallback = () => {}) {
@@ -114,6 +119,11 @@ export class DataController extends BaseController{
         this.checkbox_cell = (identifier) => {
             return `<div class="data-cell checkbox-cell"><input type="checkbox" class="row-selector" value="${identifier}"></div>`;
         }
+        // Row numbering cell (#175). It is intentionally not a .data-cell so it
+        // stays out of the cell selection, copy and resize logic.
+        this.row_number_cell = () => {
+            return `<div class="row-number-cell" aria-hidden="true"></div>`;
+        }
         this.column_cell = (identifier, contents) => {
             const width = this.columnWidths[identifier] || 200;
             return `
@@ -197,6 +207,18 @@ export class DataController extends BaseController{
         this.image_row = (elements, row, column, columnIdentifier = '') => {
             // Construct the URL for the image file and append it to the elements array.
             elements.push(this.row_cell(`<img class="" src="/api/tables/data/file/read?filepath=${row[column]}&table-identifier=${this.getTableIdentifier()}" alt="${column}" width="100px">`, columnIdentifier));
+        };
+
+        // Date <td> row - renders Date, CreatedDate and UpdatedDate values with
+        // the format of the UI language while the raw value is kept untouched
+        // in the response data, so editing still sends the original (#170, #184).
+        // The time is only appended when the value actually carries one, so a
+        // value stored as "2024-05-31" is not shown as "13:45" or "00:00".
+        this.date_row = (elements, row, column, columnIdentifier = '', with_time = false) => {
+            const raw = row[column];
+            const has_time = with_time && typeof raw === 'string' && /[ T]\d{1,2}:\d{2}/.test(raw);
+            const formatted = has_time ? tools.formatDateTime(raw) : tools.formatDate(raw);
+            elements.push(this.row_cell(`<span class="date-value">${formatted}</span>`, columnIdentifier));
         };
 
         // File <td> row - creates a cell with truncated text for files longer than 10 characters.
@@ -380,6 +402,13 @@ export class DataController extends BaseController{
             e.preventDefault();
         });
 
+        // Keeps scrolling the table while the pointer stays near its border, so
+        // cells outside the visible area can be selected in one gesture (#183).
+        const cellAutoScroller = createEdgeAutoScroller(
+            () => nearestScrollable(dom.qs('#component_data_read .dynamic-table-wrapper'), true),
+            { on_scroll: (x, y) => this._extendCellSelection(x, y) }
+        );
+
         dom.on(document, 'mousemove', (e) => {
             if(!this.isDraggingCells) return;
             if(!hasDraggedCells && dragStartPos) {
@@ -390,29 +419,14 @@ export class DataController extends BaseController{
                 this._applyCellSelection();
             }
             if(!hasDraggedCells) return;
-            const target_cell = e.target instanceof Element ? e.target.closest('.data-cell:not(.checkbox-cell)') : null;
-            if(!target_cell) return;
-            const row = target_cell.closest('.data-row');
-            const rows = dom.qsa('#tableBody .data-row');
-            const rowIndex = rows.indexOf(row);
-            const row_cells = row ? dom.qsa('.data-cell:not(.checkbox-cell)', row) : [];
-            const colIndex = row_cells.indexOf(target_cell);
-            const start = this.dragStartCell;
 
-            const minRow = Math.min(start.row, rowIndex);
-            const maxRow = Math.max(start.row, rowIndex);
-            const minCol = Math.min(start.col, colIndex);
-            const maxCol = Math.max(start.col, colIndex);
-
-            this.cellSelectionRows = [];
-            this.cellSelectionCols = [];
-            for(let r = minRow; r <= maxRow; r++) this.cellSelectionRows.push(r);
-            for(let c = minCol; c <= maxCol; c++) this.cellSelectionCols.push(c);
-            this._applyCellSelection();
+            this._extendCellSelection(e.clientX, e.clientY);
+            cellAutoScroller.update(e.clientX, e.clientY);
         });
 
         dom.on(document, 'mouseup', () => {
             if(!this.isDraggingCells) return;
+            cellAutoScroller.stop();
             this.isDraggingCells = false;
             if(!hasDraggedCells) {
                 this._clearCellSelection();
@@ -443,6 +457,7 @@ export class DataController extends BaseController{
         // bound directly instead of delegating through document.
         dom.on('#dynamicTable', 'mouseleave', () => {
             if(this.isDraggingCells && hasDraggedCells) {
+                cellAutoScroller.stop();
                 this.isDraggingCells = false;
                 dom.removeClass('#dynamicTable', 'is-cell-selecting');
                 this._syncRowCheckboxesFromCellSelection();
@@ -533,6 +548,36 @@ export class DataController extends BaseController{
         dom.empty('#component_data_read #headerRow');
         dom.empty('#component_data_read #tableBody');
         this._clearCellSelection();
+        this._updateRecordsCounter();
+    }
+
+    // Number every rendered row after the checkbox column (#175).
+    _refreshRowNumbers(){
+        const rows = dom.qsa('#tableBody .data-row');
+        let cont = 0;
+        for(const row of rows){
+            const cell = dom.qs('.row-number-cell', row);
+            if(!cell) continue;
+            cont++;
+            cell.textContent = cont;
+        }
+    }
+
+    // Records counter shown in the data header (#179).
+    _updateRecordsCounter(){
+        const counter = dom.qs('#records_counter');
+        if(!counter)
+            return;
+
+        const num = dom.qs('.records-counter-num', counter);
+        const total = dom.qsa('#tableBody .data-row .row-number-cell').length;
+        const title = window.structbxI18n
+            ? window.structbxI18n.t('table.records_shown', {count: total})
+            : `${total} records loaded`;
+
+        if(num) num.textContent = total;
+        counter.setAttribute('title', title);
+        counter.classList.toggle('d-none', total < 1);
     }
 
     setupPlaceholders(){
@@ -553,6 +598,11 @@ export class DataController extends BaseController{
             </div>`
         );
 
+        // Add row numbering header (#175)
+        dom.appendHTML('#component_data_read #headerRow', `
+            <div class="header-cell row-number-cell" title="${window.structbxI18n ? window.structbxI18n.t('table.row_number') : 'Row'}">#</div>`
+        );
+
         // Setup columns meta
         new UIElementsCreator('#component_data_read #headerRow', keys)
         .Build_((column) => {
@@ -570,11 +620,29 @@ export class DataController extends BaseController{
             let display_mark = '';
             if(id_column_display && column.identifier === id_column_display){
                 let tooltip = window.structbxI18n ? window.structbxI18n.t('table.column_display_indicator') : 'Display column';
-                display_mark = ` <i class="fas fa-star ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
+                display_mark = ` <i class="bi bi-star-fill ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
             }
 
             return [this.column_cell(column.identifier, table_icon + column.name + display_mark)];
         });
+    }
+
+    // Header color of a record, as returned by the data read endpoint.
+    _rowColorHeader(row){
+        const color = row ? (row._structbx_column_colorHeader || '') : '';
+        return typeof color === 'string' ? color : '';
+    }
+
+    // Color each selected record currently has, read from the rows already
+    // rendered in the table (#186).
+    _selectedRowColors(){
+        const colors = new Map();
+        for(const identifier of this.selectedRecords){
+            const row = document.getElementById(identifier);
+            if(row)
+                colors.set(identifier, row.getAttribute('data-color-header') || '');
+        }
+        return colors;
     }
 
     createRow(response_data, row)
@@ -584,6 +652,9 @@ export class DataController extends BaseController{
         // Add checkbox cell as first element for row selection
         elements.push(this.checkbox_cell(row.identifier));
 
+        // Add row number cell (#175)
+        elements.push(this.row_number_cell());
+
         // Loop through each column in the response_data.body.columns array.
         let key = 0;
         for(let column of response_data.body.columns){
@@ -591,8 +662,12 @@ export class DataController extends BaseController{
             if(column.includes("_structbx_column") || column == "identifier")
                 continue;
 
-            // Get the metadata for this column from response_data.body.columns_meta.data.
-            let column_meta = response_data.body.columns_meta.data[key];
+            // Get the metadata for this column. It is matched by name instead
+            // of by index: columns_meta also contains hidden columns, so the
+            // position inside the data response can diverge and point a date
+            // cell at the metadata of a different column (#170).
+            const columns_meta = (response_data.body.columns_meta && response_data.body.columns_meta.data) || [];
+            let column_meta = columns_meta.find(meta => meta.name === column);
 
             // If there's metadata and a value exists for this column, process it based on its type.
             if(column_meta != undefined && row[column] != ""){
@@ -600,7 +675,11 @@ export class DataController extends BaseController{
                 let colId = column_meta.identifier;
 
                 // Determine the appropriate function to create the cell based on the column type.
-                if(column_meta.column_type == ColumnType.Image)
+                if(column_meta.column_type == ColumnType.Date)
+                    this.date_row(elements, row, column, colId, false);
+                else if(column_meta.column_type == ColumnType.CreatedDate || column_meta.column_type == ColumnType.UpdatedDate)
+                    this.date_row(elements, row, column, colId, true);
+                else if(column_meta.column_type == ColumnType.Image)
                     this.image_row(elements, row, column, colId);
                 else if(column_meta.column_type == ColumnType.File)
                     this.file_row(elements, row, column, colId);
@@ -715,7 +794,9 @@ export class DataController extends BaseController{
                 new UIElementsCreator('#component_data_read #tableBody', data).Build_((row) => {
                     // Create rows
                     const elements = this.createRow(response_data, row);
-                    return new UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}"></div>`, elements).Pack_();
+                    // The record color is cached in the row so the batch edit can
+                    // keep it without one request per selected record (#186).
+                    return new UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}" data-color-header="${this._rowColorHeader(row)}"></div>`, elements).Pack_();
                 });
 
                 // Restore selection state for existing rows
@@ -727,6 +808,10 @@ export class DataController extends BaseController{
                         if(cb) cb.checked = true;
                     }
                 }
+
+                // Row numbering and records counter (#175 / #179)
+                this._refreshRowNumbers();
+                this._updateRecordsCounter();
 
                 // Next page if not reload
                 if(!reload)
@@ -774,6 +859,7 @@ export class DataController extends BaseController{
                 if(row){
                     dom.setHTML(row, '');
                     dom.appendHTML(row, elements.join(''));
+                    row.setAttribute('data-color-header', this._rowColorHeader(response_data.body.data[0]));
 
                     // Preserve selected state after update
                     if(this.selectedRecords.has(row_identifier)){
@@ -781,6 +867,9 @@ export class DataController extends BaseController{
                         const cb = dom.qs('.row-selector', row);
                         if(cb) cb.checked = true;
                     }
+
+                    this._refreshRowNumbers();
+                    this._updateRecordsCounter();
                 }
             });
 
@@ -881,6 +970,8 @@ export class DataController extends BaseController{
                         }
                         for(const id of updates)
                             this.updateRow(id);
+                        this._refreshRowNumbers();
+                        this._updateRecordsCounter();
                         this.updateBatchActions();
                     }
                 }
@@ -966,6 +1057,40 @@ export class DataController extends BaseController{
         this.updateBatchActions();
     }
 
+    // Extends the current drag selection up to the cell under the pointer.
+    // Also used while the container auto-scrolls, where the cell under the
+    // pointer changes without a mousemove event (#183).
+    _extendCellSelection(client_x, client_y){
+        if(!this.dragStartCell) return;
+
+        const target_cell = document.elementFromPoint(client_x, client_y);
+        const cell = target_cell instanceof Element
+            ? target_cell.closest('#tableBody .data-cell:not(.checkbox-cell)')
+            : null;
+
+        if(!cell) return;
+
+        const row = cell.closest('.data-row');
+        const rows = dom.qsa('#tableBody .data-row');
+        const rowIndex = rows.indexOf(row);
+        const row_cells = row ? dom.qsa('.data-cell:not(.checkbox-cell)', row) : [];
+        const colIndex = row_cells.indexOf(cell);
+
+        if(rowIndex < 0 || colIndex < 0) return;
+
+        const start = this.dragStartCell;
+        const minRow = Math.min(start.row, rowIndex);
+        const maxRow = Math.max(start.row, rowIndex);
+        const minCol = Math.min(start.col, colIndex);
+        const maxCol = Math.max(start.col, colIndex);
+
+        this.cellSelectionRows = [];
+        this.cellSelectionCols = [];
+        for(let r = minRow; r <= maxRow; r++) this.cellSelectionRows.push(r);
+        for(let c = minCol; c <= maxCol; c++) this.cellSelectionCols.push(c);
+        this._applyCellSelection();
+    }
+
     _clearCellSelection(){
         dom.removeClass('#tableBody .data-cell', 'cell-selected');
         this.isDraggingCells = false;
@@ -1049,13 +1174,17 @@ export class DataController extends BaseController{
                 return;
             }
 
-            // Get color select for batch edit
+            // Get color select for batch edit. "Keep" is the default so editing
+            // columns does not wipe the color of every selected record (#186).
+            dom.empty('#component_data_batch_edit_colorHeader');
             this.colorSelectBatchEdit = new DOME.CustomSelect('#component_data_batch_edit_colorHeader');
-            this.colorSelectBatchEdit.AddOption_('', window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --');
+            this.colorSelectBatchEdit.AddOption_(BATCH_COLOR_KEEP, window.structbxI18n ? window.structbxI18n.t('table.batch_color_keep') : '-- Keep current color --');
+            this.colorSelectBatchEdit.AddOption_('', window.structbxI18n ? window.structbxI18n.t('table.batch_color_none') : '-- No color --');
             this.colorsSelect.forEach(co => {
                 this.colorSelectBatchEdit.AddOption_(co.color, co.html);
             });
             this.colorSelectBatchEdit.hiddenInput.setAttribute('name', '_structbx_column_colorHeader');
+            this.colorSelectBatchEdit.setValue(BATCH_COLOR_KEEP);
 
             // Build rows: checkbox + field for each column
             new UIElementsCreator('#component_data_batch_edit table tbody', response_data.body.data)
@@ -1112,17 +1241,22 @@ export class DataController extends BaseController{
             checkedColumns.push(cb.value);
         });
 
-        if(checkedColumns.length === 0){
+        // A color change alone is a valid batch operation, so the column
+        // requirement only applies when the color is left untouched (#186).
+        const color_selection = formData.get('_structbx_column_colorHeader') || BATCH_COLOR_KEEP;
+        const color_changed = color_selection !== BATCH_COLOR_KEEP;
+
+        if(checkedColumns.length === 0 && !color_changed){
             dom.empty('#component_data_batch_edit .notifications');
             new Notification('WARNING', 5000, '#component_data_batch_edit .notifications').Show_(
-                window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'Select at least one column to modify.');
+                window.structbxI18n ? window.structbxI18n.t('table.batch_edit_nothing') : 'Select at least one column or change the color.');
             return;
         }
 
         let wait = new ElementState('#component_data_batch_edit form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const table_identifier = this.getTableIdentifier();
-        const color_header = formData.get('_structbx_column_colorHeader') || '';
+        const current_colors = this._selectedRowColors();
         let success = 0;
         let errors = 0;
         let errorDetails = [];
@@ -1147,6 +1281,11 @@ export class DataController extends BaseController{
             }
 
             const id = this.batchEditIdentifiers[index];
+            // "Keep" resends each record's own color, otherwise the chosen one.
+            const color_header = color_changed
+                ? color_selection
+                : (current_colors.has(id) ? current_colors.get(id) : '');
+
             const data = new FormData();
             data.append('table-identifier', table_identifier);
             data.append('identifier', id);
@@ -1238,7 +1377,9 @@ export class DataController extends BaseController{
             table_element = dom.createFromHTML('<td></td>');
             let customSelect = new DOME.CustomSelect(table_element);
             customSelect.hiddenInput.setAttribute('name', row.identifier);
-            this.linkSelectionOptions(customSelect, row.link_to, row.name, `${target} .notifications`, value);
+            // A value that does not exist yet is created in the linked table
+            // without asking, as requested in #177.
+            this.linkSelectionOptions(customSelect, row.link_to, row.name, `${target} .notifications`, value, '', true);
         }
         else if(row.column_type == ColumnType.User)
         {
@@ -1261,7 +1402,7 @@ export class DataController extends BaseController{
         let display_mark = '';
         if(id_column_display && row.identifier === id_column_display){
             let tooltip = window.structbxI18n ? window.structbxI18n.t('table.column_display_indicator') : 'Display column';
-            display_mark = ` <i class="fas fa-star ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
+            display_mark = ` <i class="bi bi-star-fill ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
         }
 
         // Final elements

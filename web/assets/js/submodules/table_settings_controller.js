@@ -1,6 +1,6 @@
 import { BaseController } from '../modules/base_controller.js';
 import { ResponseManager } from '../classes/response_manager.js';
-import { CleanForm } from '../classes/tools.js';
+import { CleanForm, formatDateTime, setDateFormatPreference } from '../classes/tools.js';
 import { I18n } from '../i18n/i18n.js';
 
 import { Table } from '../models/Table.js';
@@ -10,12 +10,13 @@ import { RowPolicy } from '../models/RowPolicy.js';
 import { User } from '../models/User.js';
 import { Group } from '../models/Group.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
-import { Notification } from '../core/notification.js';
+import { Notification, setFlash } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
+import { Tabs } from '../core/tabs.js';
 
 // Mirrors jQuery's .text(value) on a collection that may be empty.
 function setText(target, text)
@@ -38,8 +39,9 @@ function hideElements(target)
 }
 
 export class TableSettingsController extends BaseController{
-    constructor() {
+    constructor(onChangedCallback = () => {}) {
         super();
+        this.onChanged = onChangedCallback;
 
         this.table = new Table;
         this.tableColumn = new TableColumn;
@@ -86,8 +88,17 @@ export class TableSettingsController extends BaseController{
     bindEvents(){
         super.bindEvents();
 
+        // The modal is built once, so its single-read sections are refreshed on
+        // every open. Otherwise a column created after the page load would not
+        // appear in the display-column selector (#169).
+        // Section tabs. Reopening the modal always lands on General, never on
+        // the tab the user left behind (the danger zone in particular).
+        this.tabs = new Tabs('#component_settings .app-tabs');
+
         dom.bind(document, 'click', '.go_settings', (e) => {
             e.preventDefault();
+            this.readSettings();
+            this.tabs.select_('general');
             showModal('#component_settings');
         });
 
@@ -99,6 +110,16 @@ export class TableSettingsController extends BaseController{
         });
 
         dom.bind(document, 'submit', '#component_settings_delete form', e => this.deleteTable(e));
+
+        dom.bind(document, 'click', '#component_settings_duplicate .duplicate', e => {
+            e.preventDefault();
+            this.duplicateTable();
+        });
+
+        dom.bind(document, 'click', '#component_settings_metadata .copy_metadata', e => {
+            e.preventDefault();
+            this.copyMetadata();
+        });
 
         dom.bind(document, 'click', '#component_settings_permissions .add', e => {
             e.preventDefault();
@@ -174,8 +195,9 @@ export class TableSettingsController extends BaseController{
             dom.value('#component_settings_general select[name="public_form"]', row.public_form);
             dom.value('#component_settings_general textarea[name="description"]', row.description);
             dom.value('#component_settings_general select[name="state"]', row.state || 'active');
+            dom.value('#component_settings_general select[name="date_format"]', row.date_format || 'locale');
             setText('#component_settings_general .table_identifier_display', row.identifier);
-            setText('#component_settings_general .table_created_at_display', row.created_at || '-');
+            setText('#component_settings_general .table_created_at_display', row.created_at ? formatDateTime(row.created_at) : '-');
 
             dom.setHTML('#component_settings_general span.link_form', `
                 <a href="/form?identifier=${row.identifier}" target="_blank" class="mt-2 d-block form-link">
@@ -183,19 +205,102 @@ export class TableSettingsController extends BaseController{
                 </a>
             `);
 
-            this.populateColumnDisplaySelect(table_identifier, row.id_column_display);
+            this.populateColumnDisplaySelect(table_identifier, row.id_column_display, row);
         });
     }
 
-    populateColumnDisplaySelect(table_identifier, current_value){
+    // Builds the machine readable description of the table (#178). It is
+    // composed in the browser with the two responses the settings modal already
+    // has, so no extra endpoint is requested and the JSON stays stable for
+    // external consumers. Only the identifiers, names and types are exposed,
+    // because those are what another application needs to connect.
+    buildMetadata(row, columns){
+        return {
+            table: {
+                identifier: row.identifier || '',
+                name: row.name || '',
+                state: row.state || 'active',
+                public_form: Number(row.public_form) === 1,
+                description: row.description || '',
+                display_column: row.id_column_display || null
+            },
+            columns: (columns || []).map(col => {
+                return {
+                    identifier: col.identifier,
+                    name: col.name,
+                    column_type: col.column_type,
+                    required: Number(col.required) === 1,
+                    default_value: col.default_value === null || col.default_value === undefined ? null : col.default_value,
+                    link_to: col.link_to || null,
+                    link_to_table_name: col.link_to_table_name || null
+                };
+            })
+        };
+    }
+
+    // Renders the JSON in the metadata card. The raw text is stored in the
+    // dataset so the copy button does not have to regenerate it (#178).
+    renderMetadataJson(row, columns){
+        const element = dom.qs('#component_settings_metadata .table_metadata_json');
+        if(!element) return;
+
+        element.textContent = JSON.stringify(this.buildMetadata(row, columns), null, 2);
+    }
+
+    // Copies the metadata JSON to the clipboard. The fallback covers browsers
+    // where the async clipboard API is unavailable (#178).
+    copyMetadata(){
+        const element = dom.qs('#component_settings_metadata .table_metadata_json');
+        const i18n = window.structbxI18n;
+        if(!element) return;
+
+        const text = element.textContent || '';
+        const done = () => {
+            new Notification('SUCCESS', 4000, '#component_settings_metadata .notifications').Show_(
+                i18n ? i18n.t('table.settings_metadata_copied') : 'Metadata copied to clipboard.');
+        };
+
+        if(!navigator.clipboard || !navigator.clipboard.writeText)
+        {
+            this.copyMetadataFallback_(text, done);
+            return;
+        }
+
+        navigator.clipboard.writeText(text).then(done).catch(() => this.copyMetadataFallback_(text, done));
+    }
+
+    copyMetadataFallback_(text, done){
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        try {
+            document.execCommand('copy');
+            done();
+        } catch(error) {
+            new Notification('WARNING', 6000, '#component_settings_metadata .notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_metadata_copy_failed') : 'Could not copy the metadata.');
+        }
+        document.body.removeChild(area);
+    }
+
+    populateColumnDisplaySelect(table_identifier, current_value, row){
         const select = dom.qs('#component_settings_general select[name="id_column_display"]');
         if(!select) return;
         const none_text = window.structbxI18n ? window.structbxI18n.t('table.settings_column_display_none') : 'None';
         dom.setHTML(select, `<option value="">${none_text}</option>`);
 
         this.tableColumn.read(table_identifier, '').then(response => {
-            if(response.body.data == undefined || response.body.data.length < 1) return;
-            for(const col of response.body.data){
+            const columns = response.body.data || [];
+
+            // The metadata JSON reuses this response to avoid an extra
+            // request just to read the columns (#178).
+            this.renderMetadataJson(row, columns);
+
+            if(columns.length < 1) return;
+            for(const col of columns){
                 dom.appendHTML(select, `<option value="${col.identifier}">${col.name}</option>`);
             }
             select.value = current_value || '';
@@ -227,16 +332,24 @@ export class TableSettingsController extends BaseController{
         const description = dom.value('#component_settings_general textarea[name="description"]');
         const id_column_display = dom.value('#component_settings_general select[name="id_column_display"]');
         const state = dom.value('#component_settings_general select[name="state"]');
+        const date_format = dom.value('#component_settings_general select[name="date_format"]');
 
-        this.table.modify(table_identifier, name, public_form, description, id_column_display, state).then(response => {
+        this.table.modify(table_identifier, name, public_form, description, id_column_display, state, date_format).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_general .notifications', 'target.table_edit');
             if(!result.Verify_()) return;
             dom.empty('#component_settings_general .notifications');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_updated') : 'Table updated successfully.');
+
+            // Apply the new preference synchronously so the data grid re-renders
+            // with it, instead of waiting for readCurrentTableInfo's request to
+            // return (#170).
+            setDateFormatPreference(date_format);
+
             this.readSettings();
             this.readCurrentTableInfo();
             this.readSidebarTables();
+            this.onChanged();
         });
     }
 
@@ -266,6 +379,53 @@ export class TableSettingsController extends BaseController{
             if(!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_deleted') : 'Table deleted successfully.');
             window.location.href = `/`;
+        });
+    }
+
+    // Duplicates the current table with its metadata (#189). The backend
+    // answers the identifier of the copy, so the new table is added to the
+    // sidebar without reloading the page.
+    duplicateTable(){
+        const i18n = window.structbxI18n;
+        const source_identifier = this.getTableIdentifier();
+        if(source_identifier == undefined){
+            new Notification('WARNING').Show_(i18n ? i18n.t('base.table_identifier_not_found') : 'Table identifier not found.');
+            return;
+        }
+
+        const name_input = dom.qs('#component_settings_duplicate input[name="duplicate_name"]');
+        const new_name = (name_input ? name_input.value : '').trim();
+        if(new_name.length < 3){
+            new Notification('WARNING', 5000, '#component_settings_duplicate .notifications').Show_(
+                i18n ? i18n.t('table.settings_duplicate_name_required') : 'The new table name must be at least 3 characters.');
+            return;
+        }
+
+        const wait = new ElementState('#component_settings_duplicate .duplicate', true, 'button', new WaitAnimation().for_button);
+        dom.empty('#component_settings_duplicate .notifications');
+
+        this.table.duplicate(source_identifier, new_name).then(response => {
+            wait.Off_();
+            const result = new ResponseManager(response, '#component_settings_duplicate .notifications', 'target.table_duplicate');
+            if(!result.Verify_()) return;
+
+            if (name_input)
+                name_input.value = '';
+
+            // The copy is opened right away, so the user sees the new table
+            // instead of a silent sidebar refresh (#189).
+            const new_identifier = response.body ? response.body.identifier : '';
+            const success_message = i18n ? i18n.t('table.settings_duplicate_success', {name: new_name}) : `Table "${new_name}" created.`;
+
+            if(!new_identifier){
+                new Notification('SUCCESS').Show_(success_message);
+                this.readSidebarTables();
+                return;
+            }
+
+            hideModal('#component_settings');
+            setFlash('SUCCESS', success_message);
+            window.location.href = `/table?t=${new_identifier}`;
         });
     }
 

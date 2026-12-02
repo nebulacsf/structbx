@@ -1,4 +1,5 @@
 import { BaseController } from './base_controller.js';
+import { setIcon } from '../core/icons.js';
 import * as Tools from '../classes/tools.js';
 import { I18n } from '../i18n/i18n.js';
 
@@ -45,12 +46,7 @@ export class LoginController extends BaseController {
             passwordInput.setAttribute('type', type);
             
             // Toggle eye icon
-            const icon = dom.qs('i', this);
-            if (icon)
-            {
-                icon.classList.toggle('fa-eye');
-                icon.classList.toggle('fa-eye-slash');
-            }
+            setIcon(dom.qs('i', this), type === 'password' ? 'view' : 'hidden');
         });
         
         // Add focus effects to form inputs

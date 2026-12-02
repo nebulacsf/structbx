@@ -1,0 +1,75 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   DESIGN TOKENS
+   Non-color scale shared by every component. The color tokens live in
+   themes.css because they change with [data-theme].
+
+   Load order: bootstrap → tokens.css → themes.css → layout.css → rest.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root
+{
+    /* ── Typography ──────────────────────────────────────────────────── */
+    --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    --text-2xs: 0.6875rem;   /* 11px — dense badges, table meta */
+    --text-xs: 0.75rem;      /* 12px — labels, captions */
+    --text-sm: 0.8125rem;    /* 13px — body / controls */
+    --text-md: 0.875rem;     /* 14px — emphasised body */
+    --text-lg: 1rem;         /* 16px — section titles */
+    --text-xl: 1.125rem;     /* 18px — page titles */
+    --text-2xl: 1.375rem;    /* 22px — hero titles */
+
+    --leading-tight: 1.25;
+    --leading-normal: 1.5;
+    --weight-regular: 400;
+    --weight-medium: 500;
+    --weight-bold: 650;
+
+    /* ── Spacing (4px base) ──────────────────────────────────────────── */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+    --space-10: 2.5rem;
+    --space-12: 3rem;
+
+    /* ── Radius ──────────────────────────────────────────────────────── */
+    --radius-xs: 4px;
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+    --radius-pill: 999px;
+
+    /* ── Elevation ───────────────────────────────────────────────────── */
+    --elev-1: 0 1px 2px rgba(0, 0, 0, 0.12);
+    --elev-2: 0 2px 8px rgba(0, 0, 0, 0.16);
+    --elev-3: 0 8px 24px rgba(0, 0, 0, 0.22);
+    --elev-4: 0 16px 48px rgba(0, 0, 0, 0.30);
+
+    /* ── Motion (single transition reused everywhere) ────────────────── */
+    --ease: cubic-bezier(0.4, 0, 0.2, 1);
+    --duration-fast: 120ms;
+    --duration-base: 180ms;
+    --transition-fast: color var(--duration-fast) var(--ease),
+        background-color var(--duration-fast) var(--ease),
+        border-color var(--duration-fast) var(--ease),
+        box-shadow var(--duration-fast) var(--ease);
+
+    /* ── Focus ───────────────────────────────────────────────────────── */
+    --ring-width: 3px;
+
+    /* ── Shell metrics ───────────────────────────────────────────────── */
+    --header-height: 56px;
+    --sidebar-width: 248px;
+    --content-max: 1560px;
+
+    /* ── Layers ──────────────────────────────────────────────────────── */
+    --z-sidebar: 1030;
+    --z-header: 1040;
+    --z-overlay: 1070;
+    --z-notifications: 1080;
+}

@@ -46,26 +46,29 @@
 
 .btn{
     background: none;
-    border-color:none;
-    color: var(--text-color) !important;
+    border-color: transparent;
+    color: var(--text-color);
 }
 .btn-primary{
-    background: var(--btn-primary-gradient) !important;
-    border-color:transparent !important;
-    color: var(--text-light) !important;
-    transition: all 0.5s ease-out !important;
+    background: var(--btn-primary-gradient);
+    border-color: transparent;
+    color: var(--accent-contrast);
+    transition: var(--transition-fast);
 }
 .btn-primary:hover{
-    background: var(--btn-primary-hover) !important;
-    border-color:transparent !important;
+    background: var(--btn-primary-hover);
+    border-color: transparent;
+    color: var(--accent-contrast);
 }
 .btn-secondary{
-    background: var(--secondary) !important;
-    border-color:var(--secondary) !important;
-    color: var(--text-light) !important;
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
 }
 .btn-secondary:hover{
-    background: var(--secondary-hover) !important;
+    background: var(--surface-4);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
 }
 .btn-outline-primary{
     background: none;
@@ -86,9 +89,10 @@
     border:1px solid var(--text-light) !important;
     color: var(--text-light) !important;
 }
-.btn-primary:focus{
-    background: var(--btn-primary-gradient) !important;
-    border-color:transparent !important;
+.btn-primary:focus-visible{
+    background: var(--btn-primary-gradient);
+    border-color: transparent;
+    box-shadow: var(--focus-ring);
 }
 .btn-ligth{
     background: none;
@@ -105,12 +109,16 @@
     color: var(--text-light) !important;
 }
 .btn-dark-shadow{
-    background: none;
-    border-color: var(--border-color);
-    color: var(--text-color) !important;
+    background: var(--surface-1);
+    border-color: var(--border-subtle);
+    color: var(--text-secondary);
+    transition: var(--transition-fast);
 }
-.btn-dark-shadow:hover{
-    box-shadow: rgba(50, 50, 93, 0.25) 0px 2px 5px -1px, rgba(0, 0, 0, 0.3) 0px 1px 3px -1px;
+.btn-dark-shadow:hover,
+.btn-dark-shadow:focus-visible{
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
 }
 .btn-simple{
     background: none;
@@ -120,9 +128,36 @@
 .btn-simple:hover{
     box-shadow: rgba(0, 0, 0, 0.16) 0px 10px 36px 0px, rgba(0, 0, 0, 0.06) 0px 0px 0px 1px;
 }
-/* --- Smooth theme transition --- */
-*, *::before, *::after {
-    transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+/* --- Theme transition ---
+   Only the surfaces that actually change with the theme animate. A global
+   `*` transition forced the browser to track every node on the page and made
+   the first paint and the theme switch visibly slower. */
+body,
+.card,
+.modal-content,
+.modal-header,
+.modal-footer,
+.dropdown-menu,
+.list-group-item,
+.form-control,
+.form-select,
+.table,
+.app-header,
+#menu_main,
+[data-theme] .app-footer {
+    transition: background-color var(--duration-base) var(--ease),
+        color var(--duration-base) var(--ease),
+        border-color var(--duration-base) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
 }
 
 /* --- Tables --- */
@@ -294,55 +329,24 @@ table.table_data td:first-child {
 /* Modals elements */
 
 .modal-header{
-    background: var(--modal-header-bg) !important;
-    color: var(--modal-header-color) !important;
+    background: var(--modal-header-bg);
+    color: var(--modal-header-color);
+    border-bottom-color: var(--border-color);
 }
 .modal-footer{
-    background-color: var(--modal-footer-bg) !important;
-    color: var(--text-light) !important;
+    background-color: var(--modal-footer-bg);
+    color: var(--text-color);
+    border-top-color: var(--border-color);
 }
 .modal-content{
     background-color: var(--modal-body-bg);
     color: var(--text-color);
 }
 
-/* Tabs */
-.tab-container {
-    width: 100%;
-    overflow-x: auto;
-    white-space: nowrap;
-    border-bottom: 1px solid var(--divider-color);
-    position: relative;
-}
-.tab-scroller {
-    display: inline-block;
-    min-width: 100%;
-}
-.tab {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.5rem 1rem;
-    margin-right: 0.25rem;
-    background-color: var(--tab-bg);
-    border: 1px solid var(--tab-border);
-    border-bottom: none;
-    border-radius: 0.25rem 0.25rem 0 0;
-    cursor: pointer;
-    position: relative;
-    max-width: 200px;
-    min-width: 120px;
-    color: var(--text-color);
-}
-.tab:hover {
-    background-color: var(--tab-hover-bg);
-}
-.tab.active {
-    background-color: var(--tab-active-bg);
-    border-bottom: 1px solid var(--tab-border);
-    margin-bottom: -1px;
-    z-index: 1;
-    color: var(--tab-active-color);
-    font-weight: bold;
+/* Tab panels are the existing cards: only the inactive ones are hidden, and the
+   active one keeps .card's own display (flex/column). */
+.app-tab-panel:not(.is-active) {
+    display: none;
 }
 
 .resize-handle {
@@ -442,7 +446,8 @@ table.table_data td:first-child {
     color: var(--breadcrumb-color);
 }
 
-.text-muted {
+.text-muted,
+.text-secondary {
     color: var(--text-muted) !important;
 }
 
@@ -451,11 +456,7 @@ table.table_data td:first-child {
 }
 
 .text-dark {
-    color: var(--text-dark) !important;
-}
-
-.text-secondary {
-    color: var(--text-muted) !important;
+    color: var(--text-primary) !important;
 }
 
 .card {
@@ -508,12 +509,32 @@ table.table_data td:first-child {
     --bs-table-bg: transparent;
     --bs-table-color: var(--text-color);
     --bs-table-border-color: var(--border-color);
+    --bs-table-hover-bg: var(--table-row-hover);
+    --bs-table-hover-color: var(--text-color);
     color: var(--text-color);
     border-color: var(--border-color);
+    border-radius: var(--radius-sm);
+}
+
+/* Same rhythm as the data grid so a plain table inside a modal does not look
+   denser than the listing it belongs to. */
+.table > :not(caption) > * > * {
+    padding: var(--space-2) var(--space-3);
+    border-color: var(--border-color);
+}
+
+.table > thead th {
+    color: var(--table-header-color);
+    font-weight: var(--weight-bold);
+    font-size: var(--text-xs);
 }
 
 .table-striped > tbody > tr:nth-of-type(odd) {
     background-color: var(--bg-hover);
+}
+
+.table > tbody > tr:hover > * {
+    background-color: var(--table-row-hover);
 }
 
 table td,
@@ -564,9 +585,12 @@ hr {
 }
 
 .alert {
+    /* Bootstrap reads the variant colours from --bs-alert-*, declared per
+       theme in themes.css. Only the neutral fallback belongs here. */
     background-color: var(--bg-surface);
     border-color: var(--border-color);
     color: var(--text-color);
+    border-radius: var(--radius-md);
 }
 
 .progress {

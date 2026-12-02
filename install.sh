@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # StructBX — Installer
-# Usage: curl -fsSL https://github.com/structbx/structbx/releases/latest/download/install.sh | sh
+# Usage: curl -fsSL https://github.com/nebulacsf/structbx/releases/latest/download/install.sh | sh
 #
 set -e
 
@@ -10,9 +10,10 @@ RED='\033[0;31m'; GREEN='\033[0;32m'; BLUE='\033[0;34m'; NC='\033[0m'
 info()  { printf "${BLUE}%s${NC}\n" "$*"; }
 ok()    { printf "${GREEN}%s${NC}\n" "$*"; }
 err()   { printf "${RED}%s${NC}\n" "$*" >&2; exit 1; }
+warn()  { printf "${RED}%s${NC}\n" "$*" >&2; }
 
 # ─── Defaults ──────────────────────────────────────────────────────
-REPO="structbx/structbx"
+REPO="nebulacsf/structbx"
 BIN_DIR="/usr/local/bin"
 WEB_DIR="/usr/share/structbx-web"
 CONF_DIR="/etc/structbx"
@@ -26,6 +27,8 @@ SERVICE_NAME="structbx"
 SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
 
 was_running=false
+was_update=false
+db_update_status="skipped"
 is_running() { pgrep -x "$SERVICE_NAME" >/dev/null 2>&1; }
 
 stop_server() {
@@ -79,6 +82,24 @@ SERVICE
     ok "systemd service created and enabled: ${SERVICE_FILE}"
 }
 
+# Applies the pending schema patches on an existing installation. It is never
+# fatal: a missing database, wrong credentials or a non-DDL account only leave
+# the migration pending, and the final summary prints how to retry it.
+run_db_update() {
+    local config="${CONF_DIR}/properties.yaml" status=0
+    db_update_status="failed"
+
+    info "Applying pending database schema patches..."
+    if sudo "${BIN_DIR}/structbx-server" --db-update --config "$config"; then
+        db_update_status="ok"
+        ok "Database schema is up to date"
+    else
+        status=$?
+        db_update_status="failed"
+        warn "Database schema update failed (exit code ${status}) — continuing the installation"
+    fi
+}
+
 # ─── Detect platform ────────────────────────────────────────────────
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 ARCH=$(uname -m)
@@ -121,6 +142,7 @@ download() {
 # ─── Detect existing installation (update mode) ─────────────────────
 if [ -f "${BIN_DIR}/structbx-server" ]; then
     info "Existing installation detected — updating..."
+    was_update=true
     stop_server
 fi
 
@@ -187,6 +209,13 @@ if [ ! -f "${CONF_DIR}/cert.pem" ]; then
     fi
 fi
 
+# ─── Database schema (updates only) ─────────────────────────────────
+# A fresh installation has no schema yet, so --db-update would only warn about
+# patches that can never be applied; --db-init is the right call there.
+if [ "$was_update" = true ]; then
+    run_db_update
+fi
+
 # ─── Done ───────────────────────────────────────────────────────────
 ok "StructBX ${RELEASE_TAG} installed successfully!"
 echo ""
@@ -201,12 +230,31 @@ if [ -f "$SERVICE_FILE" ]; then
 fi
 
 echo ""
-echo "  Start (DB): sudo structbx-server --db-init --config ${CONF_DIR}/properties.yaml"
+if [ "$was_update" != true ]; then
+    echo "  Init schema:    sudo structbx-server --db-init --config ${CONF_DIR}/properties.yaml"
+fi
 echo "  Start (manual): sudo structbx-server --config ${CONF_DIR}/properties.yaml"
 echo "  Edit config:    ${CONF_DIR}/properties.yaml"
 echo ""
 echo "  Make sure MySQL/MariaDB is running and accessible, then configure"
 echo "  the database settings in ${CONF_DIR}/properties.yaml."
+
+case "$db_update_status" in
+    ok)
+        info "Database schema migrated to ${RELEASE_TAG}."
+        ;;
+    failed)
+        echo ""
+        warn "The database schema could NOT be migrated — it may be outdated."
+        echo "  The server was installed anyway. Check the errors above (database"
+        echo "  reachable? credentials in ${CONF_DIR}/properties.yaml correct? does"
+        echo "  db_user have DDL privileges?) and retry with:"
+        echo ""
+        echo "    sudo structbx-server --db-update --config ${CONF_DIR}/properties.yaml"
+        echo ""
+        echo "  Do not run --db-update if the database was never initialized."
+        ;;
+esac
 
 if [ "$was_running" = true ]; then
     echo ""

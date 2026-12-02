@@ -23,6 +23,7 @@ Tables::Tables(Tools::FunctionData& function_data) :
     ,struct_add_(function_data)
     ,struct_modify_(function_data)
     ,struct_delete_(function_data)
+    ,struct_duplicate_(function_data)
 {
     
 }
@@ -115,7 +116,7 @@ void Tables::ReadSpecific::ReadTableByIdentifier(StructBX::Functions::Action::Pt
 {
     action->set_sql_code(
         "SELECT " \
-            "identifier, name, state, public_form, description, id_column_display, created_at " \
+            "identifier, name, state, public_form, description, id_column_display, date_format, created_at " \
         "FROM tables " \
         "WHERE " \
             "identifier = ? "
@@ -511,7 +512,7 @@ void Tables::Modify::UpdateTableMetadata(StructBX::Functions::Action::Ptr action
 {
     action->set_sql_code(
         "UPDATE tables " \
-        "SET name = ?, state = ?, public_form = ?, description = ?, id_column_display = ? " \
+        "SET name = ?, state = ?, public_form = ?, description = ?, id_column_display = ?, date_format = ? " \
         "WHERE identifier = ? AND id_database = ?"
     );
 
@@ -544,6 +545,27 @@ void Tables::Modify::UpdateTableMetadata(StructBX::Functions::Action::Ptr action
     {
     if(param->get_value()->ToString_() == "")
             param->set_value(Tools::DValue::Ptr(new Tools::DValue()));
+        return true;
+    });
+
+    // Date format preference. Only a known key is accepted so the frontend
+    // never sends an arbitrary pattern to the formatter (#170).
+    action->AddParameter_("date_format", std::string("locale"), true)
+    ->SetupCondition_("condition-date-format", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        auto value = param->get_value();
+        if(value->TypeIsIqual_(StructBX::Tools::DValue::Type::kEmpty) || value->ToString_() == "")
+        {
+            param->set_value(Tools::DValue::Ptr(new Tools::DValue("locale")));
+            return true;
+        }
+
+        const std::string selected = value->ToString_();
+        if(selected != "locale" && selected != "iso" && selected != "dmy" && selected != "mdy")
+        {
+            param->set_error("The date format is not valid.");
+            return false;
+        }
         return true;
     });
 
@@ -680,4 +702,737 @@ void Tables::Delete::DeleteTableMetadata(StructBX::Functions::Action::Ptr action
     action->set_sql_code("DELETE FROM tables WHERE identifier = ? AND id_database = ?");
     action->AddParameter_("identifier", "", true);
     action->AddParameter_("database_identifier", get_database_id(), false);
+}
+
+Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function POST /api/tables/duplicate
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/duplicate", HTTP::EnumMethods::kHTTP_POST);
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Action 1: verify that the source table exists in the current database
+    auto action1 = function->AddAction_("verify_source_table");
+    VerifySourceTable(action1);
+
+    // Action 2: verify that the new name is free in the current database
+    auto action2 = function->AddAction_("verify_new_table_name");
+    VerifyNewNameNotTaken(action2);
+
+    auto database_id = get_database_id();
+
+    // Setup Custom Process
+    function->SetupCustomProcess_([database_id, action1, action2](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+        if(!action2->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action2->get_custom_error(), action2->get_custom_error_code());
+            return;
+        }
+
+        auto source_param = self.GetParameter_("source-identifier");
+        auto name_param = self.GetParameter_("name");
+        if(source_param == self.get_parameters().end() || name_param == self.get_parameters().end())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The source table identifier and the new name are required.", ERR_TBL_ID_EMPTY);
+            return;
+        }
+
+        const std::string source_identifier = source_param->get()->ToString_();
+        const std::string new_name = name_param->get()->ToString_();
+
+        Tools::RandomGenerator rg;
+        const std::string new_identifier = rg.GenerateAlphanumericID_(20);
+        const std::string source_path = database_id + "." + source_identifier;
+        const std::string new_path = database_id + "." + new_identifier;
+        bool physical_table_created = false;
+
+        // Removes every trace of the duplicate. Called on any failure so a
+        // half copied table never stays behind (#189).
+        auto cleanup = [&self, &new_identifier, &new_path, &physical_table_created]()
+        {
+            if(physical_table_created)
+            {
+                auto drop = self.AddAction_("duplicate_cleanup_drop");
+                drop->set_suppress_debug(true);
+                drop->set_sql_code("DROP TABLE IF EXISTS " + new_path);
+                drop->Work_();
+            }
+
+            // Child rows of the copied views are removed first, otherwise the
+            // DELETE on views would leave them orphaned (#189).
+            const std::vector<std::string> views_children =
+            {
+                "views_columns", "views_filters", "views_sorts", "views_permissions"
+            };
+
+            for(const auto& child : views_children)
+            {
+                auto cleanup_child = self.AddAction_("duplicate_cleanup_views_" + child);
+                cleanup_child->set_suppress_debug(true);
+                cleanup_child->set_sql_code(
+                    "DELETE FROM " + child + " WHERE id_view IN (SELECT identifier FROM views WHERE id_table = ?)"
+                );
+                cleanup_child->AddParameter_("identifier", new_identifier, false);
+                cleanup_child->Work_();
+            }
+
+            auto cleanup_view = self.AddAction_("duplicate_cleanup_views");
+            cleanup_view->set_suppress_debug(true);
+            cleanup_view->set_sql_code("DELETE FROM views WHERE id_table = ?");
+            cleanup_view->AddParameter_("identifier", new_identifier, false);
+            cleanup_view->Work_();
+
+            auto cleanup_permissions = self.AddAction_("duplicate_cleanup_permissions");
+            cleanup_permissions->set_suppress_debug(true);
+            cleanup_permissions->set_sql_code("DELETE FROM tables_permissions WHERE id_table = ?");
+            cleanup_permissions->AddParameter_("identifier", new_identifier, false);
+            cleanup_permissions->Work_();
+
+            auto cleanup_columns = self.AddAction_("duplicate_cleanup_columns");
+            cleanup_columns->set_suppress_debug(true);
+            cleanup_columns->set_sql_code("DELETE FROM tables_columns WHERE id_table = ?");
+            cleanup_columns->AddParameter_("identifier", new_identifier, false);
+            cleanup_columns->Work_();
+
+            auto cleanup_table = self.AddAction_("duplicate_cleanup_table");
+            cleanup_table->set_suppress_debug(true);
+            cleanup_table->set_sql_code("DELETE FROM tables WHERE identifier = ?");
+            cleanup_table->AddParameter_("identifier", new_identifier, false);
+            cleanup_table->Work_();
+        };
+
+        // Action: read the source table metadata
+        auto read_table = self.AddAction_("duplicate_read_source_table");
+        read_table->set_suppress_debug(true);
+        read_table->set_sql_code(
+            "SELECT state, public_form, description, id_column_display, date_format " \
+            "FROM tables WHERE identifier = ? AND id_database = ?"
+        );
+        read_table->AddParameter_("identifier", source_identifier, false);
+        read_table->AddParameter_("database_identifier", database_id, false);
+        if(!read_table->Work_() || read_table->get_results()->size() < 1)
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The requested table does not exist.", ERR_TBL_NOT_FOUND);
+            return;
+        }
+
+        auto source_metadata = (*read_table->get_results()->begin());
+        std::string source_state = Tables::Duplicate::ReadField_(source_metadata, "state");
+        std::string source_public_form = Tables::Duplicate::ReadField_(source_metadata, "public_form");
+        std::string source_description = Tables::Duplicate::ReadField_(source_metadata, "description");
+        std::string source_display = Tables::Duplicate::ReadField_(source_metadata, "id_column_display");
+        std::string source_date_format = Tables::Duplicate::ReadField_(source_metadata, "date_format");
+
+        // Action: insert the new table metadata
+        auto insert_table = self.AddAction_("duplicate_insert_table");
+        insert_table->set_suppress_debug(true);
+        insert_table->set_sql_code(
+            "INSERT INTO tables (identifier, name, state, public_form, description, date_format, id_database) " \
+            "VALUES (?, ?, ?, ?, ?, ?, ?)"
+        );
+        insert_table->AddParameter_("identifier", new_identifier, false);
+        insert_table->AddParameter_("name", new_name, false);
+        insert_table->AddParameter_("state", source_state.empty() ? std::string("active") : source_state, false);
+        insert_table->AddParameter_("public_form", source_public_form.empty() ? std::string("0") : source_public_form, false);
+        insert_table->AddParameter_("description", source_description, false);
+
+        // The display preference follows the copy, so both tables render their
+        // dates the same way (#170).
+        if(source_date_format.empty())
+            insert_table->AddParameter_("date_format", Tools::DValue::Ptr(new Tools::DValue()), false);
+        else
+            insert_table->AddParameter_("date_format", source_date_format, false);
+
+        insert_table->AddParameter_("database_identifier", database_id, false);
+        if(!insert_table->Work_())
+        {
+            cleanup();
+            self.JSONResponse_(
+                HTTP::Status::kHTTP_BAD_REQUEST,
+                "Failed to create the metadata of the duplicated table.",
+                ERR_TBL_DUPLICATE_FAIL
+            );
+            return;
+        }
+
+        // Action: read the source columns
+        auto read_columns = self.AddAction_("duplicate_read_source_columns");
+        read_columns->set_suppress_debug(true);
+        read_columns->set_sql_code(
+            "SELECT identifier, name, column_type, position, required, default_value, link_to, description " \
+            "FROM tables_columns WHERE id_table = ? ORDER BY position ASC"
+        );
+        read_columns->AddParameter_("identifier", source_identifier, false);
+        if(!read_columns->Work_())
+        {
+            cleanup();
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Failed to read the source table columns.", ERR_TBL_DUPLICATE_FAIL);
+            return;
+        }
+
+        // Copy the metadata of each column with a fresh identifier, because the
+        // identifier is also the physical column name and must stay unique.
+        std::vector<std::pair<std::string, std::string>> column_map;
+        std::string new_display_column = "";
+
+        for(auto& row : *read_columns->get_results())
+        {
+            std::string old_column = Tables::Duplicate::ReadField_(row, "identifier");
+            std::string column_name = Tables::Duplicate::ReadField_(row, "name");
+            std::string column_type = Tables::Duplicate::ReadField_(row, "column_type");
+            std::string column_position = Tables::Duplicate::ReadField_(row, "position");
+            std::string column_required = Tables::Duplicate::ReadField_(row, "required");
+            std::string column_default = Tables::Duplicate::ReadField_(row, "default_value");
+            std::string column_link_to = Tables::Duplicate::ReadField_(row, "link_to");
+            std::string column_description = Tables::Duplicate::ReadField_(row, "description");
+
+            // Self references follow the duplicate, not the original (#189).
+            if(column_link_to == source_identifier)
+                column_link_to = new_identifier;
+
+            const std::string new_column = rg.GenerateAlphanumericID_(20);
+            column_map.emplace_back(old_column, new_column);
+
+            if(!source_display.empty() && old_column == source_display)
+                new_display_column = new_column;
+
+            auto insert_column = self.AddAction_("duplicate_insert_column");
+            insert_column->set_suppress_debug(true);
+            insert_column->set_sql_code(
+                "INSERT INTO tables_columns " \
+                "(identifier, name, column_type, position, required, default_value, link_to, description, id_table) " \
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            );
+            insert_column->AddParameter_("identifier", new_column, false);
+            insert_column->AddParameter_("name", column_name, false);
+            insert_column->AddParameter_("column_type", column_type, false);
+            insert_column->AddParameter_("position", column_position.empty() ? std::string("1") : column_position, false);
+            insert_column->AddParameter_("required", column_required.empty() ? std::string("0") : column_required, false);
+
+            // An empty value must reach the driver as NULL: link_to is a foreign
+            // key and default_value/description are nullable columns (#189).
+            if(column_default.empty())
+                insert_column->AddParameter_("column_default", Tools::DValue::Ptr(new Tools::DValue()), false);
+            else
+                insert_column->AddParameter_("column_default", column_default, false);
+
+            if(column_link_to.empty())
+                insert_column->AddParameter_("link_to", Tools::DValue::Ptr(new Tools::DValue()), false);
+            else
+                insert_column->AddParameter_("link_to", column_link_to, false);
+
+            insert_column->AddParameter_("description", column_description, false);
+            insert_column->AddParameter_("table_identifier", new_identifier, false);
+            if(!insert_column->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(
+                    HTTP::Status::kHTTP_BAD_REQUEST,
+                    "Failed to duplicate the column \"" + column_name + "\".",
+                    ERR_TBL_DUPLICATE_FAIL
+                );
+                return;
+            }
+        }
+
+        // Action: create the physical table with the source structure
+        auto create_table = self.AddAction_("duplicate_create_mysql_table");
+        create_table->set_suppress_debug(true);
+        create_table->set_sql_code("CREATE TABLE " + new_path + " LIKE " + source_path);
+        if(!create_table->Work_())
+        {
+            cleanup();
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to create the duplicated table.", ERR_TBL_DUPLICATE_FAIL);
+            return;
+        }
+        physical_table_created = true;
+
+        // Rename the copied physical columns to the new identifiers so the
+        // metadata and the real columns stay in sync.
+        for(auto& mapping : column_map)
+        {
+            std::string old_column = mapping.first;
+            std::string new_column = mapping.second;
+
+            std::string definition = "NULL DEFAULT NULL";
+            std::string base_type = "";
+
+            auto rename_column = self.AddAction_("duplicate_rename_column");
+            rename_column->set_suppress_debug(true);
+
+            auto column_info = self.AddAction_("duplicate_read_column_type");
+            column_info->set_suppress_debug(true);
+            column_info->set_sql_code("SELECT column_type, default_value FROM tables_columns WHERE identifier = ?");
+            column_info->AddParameter_("identifier", new_column, false);
+            if(!column_info->Work_() || column_info->get_results()->size() < 1)
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the duplicated column metadata.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+
+            auto column_row = (*column_info->get_results()->begin());
+            std::string column_type = Tables::Duplicate::ReadField_(column_row, "column_type");
+            std::string column_default = Tables::Duplicate::ReadField_(column_row, "default_value");
+
+            Columns::ColumnTypeSetup().Setup(column_type, base_type);
+
+            // The default must be valid for the resulting type: numbers stay
+            // unquoted, TEXT/BLOB cannot carry one and every other type needs
+            // the literal quoted and escaped (#189).
+            if(column_type == ColumnType::UpdatedDate)
+                definition = "DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP";
+            else if(column_type == ColumnType::CreatedDate)
+                definition = "DEFAULT CURRENT_TIMESTAMP";
+            else if(!column_default.empty())
+            {
+                if(base_type == "TEXT")
+                    definition = "NULL DEFAULT NULL";
+                else if(Tables::Duplicate::IsNumericColumnType_(column_type))
+                    definition = "DEFAULT " + column_default;
+                else
+                    definition = "DEFAULT '" + Tables::Duplicate::EscapeSqlString_(column_default) + "'";
+            }
+
+            rename_column->set_sql_code(
+                "ALTER TABLE " + new_path + " CHANGE `" + old_column + "` `" + new_column + "` " + base_type + " " + definition
+            );
+            if(!rename_column->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(
+                    HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                    "Failed to prepare the duplicated column \"" + old_column + "\".",
+                    ERR_TBL_DUPLICATE_FAIL
+                );
+                return;
+            }
+        }
+
+        // Action: set the display column of the duplicate
+        if(!new_display_column.empty())
+        {
+            auto set_display = self.AddAction_("duplicate_set_display_column");
+            set_display->set_suppress_debug(true);
+            set_display->set_sql_code("UPDATE tables SET id_column_display = ? WHERE identifier = ?");
+            set_display->AddParameter_("id_column_display", new_display_column, false);
+            set_display->AddParameter_("identifier", new_identifier, false);
+            if(!set_display->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to set the display column of the duplicated table.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+        }
+
+        // Translates a source column identifier into the identifier of its copy.
+        auto column_lookup = [&column_map](const std::string& old_column) -> std::string
+        {
+            for(const auto& mapping : column_map)
+            {
+                if(mapping.first == old_column)
+                    return mapping.second;
+            }
+
+            return "";
+        };
+
+        // Reads the views of the source table. Every view and its children
+        // (columns, filters, sorts and permissions) are copied with fresh
+        // identifiers, so the duplicate is independent of the original (#189).
+        auto read_views = self.AddAction_("duplicate_read_source_views");
+        read_views->set_suppress_debug(true);
+        read_views->set_sql_code("SELECT identifier, name FROM views WHERE id_table = ? ORDER BY id ASC");
+        read_views->AddParameter_("identifier", source_identifier, false);
+        if(!read_views->Work_())
+        {
+            cleanup();
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the source table views.", ERR_TBL_DUPLICATE_FAIL);
+            return;
+        }
+
+        for(auto& view_row : *read_views->get_results())
+        {
+            const std::string old_view = Tables::Duplicate::ReadField_(view_row, "identifier");
+            const std::string view_name = Tables::Duplicate::ReadField_(view_row, "name");
+            const std::string new_view = rg.GenerateAlphanumericID_(20);
+
+            auto add_view = self.AddAction_("duplicate_add_view");
+            add_view->set_suppress_debug(true);
+            add_view->set_sql_code("INSERT INTO views (identifier, name, id_table) VALUES (?, ?, ?)");
+            add_view->AddParameter_("identifier", new_view, false);
+            add_view->AddParameter_("name", view_name.empty() ? std::string("Default") : view_name, false);
+            add_view->AddParameter_("table_identifier", new_identifier, false);
+            if(!add_view->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to add the view of the duplicated table.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+
+            // Views: columns (position and visibility)
+            auto read_view_columns = self.AddAction_("duplicate_read_view_columns");
+            read_view_columns->set_suppress_debug(true);
+            read_view_columns->set_sql_code("SELECT id_column, position, visible FROM views_columns WHERE id_view = ?");
+            read_view_columns->AddParameter_("identifier", old_view, false);
+            if(!read_view_columns->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the view columns of the table.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+
+            for(auto& child : *read_view_columns->get_results())
+            {
+                const std::string new_column = column_lookup(Tables::Duplicate::ReadField_(child, "id_column"));
+                if(new_column.empty())
+                    continue;
+
+                auto insert_view_column = self.AddAction_("duplicate_insert_view_column");
+                insert_view_column->set_suppress_debug(true);
+                insert_view_column->set_sql_code(
+                    "INSERT INTO views_columns (id_view, id_column, position, visible) VALUES (?, ?, ?, ?)"
+                );
+                insert_view_column->AddParameter_("view_identifier", new_view, false);
+                insert_view_column->AddParameter_("column_identifier", new_column, false);
+                insert_view_column->AddParameter_("position", Tables::Duplicate::ReadField_(child, "position"), false);
+
+                const std::string visible = Tables::Duplicate::ReadField_(child, "visible");
+                if(visible.empty())
+                    insert_view_column->AddParameter_("visible", Tools::DValue::Ptr(new Tools::DValue()), false);
+                else
+                    insert_view_column->AddParameter_("visible", visible, false);
+
+                if(!insert_view_column->Work_())
+                {
+                    cleanup();
+                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to copy the view columns of the table.", ERR_TBL_DUPLICATE_FAIL);
+                    return;
+                }
+            }
+
+            // Views: filters
+            auto read_view_filters = self.AddAction_("duplicate_read_view_filters");
+            read_view_filters->set_suppress_debug(true);
+            read_view_filters->set_sql_code(
+                "SELECT id_column, op, value, position, is_active FROM views_filters WHERE id_view = ?"
+            );
+            read_view_filters->AddParameter_("identifier", old_view, false);
+            if(!read_view_filters->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the view filters of the table.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+
+            for(auto& child : *read_view_filters->get_results())
+            {
+                const std::string new_column = column_lookup(Tables::Duplicate::ReadField_(child, "id_column"));
+                if(new_column.empty())
+                    continue;
+
+                auto insert_view_filter = self.AddAction_("duplicate_insert_view_filter");
+                insert_view_filter->set_suppress_debug(true);
+                insert_view_filter->set_sql_code(
+                    "INSERT INTO views_filters (identifier, id_view, id_column, op, value, position, is_active) " \
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)"
+                );
+                insert_view_filter->AddParameter_("identifier", rg.GenerateAlphanumericID_(20), false);
+                insert_view_filter->AddParameter_("view_identifier", new_view, false);
+                insert_view_filter->AddParameter_("column_identifier", new_column, false);
+                insert_view_filter->AddParameter_("op", Tables::Duplicate::ReadField_(child, "op"), false);
+
+                const std::string filter_value = Tables::Duplicate::ReadField_(child, "value");
+                if(filter_value.empty())
+                    insert_view_filter->AddParameter_("value", Tools::DValue::Ptr(new Tools::DValue()), false);
+                else
+                    insert_view_filter->AddParameter_("value", filter_value, false);
+
+                const std::string filter_position = Tables::Duplicate::ReadField_(child, "position");
+                if(filter_position.empty())
+                    insert_view_filter->AddParameter_("position", Tools::DValue::Ptr(new Tools::DValue()), false);
+                else
+                    insert_view_filter->AddParameter_("position", filter_position, false);
+
+                insert_view_filter->AddParameter_("is_active", Tables::Duplicate::ReadField_(child, "is_active"), false);
+                if(!insert_view_filter->Work_())
+                {
+                    cleanup();
+                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to copy the view filters of the table.", ERR_TBL_DUPLICATE_FAIL);
+                    return;
+                }
+            }
+
+            // Views: sorts
+            auto read_view_sorts = self.AddAction_("duplicate_read_view_sorts");
+            read_view_sorts->set_suppress_debug(true);
+            read_view_sorts->set_sql_code(
+                "SELECT id_column, sort, position, is_active FROM views_sorts WHERE id_view = ?"
+            );
+            read_view_sorts->AddParameter_("identifier", old_view, false);
+            if(!read_view_sorts->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the view sorts of the table.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+
+            for(auto& child : *read_view_sorts->get_results())
+            {
+                const std::string new_column = column_lookup(Tables::Duplicate::ReadField_(child, "id_column"));
+                if(new_column.empty())
+                    continue;
+
+                auto insert_view_sort = self.AddAction_("duplicate_insert_view_sort");
+                insert_view_sort->set_suppress_debug(true);
+                insert_view_sort->set_sql_code(
+                    "INSERT INTO views_sorts (identifier, id_view, id_column, sort, position, is_active) " \
+                    "VALUES (?, ?, ?, ?, ?, ?)"
+                );
+                insert_view_sort->AddParameter_("identifier", rg.GenerateAlphanumericID_(20), false);
+                insert_view_sort->AddParameter_("view_identifier", new_view, false);
+                insert_view_sort->AddParameter_("column_identifier", new_column, false);
+                insert_view_sort->AddParameter_("sort", Tables::Duplicate::ReadField_(child, "sort"), false);
+                insert_view_sort->AddParameter_("position", Tables::Duplicate::ReadField_(child, "position"), false);
+                insert_view_sort->AddParameter_("is_active", Tables::Duplicate::ReadField_(child, "is_active"), false);
+                if(!insert_view_sort->Work_())
+                {
+                    cleanup();
+                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to copy the view sorts of the table.", ERR_TBL_DUPLICATE_FAIL);
+                    return;
+                }
+            }
+
+            // Views: permissions
+            auto read_view_permissions = self.AddAction_("duplicate_read_view_permissions");
+            read_view_permissions->set_suppress_debug(true);
+            read_view_permissions->set_sql_code(
+                "SELECT id_user, `read`, `add`, `modify`, `delete` FROM views_permissions WHERE id_view = ?"
+            );
+            read_view_permissions->AddParameter_("identifier", old_view, false);
+            if(!read_view_permissions->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the view permissions of the table.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+
+            for(auto& child : *read_view_permissions->get_results())
+            {
+                auto insert_view_permission = self.AddAction_("duplicate_insert_view_permission");
+                insert_view_permission->set_suppress_debug(true);
+                insert_view_permission->set_sql_code(
+                    "INSERT INTO views_permissions (identifier, id_view, id_user, `read`, `add`, `modify`, `delete`) " \
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)"
+                );
+                insert_view_permission->AddParameter_("identifier", rg.GenerateAlphanumericID_(20), false);
+                insert_view_permission->AddParameter_("view_identifier", new_view, false);
+                insert_view_permission->AddParameter_("id_user", Tables::Duplicate::ReadField_(child, "id_user"), false);
+                insert_view_permission->AddParameter_("permission_read", Tables::Duplicate::ReadField_(child, "read"), false);
+                insert_view_permission->AddParameter_("permission_add", Tables::Duplicate::ReadField_(child, "add"), false);
+                insert_view_permission->AddParameter_("permission_modify", Tables::Duplicate::ReadField_(child, "modify"), false);
+                insert_view_permission->AddParameter_("permission_delete", Tables::Duplicate::ReadField_(child, "delete"), false);
+                if(!insert_view_permission->Work_())
+                {
+                    cleanup();
+                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to copy the view permissions of the table.", ERR_TBL_DUPLICATE_FAIL);
+                    return;
+                }
+            }
+        }
+
+        // Every table needs at least one view, so a default one is created when
+        // the source has none (#189).
+        if(read_views->get_results()->size() < 1)
+        {
+            auto add_default_view = self.AddAction_("duplicate_add_default_view");
+            add_default_view->set_suppress_debug(true);
+            add_default_view->set_sql_code("INSERT INTO views (identifier, name, id_table) VALUES (?, 'Default', ?)");
+            add_default_view->AddParameter_("identifier", rg.GenerateAlphanumericID_(20), false);
+            add_default_view->AddParameter_("table_identifier", new_identifier, false);
+            if(!add_default_view->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to add the view of the duplicated table.", ERR_TBL_DUPLICATE_FAIL);
+                return;
+            }
+        }
+
+        // Action: copy the permissions of the source table
+        auto read_permissions = self.AddAction_("duplicate_read_permissions");
+        read_permissions->set_suppress_debug(true);
+        read_permissions->set_sql_code(
+            "SELECT `read`, `add`, `modify`, `delete`, just_owner, id_user " \
+            "FROM tables_permissions WHERE id_table = ?"
+        );
+        read_permissions->AddParameter_("identifier", source_identifier, false);
+        if(!read_permissions->Work_())
+        {
+            cleanup();
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the source table permissions.", ERR_TBL_DUPLICATE_FAIL);
+            return;
+        }
+
+        for(auto& row : *read_permissions->get_results())
+        {
+            auto insert_permission = self.AddAction_("duplicate_insert_permission");
+            insert_permission->set_suppress_debug(true);
+            insert_permission->set_sql_code(
+                "INSERT INTO tables_permissions (identifier, `read`, `add`, `modify`, `delete`, just_owner, id_table, id_user) " \
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+            );
+            insert_permission->AddParameter_("identifier", rg.GenerateAlphanumericID_(20), false);
+            insert_permission->AddParameter_("permission_read", row->ExtractField_("read")->ToString_(), false);
+            insert_permission->AddParameter_("permission_add", row->ExtractField_("add")->ToString_(), false);
+            insert_permission->AddParameter_("permission_modify", row->ExtractField_("modify")->ToString_(), false);
+            insert_permission->AddParameter_("permission_delete", row->ExtractField_("delete")->ToString_(), false);
+            insert_permission->AddParameter_("just_owner", row->ExtractField_("just_owner")->ToString_(), false);
+            insert_permission->AddParameter_("table_identifier", new_identifier, false);
+            insert_permission->AddParameter_("id_user", row->ExtractField_("id_user")->ToString_(), false);
+            if(!insert_permission->Work_())
+            {
+                cleanup();
+                self.JSONResponse_(
+                    HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                    "Failed to copy the permissions of the table.",
+                    ERR_TBL_DUPLICATE_FAIL
+                );
+                return;
+            }
+        }
+
+        // Create the directory used to store the files of the new table
+        try
+        {
+            auto directory = Tools::SettingsManager::GetSetting_("directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
+            directory += "/" + database_id + "/" + new_identifier;
+            Poco::File file(directory);
+            if(!file.exists())
+                file.createDirectory();
+        }
+        catch(std::exception& e)
+        {
+            cleanup();
+            StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/tables.cpp on Duplicate::Duplicate(): " + std::string(e.what()));
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to create the duplicated table directory.", ERR_TBL_DUPLICATE_FAIL);
+            return;
+        }
+
+        // Send the identifier of the duplicated table, so the frontend can
+        // open the copy instead of reloading the whole list (#189).
+        auto json_result = JSON::Object::Ptr(new JSON::Object());
+        json_result->set("identifier", new_identifier);
+        json_result->set("name", new_name);
+        self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json_result, "Table duplicated.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Tables::Duplicate::VerifySourceTable(StructBX::Functions::Action::Ptr action)
+{
+    action->set_final(false);
+    action->set_sql_code("SELECT identifier FROM tables WHERE identifier = ? AND id_database = ?");
+    action->SetupCondition_("verify-source-table", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() != 1)
+        {
+            self.set_custom_error("The requested table does not exist.");
+            self.set_custom_error_code(ERR_TBL_NOT_FOUND);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("source-identifier", "", true)
+    ->SetupCondition_("condition-source-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The source table identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+    action->AddParameter_("database_identifier", get_database_id(), false);
+}
+
+void Tables::Duplicate::VerifyNewNameNotTaken(StructBX::Functions::Action::Ptr action)
+{
+    action->set_final(false);
+    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND id_database = (SELECT id FROM `databases` WHERE identifier = ?)");
+    action->SetupCondition_("verify-new-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A table with this name already exists in this database.");
+            self.set_custom_error_code(ERR_TBL_DUPLICATE_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("name", "", true)
+    ->SetupCondition_("condition-name", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The name cannot be empty.");
+            return false;
+        }
+        if(param->get_value()->ToString_().size() < 3)
+        {
+            param->set_error("The name must be at least 3 characters.");
+            return false;
+        }
+        return true;
+    });
+    action->AddParameter_("id_database", get_database_id(), false);
+}
+
+// Reads a nullable column without throwing. A NULL field cannot be converted to
+// a string (dvalue.cpp throws "Error to convert Empty value to String"), so the
+// empty value is resolved to an empty string and the caller decides what to do
+// with it (#189).
+std::string Tables::Duplicate::ReadField_(Query::Row::Ptr row, std::string column_name)
+{
+    auto field = row->ExtractField_(column_name);
+    if(!field || field->IsNull_())
+        return "";
+
+    auto value = field->get_value();
+    if(!value || value->TypeIsIqual_(Tools::DValue::Type::kEmpty))
+        return "";
+
+    return field->ToString_();
+}
+
+bool Tables::Duplicate::IsNumericColumnType_(const std::string& column_type)
+{
+    return column_type == ColumnType::IntNumber || column_type == ColumnType::DecimalNumber;
+}
+
+std::string Tables::Duplicate::EscapeSqlString_(const std::string& value)
+{
+    std::string escaped;
+    escaped.reserve(value.size());
+
+    for(const char character : value)
+    {
+        if(character == '\'' || character == '\\')
+            escaped.push_back('\\');
+
+        escaped.push_back(character);
+    }
+
+    return escaped;
 }

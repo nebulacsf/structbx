@@ -375,7 +375,13 @@ ENGINE = InnoDB;)"
     */
     const std::vector<PatchDef> kPatches =
     {
-        
+        {"001_add_tables_date_format_column",
+         "Add the per-table date format preference used by the frontend when rendering date columns (#170).",
+         "ALTER TABLE `tables` ADD COLUMN `date_format` VARCHAR(20) NULL DEFAULT NULL"},
+
+        {"002_add_tables_duplicate_endpoint",
+         "Register the table duplication endpoint on existing installations, because the seed data only runs on a fresh database (#189).",
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/duplicate', 'Tables: Duplicate', 'POST')"}
     };
 
     const std::string kSeedEndpoints = R"(INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES
@@ -396,6 +402,7 @@ ENGINE = InnoDB;)"
 ('/api/tables/data/read/changeInt', 'Data: Changes: Read', 'GET'),
 ('/api/tables/data/read/identifier', 'Data: Read (1)', 'GET'),
 ('/api/tables/delete', 'Tables: Delete', 'DEL'),
+('/api/tables/duplicate', 'Tables: Duplicate', 'POST'),
 ('/api/tables/modify', 'Tables: Modify', 'PUT'),
 ('/api/tables/permissions/add', 'Tables: Permissions: Add', 'POST'),
 ('/api/tables/permissions/delete', 'Tables: Permissions: Delete', 'DEL'),

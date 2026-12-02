@@ -3,6 +3,55 @@
 
 import * as dom from './dom.js';
 
+// Two modals can be open at the same time: the CRUD dialogs of the table
+// settings are declared inside #component_settings, so one Escape keydown
+// bubbles through both and Bootstrap hides the whole stack in the same tick.
+// Whichever modal loses that race keeps its .modal-backdrop: a fixed overlay
+// with nothing above it that swallows every click on the page.
+// When more than one modal is open, the guard below closes only the top of the
+// stack and stops the event before the ancestors' own handlers see it. A single
+// open modal is left entirely to Bootstrap.
+const openModals = [];
+let guardInstalled = false;
+
+function installEscapeGuard_()
+{
+    if (guardInstalled)
+        return;
+
+    guardInstalled = true;
+
+    dom.on(document, 'shown.bs.modal', (event) =>
+    {
+        const modal = event.target;
+        if (modal instanceof Element && !openModals.includes(modal))
+            openModals.push(modal);
+    });
+
+    dom.on(document, 'hidden.bs.modal', (event) =>
+    {
+        const index = openModals.indexOf(event.target);
+        if (index >= 0)
+            openModals.splice(index, 1);
+    });
+
+    // Capture phase on purpose: Bootstrap listens on the modal element itself,
+    // so this has to run before the event reaches it.
+    document.addEventListener('keydown', (event) =>
+    {
+        if (event.key !== 'Escape' || event.defaultPrevented || openModals.length < 2)
+            return;
+
+        // The custom selects own the key while their panel is open.
+        if (event.target instanceof Element &&
+            event.target.closest('.custom-select-dropdown, .searchBox'))
+            return;
+
+        event.stopPropagation();
+        hideModal(openModals[openModals.length - 1]);
+    }, true);
+}
+
 function instance_(target)
 {
     const element = dom.toElements(target)[0];
@@ -14,6 +63,8 @@ function instance_(target)
         console.error('Bootstrap Modal API is not available.');
         return null;
     }
+
+    installEscapeGuard_();
 
     return window.bootstrap.Modal.getOrCreateInstance(element);
 }

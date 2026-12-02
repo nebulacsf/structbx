@@ -8,121 +8,199 @@
 
         <!-- CSS Libraries -->
         <link rel="stylesheet" href="/node_modules/bootstrap/dist/css/bootstrap.min.css">
-        <link rel="stylesheet" href="/node_modules/@fortawesome/fontawesome-free/css/all.min.css">
+        <link rel="stylesheet" href="/node_modules/bootstrap-icons/font/bootstrap-icons.min.css">
         <!-- /CSS Libraries -->
-
-        <!-- JS Libraries -->
-        <script src="/node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-        <!-- /JS Libraries -->
-
-        <!-- CSS files -->
-        <link rel="stylesheet" href="/assets/css/main.css">
-        <link rel="stylesheet" href="/assets/css/styles.css">
-        <link rel="stylesheet" href="/assets/css/modal.css">
-        <link rel="stylesheet" href="/assets/css/themes.css">
-        <!-- /CSS files -->
 
         <script>
             (function() {
-                const theme = localStorage.getItem('structbx_theme') || 'dark';
+                const stored = localStorage.getItem('structbx_theme');
+                const theme = stored || (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
                 document.documentElement.setAttribute('data-theme', theme);
             })();
         </script>
 
+        <!-- Design tokens and theme palettes -->
+        <link rel="stylesheet" href="/assets/css/tokens.css">
+        <link rel="stylesheet" href="/assets/css/themes.css">
+        <link rel="stylesheet" href="/assets/css/layout.css">
+        <!-- /Design tokens and theme palettes -->
+
+        <!-- CSS files -->
+        <link rel="stylesheet" href="/assets/css/main.css">
+        <link rel="stylesheet" href="/assets/css/styles.css">
+        <link rel="stylesheet" href="/assets/css/notifications.css">
+        <link rel="stylesheet" href="/assets/css/modal.css">
+        <!-- /CSS files -->
+
+        <!-- JS Libraries -->
+        <script src="/node_modules/bootstrap/dist/js/bootstrap.bundle.min.js" defer></script>
+        <!-- /JS Libraries -->
+
     </head>
-    <body data-page="Start" id="structbx">
+    <body data-page="Start" id="structbx" class="app-shell-page">
 
-        <header id="header_main" class="sticky-top navbar navbar-dark navbar-expand-md navbar-light text-white">
+        <!-- Header -->
+        <header id="header_main" class="app-header">
+            <button type="button" class="app-header__toggle" id="sidebar_toggle"
+                    data-i18n-aria-label="shell.toggle_navigation" aria-label="Toggle navigation"
+                    aria-controls="menu_main" aria-expanded="false">
+                <i class="bi bi-list"></i>
+            </button>
+
+            <a class="app-brand" href="/" data-i18n-title="shell.home" title="Home">
+                <img src="/api/general/instanceLogo/read?logo-color=white" alt="StructBX" data-i18n-alt="shell.logo_alt">
+            </a>
+
+            <div class="app-header__divider d-none d-lg-block"></div>
+            <h5 id="instance_name" class="app-instance d-none d-lg-block"></h5>
+
+            <div class="app-header__actions">
+                <!-- Current database + selector -->
+                <div class="dropdown">
+                    <button class="app-btn" type="button" id="component_databases_selector_btn"
+                            data-bs-toggle="dropdown" aria-expanded="false"
+                            data-i18n-title="shell.switch_database" title="Switch database">
+                        <i class="bi bi-database"></i>
+                        <span class="database_name d-none d-sm-inline"></span>
+                        <i class="bi bi-chevron-down"></i>
+                    </button>
+                    <ul id="component_databases_selector" class="dropdown-menu dropdown-menu-end"
+                        aria-labelledby="component_databases_selector_btn"></ul>
+                </div>
+
+                <!-- Language -->
+                <div class="dropdown">
+                    <button class="app-btn" type="button" id="language_selector_btn"
+                            data-bs-toggle="dropdown" aria-expanded="false"
+                            data-i18n-title="shell.change_language" title="Change language">
+                        <i class="bi bi-globe"></i>
+                        <span id="language_selector_text">EN</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="language_selector_btn">
+                        <li><a class="dropdown-item language-option" href="#" data-lang="en">English</a></li>
+                        <li><a class="dropdown-item language-option" href="#" data-lang="es">Español</a></li>
+                    </ul>
+                </div>
+
+                <!-- Theme -->
+                <button class="app-btn app-btn--icon" id="theme_toggle" type="button"
+                        data-i18n-title="theme.toggle" title="Toggle theme"
+                        data-i18n-aria-label="theme.toggle" aria-label="Toggle theme">
+                    <i class="bi bi-sun"></i>
+                </button>
+
+                <div class="app-header__divider"></div>
+
+                <!-- Account -->
+                <a class="app-btn app-btn--user go-button" href="#" go-path="/settings" go-hash="#my_account"
+                   data-i18n-title="shell.my_account" title="My account">
+                    <i class="bi bi-person-circle"></i>
+                    <span class="username_logued"></span>
+                </a>
+                <a class="app-btn app-btn--icon" href="/settings" data-i18n-title="shell.settings" title="Settings"
+                   data-i18n-aria-label="shell.settings" aria-label="Settings">
+                    <i class="bi bi-gear"></i>
+                </a>
+                <button class="app-btn app-btn--icon" id="logout-button" type="button"
+                        data-i18n-title="shell.logout" title="Log out"
+                        data-i18n-aria-label="shell.logout" aria-label="Log out">
+                    <i class="bi bi-box-arrow-right"></i>
+                </button>
+            </div>
         </header>
+        <!-- /Header -->
 
-        <div class="container-xxl">
-            <div class="row">
+        <div class="app-body">
 
-                <!--- Sidebar menu --->
-                <aside id="menu_main" class="sticky-md-top h-100 sidebar col-md-3 col-lg-2 d-md-block bg-light collapse px-4" style="top:5rem">
-                </aside>
-                <!-- /Sidebar menu -->
+            <!--- Sidebar menu --->
+            <aside id="menu_main">
+                <nav class="nav nav-pills flex-column">
+                    <h6 class="app-sidebar__label" data-i18n="sidebar.databases">DATABASES</h6>
+                    <div id="component_sidebar_databases">
+                        <div class="notifications"></div>
+                        <div class="contents"></div>
+                    </div>
+                </nav>
+            </aside>
+            <!-- /Sidebar menu -->
 
-                <!-- Main content -->
-                <main id="contents_main" class="col-md-9 col-lg-10 ms-sm-auto px-md-4 py-5 bg-light">
+            <!-- Main content -->
+            <main id="contents_main">
+                <div class="app-content">
 
-                    <!-- Database info card -->
-                    <div id="database_info_card" class="card mb-4 border-0 shadow-sm d-none">
-                        <div class="card-header primary-background border-0 d-flex align-items-center py-3">
-                            <i class="fas fa-database me-2"></i>
-                            <span class="fw-bold" data-i18n="start.database_info">Database Information</span>
+                    <!-- Database info strip -->
+                    <div id="database_info_card" class="db-info mb-4 d-none">
+                        <div class="db-info__title">
+                            <i class="bi bi-database"></i>
+                            <span data-i18n="start.database_info">Database Information</span>
                         </div>
-                        <div class="card-body bg-white">
-                            <div class="row g-3">
-                                <div class="col-6 col-md-3">
-                                    <div class="d-flex align-items-center gap-2 p-3 bg-light rounded">
-                                        <i class="fas fa-circle fs-4 database_state_dot" style="color: #28a745;"></i>
-                                        <div>
-                                            <small class="text-muted d-block" data-i18n="start.db_state">State</small>
-                                            <span class="fw-bold database_state_text">-</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="d-flex align-items-center gap-2 p-3 bg-light rounded">
-                                        <i class="far fa-calendar-alt fs-4 text-secondary"></i>
-                                        <div>
-                                            <small class="text-muted d-block" data-i18n="start.created_at">Created at</small>
-                                            <span class="fw-bold database_created_at">-</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="d-flex align-items-center gap-2 p-3 bg-light rounded">
-                                        <i class="fas fa-server fs-4 text-secondary"></i>
-                                        <div>
-                                            <small class="text-muted d-block" data-i18n="start.db_size">DB Size</small>
-                                            <span class="fw-bold database_size">-</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-6 col-md-3">
-                                    <div class="d-flex align-items-center gap-2 p-3 bg-light rounded">
-                                        <i class="fas fa-folder-open fs-4 text-secondary"></i>
-                                        <div>
-                                            <small class="text-muted d-block" data-i18n="start.files_size">Files Storage</small>
-                                            <span class="fw-bold database_directory_size">-</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="mt-3 p-3 bg-light rounded d-none database_description_row">
-                                <small class="text-muted" data-i18n="start.db_description">Description</small>
-                                <p class="mb-0 database_description"></p>
-                            </div>
+
+                        <div class="db-info__metric">
+                            <span class="db-info__label">
+                                <i class="bi bi-circle-fill database_state_dot"></i>
+                                <span data-i18n="start.db_state">State</span>
+                            </span>
+                            <span class="db-info__value database_state_text">-</span>
+                        </div>
+
+                        <div class="db-info__metric">
+                            <span class="db-info__label">
+                                <i class="bi bi-calendar-event"></i>
+                                <span data-i18n="start.created_at">Created at</span>
+                            </span>
+                            <span class="db-info__value database_created_at">-</span>
+                        </div>
+
+                        <div class="db-info__metric">
+                            <span class="db-info__label">
+                                <i class="bi bi-hdd-stack"></i>
+                                <span data-i18n="start.db_size">DB Size</span>
+                            </span>
+                            <span class="db-info__value database_size">-</span>
+                        </div>
+
+                        <div class="db-info__metric">
+                            <span class="db-info__label">
+                                <i class="bi bi-folder2-open"></i>
+                                <span data-i18n="start.files_size">Files Storage</span>
+                            </span>
+                            <span class="db-info__value database_directory_size">-</span>
+                        </div>
+
+                        <div class="db-info__description database_description_row d-none">
+                            <span class="db-info__label" data-i18n="start.db_description">Description</span>
+                            <p class="database_description mb-0"></p>
                         </div>
                     </div>
-                    <!-- /Database info card -->
+                    <!-- /Database info strip -->
 
                     <!-- Tables section -->
                     <section class="section_tables">
-                        <div class="pb-2 mb-3 border-bottom d-flex">
-                            <ol class="breadcrumb h4 me-auto flex-grow-1 align-self-center mb-0">
+                        <div class="app-toolbar">
+                            <ol class="breadcrumb">
                                 <li class="breadcrumb-item database_name"></li>
                                 <li class="breadcrumb-item active" aria-current="page" data-i18n="index.breadcrumb_tables">Tables</li>
                             </ol>
+
                             <!-- Tables: Search -->
-                            <div class="d-flex gap-2">
-                                <div class="input-group">
-                                    <span class="input-group-text bg-white border-end-0 pe-0">
-                                        <i class="fas fa-search text-muted"></i>
-                                    </span>
-                                    <input type="text" class="form-control border-start-0 ps-2" id="table_search" data-i18n-placeholder="index.search_placeholder" placeholder="Search tables by name..." autocomplete="off">
-                                    <button class="btn btn-outline-secondary border" type="button" id="table_search_clear" data-i18n-title="index.search_clear_title" title="Clear search">
-                                        <i class="fas fa-times"></i>
-                                    </button>
-                                </div>
+                            <div class="app-toolbar__search" role="search">
+                                <i class="bi bi-search"></i>
+                                <input type="text" class="form-control" id="table_search" role="searchbox"
+                                       data-i18n-placeholder="index.search_placeholder" placeholder="Search tables by name..."
+                                       data-i18n-aria-label="index.search_label" aria-label="Search tables"
+                                       autocomplete="off">
+                                <button class="app-toolbar__clear d-none" type="button" id="table_search_clear"
+                                        data-i18n-title="index.search_clear_title" data-i18n-aria-label="index.search_clear_title"
+                                        title="Clear search" aria-label="Clear search" aria-controls="table_search">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
                             </div>
                             <!-- /Tables: Search -->
 
-                            <div class="p-2">
-                                <button class="btn btn-dark-shadow table_add" permission-endpoint="/api/tables/add" data-i18n-title="index.add_table_title" title="Add new table">
-                                    <i class="fas fa-plus"></i>
+                            <div class="app-toolbar__actions">
+                                <button class="btn btn-primary table_add" permission-endpoint="/api/tables/add" data-i18n-title="index.add_table_title" title="Add new table">
+                                    <i class="bi bi-plus-lg me-1"></i>
+                                    <span data-i18n="start.create_table">Create table</span>
                                 </button>
                             </div>
                         </div>
@@ -149,7 +227,7 @@
                                 <form class="modal-content" novalidate>
                                     <div class="modal-header">
                                         <h5 class="modal-title" data-i18n="index.modal_add_title">
-                                            <i class="fas fa-plus-circle me-2"></i>Add new table
+                                            <i class="bi bi-plus-circle me-2"></i>Add new table
                                         </h5>
                                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                     </div>
@@ -170,10 +248,10 @@
                                     </div>
                                     <div class="modal-footer">
                                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="index.cancel">
-                                            <i class="fas fa-arrow-left me-2"></i>Cancel
+                                            <i class="bi bi-arrow-left me-2"></i>Cancel
                                         </button>
                                         <button type="submit" class="btn btn-primary" data-i18n="index.create">
-                                            <i class="fas fa-plus-circle me-2"></i>Create
+                                            <i class="bi bi-plus-circle me-2"></i>Create
                                         </button>
                                     </div>
                                 </form>
@@ -184,22 +262,27 @@
                     </section>
 
                     <!-- Footer -->
-                    <footer class="main_footer container">
+                    <footer class="app-footer">
+                        <span>&copy; StructBX &middot; <span data-i18n="footer.rights">All rights reserved.</span></span>
+                        <div class="app-footer__links">
+                            <a href="https://structbx.com" target="_blank" rel="noopener">structbx.com</a>
+                            <a href="https://structbx.com/assets/files/privacy_policy.pdf" target="_blank" rel="noopener" data-i18n="footer.privacy_policy">Privacy Policy</a>
+                            <a href="https://structbx.com/assets/files/terms_and_conditions.pdf" target="_blank" rel="noopener" data-i18n="footer.terms_conditions">Terms and Conditions</a>
+                            <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener" data-i18n="footer.license">Apache 2.0 License</a>
+                        </div>
                     </footer>
                     <!-- /Footer -->
 
-                </main>
-                <!-- /Main content -->
-
-                <!-- Notifications -->
-                <div class="row">
-                    <div id="notifications" class="col-sm-4 position-fixed top-0 end-0 sticky-top p-2">
-                    </div>
                 </div>
-                <!-- Notifications -->
-
-            </div>
+                <!-- /app-content -->
+            </main>
+            <!-- /Main content -->
         </div>
+        <!-- /app-body -->
+
+        <!-- Notifications -->
+        <div id="notifications" class="app-notifications" role="status" aria-live="polite"></div>
+        <!-- Notifications -->
 
         <!-- Wait animation -->
         <div id="wait_animation_page">

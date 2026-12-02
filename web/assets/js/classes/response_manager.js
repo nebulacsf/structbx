@@ -193,7 +193,7 @@ export class ResponseManager
                 ${categoryBadge}
                 ${errorIdBadge}
                 <a href="" class="btn btn-sm py-0" data-bs-toggle="collapse" data-bs-target="#notification_collapse_${randomSuffix}" aria-expanded="false" aria-controls="notification_collapse_${randomSuffix}">
-                    <i class="fas fa-caret-down"></i>
+                    <i class="bi bi-caret-down-fill"></i>
                 </a>
             </p>
             ${collapseContent}`;

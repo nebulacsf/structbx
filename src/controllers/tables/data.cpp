@@ -1904,20 +1904,23 @@ Tables::Data::Modify::Modify(Tools::FunctionData& function_data) : Tools::Functi
         ParameterConfiguration pc(ParameterConfiguration::Type::kModify, columns, values, id_database);
         pc.Setup(self, table_columns->get_results(), table_identifier->get()->ToString_(), modify_record);
 
-        // Verify that columns is not empty
-        if(columns == "")
+        // Get color header parameter
+        auto color_header_param = self.GetParameter_("_structbx_column_colorHeader");
+        const bool color_header_sent = color_header_param != self.get_parameters().end();
+        std::string color_header = "";
+        if(color_header_sent)
+        {
+            color_header = color_header_param->get()->ToString_();
+        }
+
+        // Changing only the row color is a valid modification, so the column
+        // requirement applies only when no color was sent (#186).
+        if(columns == "" && !color_header_sent)
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "You must create columns to be able to save data.", ERR_ACTION_FAILED);
             return;
         }
 
-        // Get color header parameter
-        auto color_header_param = self.GetParameter_("_structbx_column_colorHeader");
-        std::string color_header = "";
-        if(color_header_param != self.get_parameters().end())
-        {
-            color_header = color_header_param->get()->ToString_();
-        }
         modify_record->AddParameter_("color_header", color_header, false);
 
         // Action3: Add id parameter
@@ -1932,10 +1935,12 @@ Tables::Data::Modify::Modify(Tools::FunctionData& function_data) : Tools::Functi
             return true;
         });
 
-        // Final SQL Code
+        // Final SQL Code. When only the color was sent there are no columns to
+        // assign, so the comma must not be emitted (#186).
         modify_record->set_sql_code(
             "UPDATE " + id_database + "." + table_identifier->get()->ToString_() + " " \
-            "SET " + columns + ", _structbx_column_colorHeader = ? WHERE identifier = ?");
+            "SET " + (columns.empty() ? std::string("") : columns + ", ") +
+            "_structbx_column_colorHeader = ? WHERE identifier = ?");
 
         // Evaluate row-level security policies
         {

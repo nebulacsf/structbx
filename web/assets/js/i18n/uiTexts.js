@@ -427,6 +427,14 @@ export const uiTexts = {
         en: "Continue",
         es: "Continuar"
     },
+    "base.linked_record_created": {
+        en: "\"${text}\" created.",
+        es: "\"${text}\" creado."
+    },
+    "base.linked_record_failed": {
+        en: "The record could not be created in <b>${table}</b>.",
+        es: "No se pudo crear el registro en <b>${table}</b>."
+    },
 
     // Start Controller
     "start.active": {
@@ -827,6 +835,18 @@ export const uiTexts = {
         en: "Column created successfully.",
         es: "Columna creada exitosamente."
     },
+    "columns.new_table_name_required": {
+        en: "The new table name must be at least 3 characters.",
+        es: "El nombre de la nueva tabla debe tener al menos 3 caracteres."
+    },
+    "columns.new_table_failed": {
+        en: "The new table could not be created.",
+        es: "No se pudo crear la nueva tabla."
+    },
+    "columns.new_table_created": {
+        en: "Table \"${name}\" created.",
+        es: "Tabla \"${name}\" creada."
+    },
     "columns.new_column": {
         en: "New column",
         es: "Nueva columna"
@@ -1036,6 +1056,14 @@ export const uiTexts = {
         en: "Search options...",
         es: "Buscar opciones..."
     },
+    "custom_select.no_options": {
+        en: "No options available",
+        es: "No hay opciones disponibles"
+    },
+    "custom_select.create_option": {
+        en: "Create \"${text}\"",
+        es: "Crear \"${text}\""
+    },
 
     // Footer
     "footer.copyright": {
@@ -1054,11 +1082,53 @@ export const uiTexts = {
         en: "Apache 2.0 License",
         es: "Licencia Apache 2.0"
     },
+    "footer.rights": {
+        en: "All rights reserved.",
+        es: "Todos los derechos reservados."
+    },
 
     // Sidebar
     "sidebar.databases": {
         en: "DATABASES",
         es: "BASES DE DATOS"
+    },
+    "sidebar.tables": {
+        en: "TABLES",
+        es: "TABLAS"
+    },
+
+    // Application shell (static header on every page)
+    "shell.toggle_navigation": {
+        en: "Toggle navigation",
+        es: "Mostrar u ocultar el menú"
+    },
+    "shell.home": {
+        en: "Go to the dashboard",
+        es: "Ir al panel principal"
+    },
+    "shell.logo_alt": {
+        en: "StructBX",
+        es: "StructBX"
+    },
+    "shell.switch_database": {
+        en: "Switch database",
+        es: "Cambiar de base de datos"
+    },
+    "shell.change_language": {
+        en: "Change language",
+        es: "Cambiar idioma"
+    },
+    "shell.my_account": {
+        en: "My account",
+        es: "Mi cuenta"
+    },
+    "shell.settings": {
+        en: "Settings",
+        es: "Configuración"
+    },
+    "shell.logout": {
+        en: "Log out",
+        es: "Cerrar sesión"
     },
 
     // Table elements
@@ -1128,6 +1198,7 @@ export const uiTexts = {
     // Home page (index.html)
     "index.page_title": { en: "Home - StructBX", es: "Inicio - StructBX" },
     "index.breadcrumb_tables": { en: "Tables", es: "Tablas" },
+    "index.search_label": { en: "Search tables", es: "Buscar tablas" },
     "index.search_placeholder": { en: "Search tables by name...", es: "Buscar tablas por nombre..." },
     "index.search_clear_title": { en: "Clear search", es: "Limpiar búsqueda" },
     "index.add_table_title": { en: "Add new table", es: "Añadir nueva tabla" },
@@ -1149,6 +1220,23 @@ export const uiTexts = {
     // Table page
     "table.page_title": { en: "Table - StructBX", es: "Tabla - StructBX" },
     "table.sidebar_search": { en: "Search...", es: "Buscar..." },
+    "table.select_all": { en: "Select all", es: "Seleccionar todo" },
+    "table.row_number": { en: "Row", es: "Fila" },
+    "table.records_shown": { en: "${count} records loaded", es: "${count} registros cargados" },
+    "table.records_counter_title": { en: "Records loaded in the current view", es: "Registros cargados en la vista actual" },
+    "table.bulk_activate": { en: "Activate selected tables", es: "Activar tablas seleccionadas" },
+    "table.bulk_deactivate": { en: "Deactivate selected tables", es: "Desactivar tablas seleccionadas" },
+    "table.bulk_delete": { en: "Delete selected tables", es: "Eliminar tablas seleccionadas" },
+    "table.selection_enter": { en: "Select tables", es: "Seleccionar tablas" },
+    "table.selection_exit": { en: "Exit selection", es: "Salir de la selección" },
+    "table.select_none": { en: "None", es: "Ninguna" },
+    "table.activate": { en: "Activate", es: "Activar" },
+    "table.deactivate": { en: "Deactivate", es: "Desactivar" },
+    "table.bulk_delete_confirm": { en: "Are you sure you want to delete ${count} tables? All their records will be deleted.", es: "¿Seguro que deseas eliminar ${count} tablas? Todos sus registros serán eliminados." },
+    "table.bulk_state_success": { en: "${count} tables updated.", es: "${count} tablas actualizadas." },
+    "table.bulk_state_error": { en: "${count} tables could not be updated.", es: "No se pudieron actualizar ${count} tablas." },
+    "table.bulk_delete_success": { en: "${count} tables deleted.", es: "${count} tablas eliminadas." },
+    "table.bulk_delete_error": { en: "${count} tables could not be deleted.", es: "No se pudieron eliminar ${count} tablas." },
     "table.create_view": { en: "Create new view", es: "Crear nueva vista" },
     "table.no_views": { en: "No views", es: "No hay vistas" },
     "table.add_column": { en: "New column", es: "Nueva columna" },
@@ -1164,6 +1252,9 @@ export const uiTexts = {
     "table.modal_column_name": { en: "Column name", es: "Nombre de columna" },
     "table.modal_column_type": { en: "Type", es: "Tipo" },
     "table.modal_column_link": { en: "Link to", es: "Enlazar a" },
+    "table.modal_column_new_table_option": { en: "+ Create a new table...", es: "+ Crear una nueva tabla..." },
+    "table.modal_column_new_table": { en: "New table name", es: "Nombre de la nueva tabla" },
+    "table.modal_column_new_table_hint": { en: "A table with this name and a default column will be created.", es: "Se creará una tabla con este nombre y una columna por defecto." },
     "table.modal_column_advanced": { en: "Advanced", es: "Avanzado" },
     "table.modal_column_description": { en: "Description", es: "Descripción" },
     "table.modal_column_required": { en: "Required", es: "Obligatorio" },
@@ -1174,6 +1265,9 @@ export const uiTexts = {
     "table.modal_delete_column": { en: "Delete column", es: "Borrar columna" },
     "table.modal_modify": { en: "Modify", es: "Modificar" },
     "table.modal_confirm_delete_column": { en: "Are you sure you want to delete the column", es: "Seguro desea eliminar la columna" },
+    "table.modal_delete_table_title": { en: "Delete table <strong class=\"header\"></strong>", es: "Borrar tabla <strong class=\"header\"></strong>" },
+    "table.yes": { en: "Yes", es: "Sí" },
+    "table.no": { en: "No", es: "No" },
     "table.cancel": { en: "Cancel", es: "Cancelar" },
     "table.modal_add_record": { en: "New record", es: "Nuevo registro" },
     "table.modal_options": { en: "Options", es: "Opciones" },
@@ -1208,20 +1302,38 @@ export const uiTexts = {
     "table.modal_confirm_delete_view": { en: "Are you sure you want to delete the view", es: "Seguro desea eliminar la vista" },
     "table.modal_settings_title": { en: "Settings", es: "Configuraciones" },
     "table.settings_general": { en: "General", es: "General" },
+    "table.settings_general_hint": { en: "Name, status and how this table presents its data.", es: "Nombre, estado y cómo presenta sus datos esta tabla." },
+    "table.settings_metadata": { en: "Metadata", es: "Metadatos" },
+    "table.settings_metadata_hint": { en: "JSON description of this table and its columns, ready to be consumed by another application.", es: "Descripción JSON de esta tabla y sus columnas, lista para ser consumida por otra aplicación." },
+    "table.settings_metadata_copy": { en: "Copy JSON", es: "Copiar JSON" },
+    "table.settings_metadata_copied": { en: "Metadata copied to clipboard.", es: "Metadatos copiados al portapapeles." },
+    "table.settings_metadata_copy_failed": { en: "Could not copy the metadata.", es: "No se pudieron copiar los metadatos." },
+    "table.settings_metadata_endpoints": { en: "Same data available at GET /api/tables/read/identifier and GET /api/tables/columns/read", es: "Los mismos datos están disponibles en GET /api/tables/read/identifier y GET /api/tables/columns/read" },
     "table.settings_name": { en: "Name", es: "Nombre" },
     "table.settings_public_form": { en: "Public form", es: "Formulario público" },
     "table.settings_column_display": { en: "Column display", es: "Columna de visualización" },
     "table.settings_column_display_none": { en: "None", es: "Ninguna" },
     "table.settings_column_display_hint": { en: "Column shown in selection type fields", es: "Columna que se muestra en campos tipo selección" },
+    "table.settings_description": { en: "Description", es: "Descripción" },
+    "table.settings_date_format": { en: "Date format", es: "Formato de fecha" },
+    "table.settings_date_format_locale": { en: "Language default", es: "Predeterminado del idioma" },
+    "table.settings_date_format_iso": { en: "ISO (2024-05-31)", es: "ISO (2024-05-31)" },
+    "table.settings_date_format_dmy": { en: "Day first (31/05/2024)", es: "Día primero (31/05/2024)" },
+    "table.settings_date_format_mdy": { en: "Month first (05/31/2024)", es: "Mes primero (05/31/2024)" },
+    "table.settings_date_format_hint": { en: "Format used to display date columns in this table", es: "Formato usado para mostrar las columnas de fecha en esta tabla" },
     "table.column_display_indicator": { en: "Display column", es: "Columna de visualización" },
     "table.settings_save": { en: "Save", es: "Guardar" },
     "table.settings_permissions": { en: "Table permissions", es: "Permisos de la tabla" },
+    "table.settings_permissions_hint": { en: "Which users may read, add, modify or delete records in this table.", es: "Qué usuarios pueden leer, añadir, modificar o eliminar registros en esta tabla." },
+    "table.settings_permissions_add_btn": { en: "Add permission", es: "Añadir permiso" },
     "table.settings_permissions_user": { en: "User", es: "Usuario" },
     "table.settings_permissions_read": { en: "Read", es: "Leer" },
     "table.settings_permissions_add": { en: "Add", es: "Añadir" },
     "table.settings_permissions_modify": { en: "Modify", es: "Modificar" },
     "table.settings_permissions_delete": { en: "Delete", es: "Eliminar" },
     "table.settings_row_policies": { en: "Row security policies", es: "Políticas de seguridad por fila" },
+    "table.settings_row_policies_hint": { en: "Filter the rows each user can see, edit or delete.", es: "Filtra las filas que cada usuario puede ver, editar o eliminar." },
+    "table.settings_row_policies_add_btn": { en: "Add policy", es: "Añadir política" },
     "table.settings_row_policy_name": { en: "Policy", es: "Política" },
     "table.settings_row_policy_target": { en: "Target", es: "Destino" },
     "table.settings_row_policy_action": { en: "Action", es: "Acción" },
@@ -1256,9 +1368,19 @@ export const uiTexts = {
     "table.modal_user": { en: "User", es: "Usuario" },
     "table.modal_delete_permission": { en: "Delete table permission", es: "Eliminar permiso de tabla" },
     "table.modal_confirm_delete_permission": { en: "Are you sure you want to delete this table permission:", es: "Seguro desea eliminar este permiso de tabla:" },
+    "table.settings_permissions_tab": { en: "Permissions", es: "Permisos" },
+    "table.settings_row_policies_tab": { en: "Policies", es: "Políticas" },
+    "table.settings_danger_tab": { en: "Danger zone", es: "Zona de riesgo" },
     "table.settings_delete_table": { en: "Delete table", es: "Eliminar tabla" },
+    "table.settings_delete_table_hint": { en: "Deletes the table and every record in it. This action cannot be undone.", es: "Elimina la tabla y todos sus registros. Esta acción no se puede deshacer." },
     "table.settings_irreversible": { en: "This action cannot be undone:", es: "Esta acción no se puede deshacer:" },
     "table.settings_delete_btn": { en: "Delete table", es: "Eliminar tabla" },
+    "table.settings_duplicate_table": { en: "Duplicate table", es: "Duplicar tabla" },
+    "table.settings_duplicate_hint": { en: "Creates a copy of this table with its columns, views, filters and permissions. Records are not copied.", es: "Crea una copia de esta tabla con sus columnas, vistas, filtros y permisos. Los registros no se copian." },
+    "table.settings_duplicate_name": { en: "New table name", es: "Nombre de la nueva tabla" },
+    "table.settings_duplicate_btn": { en: "Duplicate table", es: "Duplicar tabla" },
+    "table.settings_duplicate_name_required": { en: "The new table name must be at least 3 characters.", es: "El nombre de la nueva tabla debe tener al menos 3 caracteres." },
+    "table.settings_duplicate_success": { en: "Table \"${name}\" created.", es: "Tabla \"${name}\" creada." },
     "table.modal_confirm_delete_table": { en: "Are you sure you want to delete the table <strong class=\"name\"></strong>, this will delete all records in it", es: "Seguro desea eliminar la tabla <strong class=\"name\"></strong>, esto eliminará todos los registros en él" },
     "table.delete": { en: "Delete", es: "Eliminar" },
 
@@ -1273,6 +1395,9 @@ export const uiTexts = {
     "table.modal_batch_edit_desc": { en: "Select the columns you want to modify and set their new values.", es: "Selecciona las columnas que deseas modificar y establece sus nuevos valores." },
     "table.modal_batch_edit_btn": { en: "Update all selected", es: "Actualizar todos los seleccionados" },
     "table.modal_batch_delete_confirm": { en: "Are you sure you want to delete <strong class=\"batch-count-target\"></strong> records?", es: "¿Seguro que deseas eliminar <strong class=\"batch-count-target\"></strong> registros?" },
+    "table.batch_color_keep": { en: "-- Keep current color --", es: "-- Mantener color actual --" },
+    "table.batch_color_none": { en: "-- No color --", es: "-- Sin color --" },
+    "table.batch_edit_nothing": { en: "Select at least one column or change the color.", es: "Selecciona al menos una columna o cambia el color." },
     "table.batch_edit_success": { en: "${success} records updated.", es: "${success} registros actualizados." },
     "table.batch_delete_success": { en: "${success} records deleted.", es: "${success} registros eliminados." },
     "table.batch_edit_error": { en: "Error updating record ${identifier}: ${error}", es: "Error al actualizar el registro ${identifier}: ${error}" },
@@ -1349,4 +1474,24 @@ export const uiTexts = {
     "settings.modal_delete_db": { en: "Delete database", es: "Eliminar base de datos" },
     "settings.confirm_delete_db": { en: "To delete this database, type its name: <strong class=\"database-name\"></strong>", es: "Para eliminar esta base de datos, escriba su nombre: <strong class=\"database-name\"></strong>" },
     "settings.type_name_to_confirm": { en: "Type the database name to confirm", es: "Escriba el nombre de la base de datos para confirmar" },
+
+    // Settings: card descriptions, inline edit and section actions
+    "settings.databases_hint": { en: "Create, edit and delete the databases this instance stores its tables in.", es: "Crea, edita y elimina las bases de datos donde esta instancia guarda sus tablas." },
+    "settings.db_users_hint": { en: "Users allowed to open this database and manage its tables.", es: "Usuarios con permiso para abrir esta base de datos y gestionar sus tablas." },
+    "settings.email_hint": { en: "The email address you use to sign in.", es: "El correo electrónico que usas para iniciar sesión." },
+    "settings.change_password_hint": { en: "Use at least eight characters. You will stay signed in after the change.", es: "Usa al menos ocho caracteres. La sesión se mantiene abierta tras el cambio." },
+    "settings.api_key_hint": { en: "Authenticate scripts and integrations without sending your password.", es: "Autentica scripts e integraciones sin enviar tu contraseña." },
+    "settings.instance_name_hint": { en: "Shown in the browser tab and in the header of every page.", es: "Se muestra en la pestaña del navegador y en el encabezado de cada página." },
+    "settings.instance_logo_hint": { en: "PNG, JPG or JPEG up to 5 MB. A transparent PNG works best on both themes.", es: "PNG, JPG o JPEG de hasta 5 MB. Un PNG transparente se ve mejor en ambos temas." },
+    "settings.users_hint": { en: "Every account that can sign in to this instance.", es: "Todas las cuentas que pueden iniciar sesión en esta instancia." },
+    "settings.groups_hint": { en: "Groups bundle endpoint permissions so you can grant them to users in one step.", es: "Los grupos agrupan permisos de endpoints para asignarlos a los usuarios de una vez." },
+    "settings.permissions_hint": { en: "Every endpoint the selected group is allowed to call.", es: "Todos los endpoints que el grupo seleccionado puede invocar." },
+    "settings.password_keep_hint": { en: "Leave it empty to keep the current password.", es: "Déjalo vacío para conservar la contraseña actual." },
+    "settings.edit": { en: "Edit", es: "Editar" },
+    "settings.cancel_edit": { en: "Cancel", es: "Cancelar" },
+    "settings.new_database": { en: "New database", es: "Nueva base de datos" },
+    "settings.new_db_user": { en: "Add user", es: "Añadir usuario" },
+    "settings.new_user": { en: "New user", es: "Nuevo usuario" },
+    "settings.new_group": { en: "New group", es: "Nuevo grupo" },
+    "settings.new_permission": { en: "New permission", es: "Nuevo permiso" },
 };

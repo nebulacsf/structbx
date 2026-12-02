@@ -187,6 +187,10 @@ export const errorCodes = {
         en: "Cannot delete this column because it is set as the display column for the table. Please set another column as the display column first.",
         es: "No se puede eliminar esta columna porque está configurada como columna de visualización de la tabla. Configure otra columna como columna de visualización primero."
     },
+    "columns.cpp:modifyColumn:validate_required:existing_nulls": {
+        en: "The column cannot be required because it already contains empty values. Fill them before changing it.",
+        es: "La columna no puede ser obligatoria porque ya contiene valores vacíos. Complételos antes de cambiarla."
+    },
 
     // Views
     "views.cpp:deleteView:validate_last:cannot_delete_last": {
@@ -214,6 +218,14 @@ export const errorCodes = {
     "tables.cpp:deleteTable:execute_delete:delete_failed": {
         en: "Failed to delete the table.",
         es: "Error al eliminar la tabla."
+    },
+    "tables.cpp:duplicateTable:execute_duplicate:duplicate_failed": {
+        en: "Failed to duplicate the table.",
+        es: "No se pudo duplicar la tabla."
+    },
+    "tables.cpp:duplicateTable:validate_uniqueness:name_taken": {
+        en: "A table with this name already exists in this database.",
+        es: "Ya existe una tabla con este nombre en esta base de datos."
     },
 
     // Auth

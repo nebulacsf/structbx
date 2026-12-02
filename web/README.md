@@ -18,12 +18,12 @@ StructBX is a collaboration tool that combines the ease of use of a spreadsheet 
 
 ## Contact
 
-- **Github**: [@structbx](https://github.com/structbx/)
-- **Web**: [StructBX](https://structbx.github.io/)
+- **Github**: [@nebulacsf](https://github.com/nebulacsf/)
+- **Web**: [StructBX](https://nebulacsf.github.io/structbx/)
 
 ## License
 
 This project is under licence [Apache-2.0](http://www.apache.org/licenses/LICENSE-2.0) - see file [LICENSE](LICENSE) for more details
 
-[homepage]: https://structbx.github.io/
+[homepage]: https://nebulacsf.github.io/structbx/
 [compilers_versions]: https://en.cppreference.com/w/cpp/compiler_support

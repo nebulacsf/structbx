@@ -35,7 +35,7 @@
 - **Docker**: multi-stage (gcc:12 → debian:12-slim). Build: `docker build -t structbx:latest .`
 - **Install from pre-built binary** (any Linux):
   ```sh
-  curl -fsSL https://structbx.ai/install.sh | sh
+  curl -fsSL https://github.com/nebulacsf/structbx/releases/latest/download/install.sh | sh
   ```
 
 ## Project layout
@@ -62,7 +62,7 @@
 ## CI
 
 GitHub Actions (`.github/workflows/docker.yml`) — **only on GitHub release**:
-1. Builds and pushes Docker image to `ghcr.io/structbx/structbx` (dynamic linking)
+1. Builds and pushes Docker image to `ghcr.io/nebulacsf/structbx` (dynamic linking)
 2. Builds **static binary** + web tarball and uploads them as release assets (used by `install.sh`)
 
 ## Internationalization (i18n) & error messages

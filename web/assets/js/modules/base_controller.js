@@ -1,5 +1,4 @@
 import * as tools from '../classes/tools.js';
-import * as DOME from '../classes/dom_elements.js';
 import {ResponseManager} from '../classes/response_manager.js';
 import { I18n } from '../i18n/i18n.js';
 
@@ -113,11 +112,13 @@ export class BaseController {
             case "error":{
                 new ElementState('#wait_animation_page', true, 'block', 
                     `
-                        <div class="d-flex justify-content-center align-items-center position-fixed top-0 w-100 h-100 bg-white" style="z-index: 100000;">
-                            <p class="ms-4">
-                                <i class="fas fa-users me-2"></i>
-                                ${error_message}
-                            </p>
+                        <div class="app-overlay app-overlay--message" role="status" aria-live="polite">
+                            <div class="app-overlay__box">
+                                <p class="app-overlay__text">
+                                    <i class="bi bi-people me-2"></i>
+                                    ${error_message}
+                                </p>
+                            </div>
                         </div>
                     `
                 );
@@ -269,7 +270,7 @@ export class BaseController {
                     element = `
                         <div class="nav-item">
                             <a class="nav-link mb-2 active" href="#" database_id="${row.identifier}">
-                                <i class="fas fa-building"></i>
+                                <i class="bi bi-database"></i>
                                 <span class="ms-2">${row.name}</span>
                             </a>
                         </div>`
@@ -277,7 +278,7 @@ export class BaseController {
                     element = `
                         <div class="nav-item">
                             <a class="nav-link mb-2" href="#" database_id="${row.identifier}">
-                                <i class="fas fa-building"></i>
+                                <i class="bi bi-database"></i>
                                 <span class="ms-2">${row.name}</span>
                             </a>
                         </div>`
@@ -375,7 +376,7 @@ export class BaseController {
         return table_identifier;
     }
 
-    linkSelectionOptions(element, link_to_table, column_name, target, selected = undefined, form = ''){
+    linkSelectionOptions(element, link_to_table, column_name, target, selected = undefined, form = '', allow_create = false){
         this.table_data.readToLinkSelectionOptions(link_to_table, form)
         .then((response_data) => {
             try{
@@ -401,10 +402,52 @@ export class BaseController {
                     if(selected == row[col_name])
                         element.setValue(row[col_id]);
                 }
+
+                // Free-value mode: a value that does not exist yet becomes a new
+                // record of the linked table (#177).
+                if(allow_create && typeof element.enableFreeValue_ === 'function')
+                {
+                    element.enableFreeValue_((text, select) => {
+                        this._createLinkedRecord(link_to_table, text, form).then((created) => {
+                            if(!created){
+                                new Notification('WARNING', 0, target).Show_(
+                                    window.structbxI18n ? window.structbxI18n.t('base.linked_record_failed', {table: column_name}) : `The record could not be created in <b>${column_name}</b>.`);
+                                return;
+                            }
+
+                            const i18n = window.structbxI18n;
+                            const option = select.AddOption_(created.identifier, created.text);
+                            select.selectItem_(option);
+                            new Notification('SUCCESS', 4000, target).Show_(
+                                i18n ? i18n.t('base.linked_record_created', {text: created.text}) : `"${created.text}" created.`);
+                        });
+                    });
+                }
             }catch(error){
                 new Notification('WARNING', 0, target).Show_(error);
             }
         });
+    }
+
+    // Creates a record in a linked table using its display column, and returns
+    // the identifier together with the text that was typed (#177).
+    async _createLinkedRecord(link_to_table, text, form = ''){
+        const table_response = await this.table.read(link_to_table);
+        const table_row = table_response.body && table_response.body.data ? table_response.body.data[0] : null;
+        const display_column = table_row ? table_row.id_column_display : '';
+
+        if(!display_column)
+            return null;
+
+        const data = new FormData();
+        data.append('table-identifier', link_to_table);
+        data.append(display_column, text);
+
+        const response = await this.table_data.add(data, form);
+        if(!response || response.status != 200 || !response.body || !response.body.message)
+            return null;
+
+        return { identifier: response.body.message, text: text };
     }
 
     async linkUsersInDatabaseOptions(element, target, selected = undefined, form = '', table_identifier = undefined){
@@ -496,8 +539,9 @@ export class BaseController {
         // Get Form identifier
         const table_identifier = this.getTableIdentifier();
 
-        // Request
-        this.table.read(table_identifier).then((response_data) => {
+        // Request. The promise is returned so callers can wait for the date
+        // format preference to be applied before rendering the data grid (#170).
+        return this.table.read(table_identifier).then((response_data) => {
             // Clean
             wait.Off_();
             dom.empty('.table_title');
@@ -513,6 +557,11 @@ export class BaseController {
             
             // Setup table name
             const row = response_data.body.data[0];
+
+            // The date format is a per table preference, so it is applied as
+            // soon as the table metadata is available (#170).
+            tools.setDateFormatPreference(row.date_format);
+
             const table_name = row.name;
             const identifier = row.identifier;
             if(table_name == undefined){
@@ -557,11 +606,16 @@ export class BaseController {
             dom.addClass('#component_sidebar_tables .contents', 'd-none');
             let elements = [];
             for(let row of response_data.body.data){
+                // Each table gets a checkbox that is only visible inside the
+                // sidebar selection mode (#190).
                 elements.push(`
-                    <a class="menu_table nav-link mb-2 ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}">
-                        <i class="fas fa-table"></i>
-                        <span class="ms-2">${row.name}</span>
-                    </a>
+                    <div class="sidebar-table-item d-flex align-items-start" table-identifier="${row.identifier}">
+                        <input type="checkbox" class="form-check-input sidebar-table-select mt-2 me-1" value="${row.identifier}" aria-label="${row.name}">
+                        <a class="menu_table nav-link mb-2 flex-grow-1 ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${row.state || 'active'}">
+                            <i class="bi bi-table"></i>
+                            <span class="ms-2">${row.name}</span>
+                        </a>
+                    </div>
                 `);
             }
 
@@ -570,6 +624,16 @@ export class BaseController {
 
             this.hideTablesWithoutPermission();
             dom.removeClass('#component_sidebar_tables .contents', 'd-none');
+
+            // The selection mode lives in the controller, so it is restored
+            // after every re-render of the list (#190).
+            if(typeof this.isSelectionMode === 'function' && this.isSelectionMode())
+            {
+                dom.addClass('#component_sidebar_tables', 'selection-mode');
+                if(typeof this._syncSidebarBulkBar === 'function')
+                    this._syncSidebarBulkBar();
+            }
+
             const search = dom.qs('#sidebar_table_search');
             if (search && search.value.trim() !== '') {
                 dom.trigger(search, 'keyup');

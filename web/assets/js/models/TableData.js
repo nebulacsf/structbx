@@ -13,8 +13,8 @@ export class TableData{
     async changeInt(changeInt, table_identifier){
         return await new Request(`/api/tables/data/read/changeInt?changeInt=${changeInt}&table-identifier=${table_identifier}`).Exec_();
     }
-    async add(data){
-        return await new Request("/api/tables/data/add", "POST", data, false).Exec_();
+    async add(data, form = ''){
+        return await new Request(`/api${form}/tables/data/add`, "POST", data, false).Exec_();
     }
     async modify(data){
         return await new Request("/api/tables/data/modify", "PUT", data, false).Exec_();

@@ -8,14 +8,16 @@
 
         <!-- CSS Libraries -->
         <link rel="stylesheet" href="/node_modules/bootstrap/dist/css/bootstrap.min.css">
-        <link rel="stylesheet" href="/node_modules/@fortawesome/fontawesome-free/css/all.min.css">
+        <link rel="stylesheet" href="/node_modules/bootstrap-icons/font/bootstrap-icons.min.css">
         <!-- /CSS Libraries -->
 
         <!-- JS Libraries -->
-        <script src="/node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+        <script src="/node_modules/bootstrap/dist/js/bootstrap.bundle.min.js" defer></script>
         <!-- /JS Libraries -->
 
         <!-- CSS files -->
+        <link rel="stylesheet" href="/assets/css/tokens.css">
+        <link rel="stylesheet" href="/assets/css/notifications.css">
         <link rel="stylesheet" href="/assets/css/login.css">
         <!-- /CSS files -->
 
@@ -47,7 +49,7 @@
                                 <div class="input-group">
                                     <input type="password" class="form-control" id="password" name="password" data-i18n-placeholder="login.password_placeholder" placeholder="Enter your password" required>
                                     <button type="button" class="toggle-password" id="togglePassword">
-                                        <i class="far fa-eye"></i>
+                                        <i class="bi bi-eye"></i>
                                     </button>
                                 </div>
                                 <div class="invalid-feedback" data-i18n="login.password_required">
@@ -73,13 +75,13 @@
                                 <p>Or log in with</p>
                                 <div class="social-buttons">
                                     <a href="#" class="social-btn">
-                                        <i class="fab fa-google"></i>
+                                        <i class="bi bi-google"></i>
                                     </a>
                                     <a href="#" class="social-btn">
-                                        <i class="fab fa-github"></i>
+                                        <i class="bi bi-github"></i>
                                     </a>
                                     <a href="#" class="social-btn">
-                                        <i class="fab fa-microsoft"></i>
+                                        <i class="bi bi-microsoft"></i>
                                     </a>
                                 </div>
                             </div>-->
@@ -96,19 +98,19 @@
                             </div>
 
                             <div class="feature-card">
-                                <i class="fas fa-database"></i>
+                                <i class="bi bi-database"></i>
                                 <h4 data-i18n="login.feature_db_title">Database Management</h4>
                                 <p data-i18n="login.feature_db_desc">Create and manage your databases intuitively</p>
                             </div>
 
                             <div class="feature-card">
-                                <i class="fas fa-table"></i>
+                                <i class="bi bi-table"></i>
                                 <h4 data-i18n="login.feature_table_title">Related Tables</h4>
                                 <p data-i18n="login.feature_table_desc">Easily establish relationships between tables</p>
                             </div>
 
                             <div class="feature-card">
-                                <i class="fas fa-eye"></i>
+                                <i class="bi bi-eye"></i>
                                 <h4 data-i18n="login.feature_views_title">Custom Views</h4>
                                 <p data-i18n="login.feature_views_desc">Create views with predefined filters for quick access</p>
                             </div>
@@ -123,10 +125,7 @@
         </div>
 
         <!-- Notifications -->
-        <div class="row">
-            <div id="notifications" class="col-sm-4 position-fixed top-0 end-0 sticky-top p-2">
-            </div>
-        </div>
+        <div id="notifications" class="app-notifications" role="status" aria-live="polite"></div>
         <!-- Notifications -->
 
         <!-- Wait animation -->

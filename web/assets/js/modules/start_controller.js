@@ -1,7 +1,7 @@
 import { BaseController } from './base_controller.js';
 import { I18n } from '../i18n/i18n.js';
-import * as DOME from '../classes/dom_elements.js';
 import { ResponseManager } from '../classes/response_manager.js';
+import * as Tools from '../classes/tools.js';
 
 import { Session } from '../models/Session.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
@@ -9,6 +9,7 @@ import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsPackage } from '../core/ui.js';
 import { MenuManager } from '../core/menu.js';
 import * as dom from '../core/dom.js';
+import { initShell } from '../core/shell.js';
 
 export class StartController extends BaseController {
     constructor() {
@@ -32,9 +33,7 @@ export class StartController extends BaseController {
             }
         });
 
-        new DOME.Sidebars().sidebarMenu();
-        new DOME.Headers().header();
-        new DOME.Footers().footer();
+        initShell();
         new MenuManager('#menu_main', true);
 
         super.hideWithoutPermission();
@@ -56,7 +55,7 @@ export class StartController extends BaseController {
         const state_dot = dom.qs('.database_state_dot', card);
         const state_text = dom.qs('.database_state_text', card);
         if (state_dot)
-            state_dot.style.color = data.state == 'active' ? '#28a745' : '#6c757d';
+            state_dot.dataset.state = data.state == 'active' ? 'active' : 'inactive';
         if (state_text)
             state_text.textContent = data.state == 'active'
                 ? window.structbxI18n.t('start.state_active')
@@ -67,7 +66,7 @@ export class StartController extends BaseController {
             if (field)
                 field.textContent = value;
         };
-        setFieldText('.database_created_at', data.created_at || '-');
+        setFieldText('.database_created_at', data.created_at ? Tools.formatDateTime(data.created_at) : '-');
         setFieldText('.database_size', data.size != null ? data.size + ' MB' : '-');
         setFieldText('.database_directory_size', data.directory_size != null ? data.directory_size + ' MB' : '-');
 
@@ -107,47 +106,51 @@ export class StartController extends BaseController {
         });
 
         // Table search / filter
-        const filterTables = () => {
-            const search = dom.qs('#table_search');
-            const query = search ? search.value.toLowerCase().trim() : '';
-            const items = dom.qsa('#component_tables_read .contents [table-identifier]');
-            let visibleCount = 0;
+        dom.bind(document, 'input', '#table_search', () => this.filterTables_());
 
-            for (const item of items) {
-                const name = (dom.qs('h5', item)?.textContent || '').toLowerCase();
-                const match = name.includes(query);
-                item.style.display = match ? '' : 'none';
-                if (match) visibleCount++;
-            }
-
-            // Remove existing no-results message
-            dom.remove('#component_tables_read .contents .table-search-no-results');
-
-            if (query !== '' && visibleCount === 0) {
-                const total = items.length;
-                const note = total === 0
-                    ? window.structbxI18n.t('start.no_tables')
-                    : window.structbxI18n.t('start.no_search_match');
-                dom.appendHTML('#component_tables_read .contents', `
-                    <div class="table-search-no-results text-center">
-                        <i class="fas fa-search mb-2 d-block"></i>
-                        <span>${note}</span>
-                    </div>
-                `);
-            }
-        };
-
-        dom.bind(document, 'keyup', '#table_search', filterTables);
-
-        dom.bind(document, 'click', '#table_search_clear', function () {
+        dom.bind(document, 'click', '#table_search_clear', () => {
             const search = dom.qs('#table_search');
             if (!search)
                 return;
 
             search.value = '';
-            dom.trigger(search, 'keyup');
+            dom.trigger(search, 'input');
             search.focus();
         });
+    }
+
+    // Hides the table cards whose name does not match the search box and shows
+    // the clear button only while there is something to clear.
+    filterTables_(){
+        const search = dom.qs('#table_search');
+        const query = search ? search.value.toLowerCase().trim() : '';
+        const items = dom.qsa('#component_tables_read .contents [table-identifier]');
+        let visibleCount = 0;
+
+        for (const item of items) {
+            const name = (dom.qs('h5', item)?.textContent || '').toLowerCase();
+            const match = name.includes(query);
+            item.style.display = match ? '' : 'none';
+            if (match) visibleCount++;
+        }
+
+        const clear = dom.qs('#table_search_clear');
+        if (clear)
+            dom.toggleClass(clear, 'd-none', query === '');
+
+        dom.remove('#component_tables_read .contents .app-empty__search');
+
+        // With no tables at all readTables() already renders the empty state,
+        // so the filter only reports a miss when there was something to filter.
+        if (query !== '' && items.length > 0 && visibleCount === 0) {
+            const note = window.structbxI18n.t('start.no_search_match');
+            dom.appendHTML('#component_tables_read .contents', `
+                <div class="app-empty app-empty__search">
+                    <i class="bi bi-search"></i>
+                    <span class="app-empty__text">${note}</span>
+                </div>
+            `);
+        }
     }
 
     readTables(){
@@ -169,9 +172,12 @@ export class StartController extends BaseController {
             if(response_data.body.data.length < 1)
             {
                 dom.appendHTML('#component_tables_read .contents', `
-                    <div class="p-2 text-center">
+                    <div class="app-empty">
+                        <i class="bi bi-table"></i>
+                        <p class="app-empty__text">${window.structbxI18n.t('start.no_tables')}</p>
                         <button class="btn btn-primary table_add">
-                            <i class="fas fa-plus"></i> ${window.structbxI18n.t('start.create_table')}
+                            <i class="bi bi-plus-lg me-1"></i>
+                            ${window.structbxI18n.t('start.create_table')}
                         </button>
                     </div>
                 `);
@@ -188,10 +194,10 @@ export class StartController extends BaseController {
                     ? window.structbxI18n.t('start.state_active')
                     : window.structbxI18n.t('start.state_inactive');
                 const public_icon = row.public_form == 1
-                    ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="fas fa-globe"></i></span>'
+                    ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="bi bi-globe"></i></span>'
                     : '';
                 const created_html = row.created_at
-                    ? '<small class="text-muted d-block mt-1"><i class="far fa-calendar-alt"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + row.created_at + '</small>'
+                    ? '<small class="text-muted d-block mt-1"><i class="bi bi-calendar-event"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + Tools.formatDateTime(row.created_at) + '</small>'
                     : '';
 
                 if(cont < 2)
@@ -211,7 +217,7 @@ export class StartController extends BaseController {
                                     </div>
                                     
                                     <div class="mt-2 d-flex align-items-center gap-2 flex-wrap">
-                                        <span class="badge rounded-pill bg-dark me-2"><i class="fas fa-pen fa-fw"></i> ${row.total}</span>
+                                        <span class="badge rounded-pill bg-dark me-2"><i class="bi bi-pencil icon-fw"></i> ${row.total}</span>
                                     </div>
                                     ${created_html}
                                 </a>
@@ -236,7 +242,7 @@ export class StartController extends BaseController {
             dom.removeClass('#component_tables_read .contents', 'd-none');
             const search = dom.qs('#table_search');
             if (search && search.value.trim() !== '') {
-                dom.trigger(search, 'keyup');
+                dom.trigger(search, 'input');
             }
         });
     };

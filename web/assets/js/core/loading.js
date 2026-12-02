@@ -40,10 +40,18 @@ export class WaitAnimation
     get for_page()
     {
         return `
-            <div class="d-flex justify-content-center align-items-center position-fixed top-0 w-100 h-100 bg-white" style="z-index: 100000;">
-                <div class="spinner-border" role="status"></div>
-                <p class="ms-4">${waitText_()}</p>
+            <div class="app-overlay" role="status" aria-live="polite">
+                <div class="app-overlay__box">
+                    <div class="app-overlay__spinner spinner-border" aria-hidden="true"></div>
+                    <p class="app-overlay__text">${waitText_()}</p>
+                </div>
             </div>`;
+    }
+
+    // Grey blocks used while a region is still loading.
+    get for_skeleton()
+    {
+        return '<div class="app-skeleton w-100" aria-hidden="true"></div>';
     }
 }
 
@@ -111,8 +119,10 @@ export class FullScreenMessage
     constructor(message = '')
     {
         this.message = `
-            <div class="d-flex justify-content-center align-items-center position-fixed top-0 w-100 h-100 bg-white" style="z-index: 100000;">
-                <h4 class="ms-4 fw-bold">${message}</h4>
+            <div class="app-overlay app-overlay--message" role="status" aria-live="polite">
+                <div class="app-overlay__box">
+                    <h4 class="app-overlay__title">${message}</h4>
+                </div>
             </div>`;
     }
 
