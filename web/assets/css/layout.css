@@ -345,7 +345,15 @@
     display: flex;
     flex-wrap: nowrap;
     gap: var(--space-1);
+    /* The strip is a flex child of .modal-content, a fixed-height column that
+       also holds .modal-body. Without this it absorbs part of the shrink and
+       ends up shorter than its own labels, which the container then clips
+       vertically. The scrollable body is the one that must shrink. */
+    flex: 0 0 auto;
     overflow-x: auto;
+    /* Only horizontal scrolling was ever intended; declaring it explicitly
+       avoids the implicit `auto` on the block axis clipping the labels. */
+    overflow-y: hidden;
     scrollbar-width: thin;
     padding: 0 var(--space-6);
     background: var(--modal-header-bg, var(--surface-1));
@@ -366,6 +374,9 @@
 .app-tabs__tab
 {
     flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
     padding: var(--space-3) var(--space-2);
     border: 0;
     border-bottom: 2px solid transparent;
