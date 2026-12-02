@@ -55,7 +55,7 @@ export class StartController extends BaseController {
         const state_dot = dom.qs('.database_state_dot', card);
         const state_text = dom.qs('.database_state_text', card);
         if (state_dot)
-            state_dot.style.color = data.state == 'active' ? '#28a745' : '#6c757d';
+            state_dot.dataset.state = data.state == 'active' ? 'active' : 'inactive';
         if (state_text)
             state_text.textContent = data.state == 'active'
                 ? window.structbxI18n.t('start.state_active')
@@ -106,47 +106,51 @@ export class StartController extends BaseController {
         });
 
         // Table search / filter
-        const filterTables = () => {
-            const search = dom.qs('#table_search');
-            const query = search ? search.value.toLowerCase().trim() : '';
-            const items = dom.qsa('#component_tables_read .contents [table-identifier]');
-            let visibleCount = 0;
+        dom.bind(document, 'input', '#table_search', () => this.filterTables_());
 
-            for (const item of items) {
-                const name = (dom.qs('h5', item)?.textContent || '').toLowerCase();
-                const match = name.includes(query);
-                item.style.display = match ? '' : 'none';
-                if (match) visibleCount++;
-            }
-
-            // Remove existing no-results message
-            dom.remove('#component_tables_read .contents .table-search-no-results');
-
-            if (query !== '' && visibleCount === 0) {
-                const total = items.length;
-                const note = total === 0
-                    ? window.structbxI18n.t('start.no_tables')
-                    : window.structbxI18n.t('start.no_search_match');
-                dom.appendHTML('#component_tables_read .contents', `
-                    <div class="table-search-no-results text-center">
-                        <i class="bi bi-search mb-2 d-block"></i>
-                        <span>${note}</span>
-                    </div>
-                `);
-            }
-        };
-
-        dom.bind(document, 'keyup', '#table_search', filterTables);
-
-        dom.bind(document, 'click', '#table_search_clear', function () {
+        dom.bind(document, 'click', '#table_search_clear', () => {
             const search = dom.qs('#table_search');
             if (!search)
                 return;
 
             search.value = '';
-            dom.trigger(search, 'keyup');
+            dom.trigger(search, 'input');
             search.focus();
         });
+    }
+
+    // Hides the table cards whose name does not match the search box and shows
+    // the clear button only while there is something to clear.
+    filterTables_(){
+        const search = dom.qs('#table_search');
+        const query = search ? search.value.toLowerCase().trim() : '';
+        const items = dom.qsa('#component_tables_read .contents [table-identifier]');
+        let visibleCount = 0;
+
+        for (const item of items) {
+            const name = (dom.qs('h5', item)?.textContent || '').toLowerCase();
+            const match = name.includes(query);
+            item.style.display = match ? '' : 'none';
+            if (match) visibleCount++;
+        }
+
+        const clear = dom.qs('#table_search_clear');
+        if (clear)
+            dom.toggleClass(clear, 'd-none', query === '');
+
+        dom.remove('#component_tables_read .contents .app-empty__search');
+
+        // With no tables at all readTables() already renders the empty state,
+        // so the filter only reports a miss when there was something to filter.
+        if (query !== '' && items.length > 0 && visibleCount === 0) {
+            const note = window.structbxI18n.t('start.no_search_match');
+            dom.appendHTML('#component_tables_read .contents', `
+                <div class="app-empty app-empty__search">
+                    <i class="bi bi-search"></i>
+                    <span class="app-empty__text">${note}</span>
+                </div>
+            `);
+        }
     }
 
     readTables(){
@@ -168,9 +172,12 @@ export class StartController extends BaseController {
             if(response_data.body.data.length < 1)
             {
                 dom.appendHTML('#component_tables_read .contents', `
-                    <div class="p-2 text-center">
+                    <div class="app-empty">
+                        <i class="bi bi-table"></i>
+                        <p class="app-empty__text">${window.structbxI18n.t('start.no_tables')}</p>
                         <button class="btn btn-primary table_add">
-                            <i class="bi bi-plus-lg"></i> ${window.structbxI18n.t('start.create_table')}
+                            <i class="bi bi-plus-lg me-1"></i>
+                            ${window.structbxI18n.t('start.create_table')}
                         </button>
                     </div>
                 `);
@@ -235,7 +242,7 @@ export class StartController extends BaseController {
             dom.removeClass('#component_tables_read .contents', 'd-none');
             const search = dom.qs('#table_search');
             if (search && search.value.trim() !== '') {
-                dom.trigger(search, 'keyup');
+                dom.trigger(search, 'input');
             }
         });
     };

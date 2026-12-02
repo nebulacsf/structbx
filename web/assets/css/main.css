@@ -88,28 +88,113 @@ body{
     text-align: center;
 }
 
-/* Search bar */
-#table_search {
-    font-size: 0.85rem;
-    padding-top: 0.35rem;
-    padding-bottom: 0.35rem;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+/* Database info strip: one surface, four metrics split by dividers. */
+.db-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--space-3) var(--space-4);
+    width: 100%;
+    padding: var(--space-3) var(--space-4);
+    background: var(--surface-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
 }
 
-#table_search:focus {
-    border-color: var(--link-color);
-    box-shadow: 0 0 0 0.2rem rgba(77, 163, 255, 0.15);
+.db-info__title {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1 1 100%;
+    font-size: var(--text-sm);
+    font-weight: var(--weight-bold);
+    color: var(--text-primary);
 }
 
-#table_search_clear {
-    color: var(--text-muted) !important;
-    background: var(--bg-input);
-    border-left: none;
+.db-info__title i {
+    color: var(--text-muted);
 }
 
-#table_search_clear:hover {
-    color: #dc3545 !important;
-    background: var(--bg-input);
+.db-info__metric {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1 1 0;
+    min-width: 0;
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--border-subtle);
+}
+
+/* :first-of-type counts the title div too, so the first metric is reached
+   through the adjacency to the title instead. */
+.db-info__title + .db-info__metric {
+    padding-left: 0;
+    border-left: 0;
+}
+
+.db-info__label {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.db-info__value {
+    font-size: var(--text-md);
+    font-weight: var(--weight-bold);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+/* State dot colour comes from the theme, not from an inline style. */
+.database_state_dot {
+    font-size: 0.5rem;
+    color: var(--text-muted);
+}
+
+.database_state_dot[data-state="active"] {
+    color: var(--success);
+}
+
+.database_state_dot[data-state="inactive"] {
+    color: var(--text-muted);
+}
+
+.db-info__description {
+    flex: 1 1 100%;
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+}
+
+.db-info__description .database_description {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+/* Two columns on narrow screens, with horizontal dividers. */
+@media (max-width: 767.98px) {
+    .db-info {
+        gap: var(--space-3);
+    }
+
+    .db-info__metric {
+        flex: 1 1 calc(50% - var(--space-3));
+        padding-left: 0;
+        padding-top: var(--space-2);
+        border-left: 0;
+        border-top: 1px solid var(--border-subtle);
+    }
+
+    /* The first row of the 2x2 grid keeps no top divider. */
+    .db-info__title + .db-info__metric,
+    .db-info__title + .db-info__metric + .db-info__metric {
+        padding-top: 0;
+        border-top: 0;
+    }
 }
 
 /* Sidebar search */
@@ -129,17 +214,6 @@ body{
     font-size: 0.7rem;
 }
 
-/* No results message */
-.table-search-no-results {
-    color: var(--text-muted);
-    padding: 2rem 1rem;
-}
-
-.table-search-no-results i {
-    font-size: 2rem;
-    margin-bottom: 0.5rem;
-    opacity: 0.5;
-}
 /* Sidebar selection mode (#190) */
 #component_sidebar_tables .sidebar-table-select {
     display: none;

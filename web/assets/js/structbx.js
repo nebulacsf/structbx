@@ -32,6 +32,11 @@ function focusFirstField(modal)
             if (field.classList.contains('custom-select-display') && field.closest('.dropdown-menu'))
                 continue;
 
+            // A field inside an inactive tab panel has no layout box. Focusing
+            // it would leave the modal without a visible caret.
+            if (field.getClientRects().length === 0)
+                continue;
+
             field.focus();
             return true;
         }

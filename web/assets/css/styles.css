@@ -343,43 +343,10 @@ table.table_data td:first-child {
     color: var(--text-color);
 }
 
-/* Tabs */
-.tab-container {
-    width: 100%;
-    overflow-x: auto;
-    white-space: nowrap;
-    border-bottom: 1px solid var(--divider-color);
-    position: relative;
-}
-.tab-scroller {
-    display: inline-block;
-    min-width: 100%;
-}
-.tab {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.5rem 1rem;
-    margin-right: 0.25rem;
-    background-color: var(--tab-bg);
-    border: 1px solid var(--tab-border);
-    border-bottom: none;
-    border-radius: 0.25rem 0.25rem 0 0;
-    cursor: pointer;
-    position: relative;
-    max-width: 200px;
-    min-width: 120px;
-    color: var(--text-color);
-}
-.tab:hover {
-    background-color: var(--tab-hover-bg);
-}
-.tab.active {
-    background-color: var(--tab-active-bg);
-    border-bottom: 1px solid var(--tab-border);
-    margin-bottom: -1px;
-    z-index: 1;
-    color: var(--tab-active-color);
-    font-weight: bold;
+/* Tab panels are the existing cards: only the inactive ones are hidden, and the
+   active one keeps .card's own display (flex/column). */
+.app-tab-panel:not(.is-active) {
+    display: none;
 }
 
 .resize-handle {

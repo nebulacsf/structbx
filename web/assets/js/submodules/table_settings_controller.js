@@ -16,6 +16,7 @@ import { SelectOptions, OptionValue } from '../core/select.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
+import { Tabs } from '../core/tabs.js';
 
 // Mirrors jQuery's .text(value) on a collection that may be empty.
 function setText(target, text)
@@ -90,9 +91,14 @@ export class TableSettingsController extends BaseController{
         // The modal is built once, so its single-read sections are refreshed on
         // every open. Otherwise a column created after the page load would not
         // appear in the display-column selector (#169).
+        // Section tabs. Reopening the modal always lands on General, never on
+        // the tab the user left behind (the danger zone in particular).
+        this.tabs = new Tabs('#component_settings .app-tabs');
+
         dom.bind(document, 'click', '.go_settings', (e) => {
             e.preventDefault();
             this.readSettings();
+            this.tabs.select_('general');
             showModal('#component_settings');
         });
 

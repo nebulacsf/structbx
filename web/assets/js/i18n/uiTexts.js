@@ -1198,6 +1198,7 @@ export const uiTexts = {
     // Home page (index.html)
     "index.page_title": { en: "Home - StructBX", es: "Inicio - StructBX" },
     "index.breadcrumb_tables": { en: "Tables", es: "Tablas" },
+    "index.search_label": { en: "Search tables", es: "Buscar tablas" },
     "index.search_placeholder": { en: "Search tables by name...", es: "Buscar tablas por nombre..." },
     "index.search_clear_title": { en: "Clear search", es: "Limpiar búsqueda" },
     "index.add_table_title": { en: "Add new table", es: "Añadir nueva tabla" },
@@ -1362,6 +1363,9 @@ export const uiTexts = {
     "table.modal_user": { en: "User", es: "Usuario" },
     "table.modal_delete_permission": { en: "Delete table permission", es: "Eliminar permiso de tabla" },
     "table.modal_confirm_delete_permission": { en: "Are you sure you want to delete this table permission:", es: "Seguro desea eliminar este permiso de tabla:" },
+    "table.settings_permissions_tab": { en: "Permissions", es: "Permisos" },
+    "table.settings_row_policies_tab": { en: "Policies", es: "Políticas" },
+    "table.settings_danger_tab": { en: "Danger zone", es: "Zona de riesgo" },
     "table.settings_delete_table": { en: "Delete table", es: "Eliminar tabla" },
     "table.settings_irreversible": { en: "This action cannot be undone:", es: "Esta acción no se puede deshacer:" },
     "table.settings_delete_btn": { en: "Delete table", es: "Eliminar tabla" },

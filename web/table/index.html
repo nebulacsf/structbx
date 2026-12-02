@@ -1026,10 +1026,29 @@
                                         </h5>
                                         <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                     </div>
+                                    <!-- Settings: section tabs -->
+                                    <div class="app-tabs" role="tablist" aria-label="Table settings" data-i18n-aria-label="table.modal_settings_title">
+                                        <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_general"
+                                                aria-controls="component_settings_general" aria-selected="true" tabindex="0"
+                                                data-tab="general" data-i18n="table.settings_general">General</button>
+                                        <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_metadata"
+                                                aria-controls="component_settings_metadata" aria-selected="false" tabindex="-1"
+                                                data-tab="metadata" data-i18n="table.settings_metadata">Metadata</button>
+                                        <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_permissions"
+                                                aria-controls="component_settings_permissions" aria-selected="false" tabindex="-1"
+                                                data-tab="permissions" data-i18n="table.settings_permissions_tab">Permissions</button>
+                                        <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_row_policies"
+                                                aria-controls="component_settings_row_policies" aria-selected="false" tabindex="-1"
+                                                data-tab="row_policies" data-i18n="table.settings_row_policies_tab">Policies</button>
+                                        <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_danger"
+                                                aria-controls="component_settings_general_delete" aria-selected="false" tabindex="-1"
+                                                data-tab="danger" data-i18n="table.settings_danger_tab">Danger zone</button>
+                                    </div>
+                                    <!-- /Settings: section tabs -->
                                     <div class="modal-body">
 
                                         <!-- Settings: General -->
-                                        <article id="component_settings_general" class="card p-4 bg-white mb-4">
+                                        <article id="component_settings_general" class="card p-4 bg-white mb-4 app-tab-panel is-active" data-tab-panel="general">
                                             <!-- Card header -->
                                             <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
                                                 <div class="flex-grow-1 align-self-center">
@@ -1104,7 +1123,7 @@
                                         <!-- /Settings: General -->
 
                                         <!-- Settings: Metadata -->
-                                        <article id="component_settings_metadata" class="card p-4 bg-white mb-4">
+                                        <article id="component_settings_metadata" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="metadata">
                                             <!-- Card header -->
                                             <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
                                                 <div class="flex-grow-1 align-self-center">
@@ -1134,7 +1153,7 @@
                                         <!-- /Settings: Metadata -->
 
                                         <!-- Settings: Permissions -->
-                                        <article id="component_settings_permissions" class="card p-4 bg-white mb-4">
+                                        <article id="component_settings_permissions" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="permissions">
                                             <!-- Card header -->
                                             <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
                                                 <div class="flex-grow-1 align-self-center">
@@ -1336,7 +1355,7 @@
                                         <!-- /Settings: Permissions: Delete -->
 
                                         <!-- Settings: Row Policies -->
-                                        <article id="component_settings_row_policies" class="card p-4 bg-white mb-4">
+                                        <article id="component_settings_row_policies" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="row_policies">
                                             <!-- Card header -->
                                             <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
                                                 <div class="flex-grow-1 align-self-center">
@@ -1377,7 +1396,7 @@
                                         <!-- /Settings: Row Policies -->
 
                                         <!-- Settings: General: Delete -->
-                                        <article id="component_settings_general_delete" class="card p-4 bg-white mb-4">
+                                        <article id="component_settings_general_delete" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="danger">
                                             <!-- Card header -->
                                             <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
                                                 <div class="flex-grow-1 align-self-center">
@@ -1398,8 +1417,10 @@
                                         </article>
                                         <!-- /Settings: General: Delete -->
 
-                                        <!-- Settings: Duplicate (#189) -->
-                                        <article id="component_settings_duplicate" class="card p-4 bg-white mb-4">
+                                        <!-- Settings: Duplicate (#189): bottom rows only while the
+                                             General tab is the active one, because the article
+                                             declares data-tab-panel="general" -->
+                                        <article id="component_settings_duplicate" class="card p-4 bg-white mb-4 app-tab-panel" data-tab-panel="general">
                                             <!-- Card header -->
                                             <header class="mb-4 px-4 py-2 primary-background rounded d-flex">
                                                 <div class="flex-grow-1 align-self-center">
