@@ -88,7 +88,8 @@ Open `https://localhost:3001` in your browser.
 
 ## Documentation
 
-Work in progress.
+- [Releasing StructBX](docs/RELEASING.md) — the step-by-step release procedure.
+- API reference and user guides are still work in progress.
 
 ## Contact
 

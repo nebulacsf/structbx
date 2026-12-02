@@ -11,6 +11,12 @@ env:
   BUILD_DIR: build-static
   INSTALL_PREFIX: /tmp/structbx-install
 
+# Pull request runs are cancelled when a new commit lands on the branch; release
+# builds (10-60 min) are never interrupted once they start.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-22.04

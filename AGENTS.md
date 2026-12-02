@@ -19,14 +19,18 @@
   `install`, `doxygen`, `web-deps`, `docker-image`, `docker-run`, `changelog`, `release-tag`, `version`.
   Overridable variables: `BUILD_DIR`, `RELEASE_DIR`, `BUILD_TYPE`, `BUILD_STATIC`, `JOBS`,
   `INSTALL_PREFIX`, `SUDO`, `VERSION`.
-- **Releasing** is a two step process driven by `release.sh` (git + awk only, no external tool):
-  1. `make changelog VERSION=X.Y.Z` — writes the `CHANGELOG.md` entry built from the commit
-     messages between the previous tag and `HEAD` (`DRY_RUN=1` only prints it).
-  2. Review the draft with `git diff CHANGELOG.md` and adjust the wording if needed.
-  3. `make release-tag VERSION=X.Y.Z` — commits `CHANGELOG.md` and creates the annotated tag
-     (`ASSUME_YES=1` skips the confirmation prompt).
-  Entries are grouped by commit type (`feat:`, `fix:`, `refactor:`, `doc:`, `chore:`), so commit
-  subjects must stay descriptive and issue references belong in a `Rel: #NNN` body line.
+- **Releasing** is documented step by step in `docs/RELEASING.md` — read it before
+  publishing. The parts an agent must not break:
+  - `release.sh` (git + awk only, no external tool) is driven through
+    `make changelog VERSION=X.Y.Z` and `make release-tag VERSION=X.Y.Z`. It writes the
+    `CHANGELOG.md` entry, commits it and creates the annotated tag; **it never pushes**.
+  - Entries are grouped by commit type (`feat:`, `fix:`, `refactor:`, `doc:`, `chore:`), so
+    commit subjects must stay descriptive and issue references belong in a `Rel: #NNN`
+    body line.
+  - The binary, the release assets and the Docker image are published only when the
+    GitHub Release is published (`release: published` for `cmake.yml` and `docker.yml`,
+    then `release.yml` on the `workflow_run` of `cmake.yml`). A pushed tag triggers
+    nothing.
 - **No in-source builds** — CMake enforces this (`cmake/build.cmake`).
 - **Run**: `make run` (or `make run-db-init` to initialize the schema)
 - **Port**: 3001 (HTTPS, configurable in YAML).
@@ -46,6 +50,7 @@
 - `Makefile` — central task runner for every workflow (deps, build, run, install, docs, docker, release)
 - `cmake/` — CMake modules (build, find_packages, version, source, install)
 - `conf/` — YAML config templates, DB schema (`db.sql`), SSL cert/key templates
+- `docs/` — `RELEASING.md` (the release procedure) plus Doxygen config and images
 - `.continue/rules/rules.md` — detailed coding standards (Allman style, Poco conventions, DB naming, commit format)
 
 ## Dependencies
