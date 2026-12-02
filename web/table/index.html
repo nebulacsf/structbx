@@ -577,26 +577,6 @@
                                         <div class="table-header" id="tableHeader">
                                             <div class="header-row" id="headerRow"></div>
                                         </div>
-                                        <!-- Batch actions bar -->
-                                        <div id="batchActionsBar" class="batch-actions-bar d-none">
-                                            <span class="batch-count" data-i18n-html="table.x_selected">
-                                                <span class="batch-count-num">0</span>
-                                                <span data-i18n="table.selected">selected</span>
-                                            </span>
-                                            <button class="btn btn-sm btn-dark-shadow batch-edit-mass" disabled data-i18n="table.edit_selected">
-                                                <i class="bi bi-pencil me-1"></i>Edit Selected
-                                            </button>
-                                            <button class="btn btn-sm btn-danger batch-delete-mass" disabled data-i18n="table.delete_selected">
-                                                <i class="bi bi-trash me-1"></i>Delete Selected
-                                            </button>
-                                            <button class="btn btn-sm btn-dark-shadow batch-copy" disabled data-i18n="table.copy_selected">
-                                                <i class="bi bi-files me-1"></i>Copy
-                                            </button>
-                                            <button class="btn btn-sm btn-link batch-clear" data-i18n="table.clear_selection">
-                                                Clear
-                                            </button>
-                                        </div>
-                                        <!-- /Batch actions bar -->
                                         <div class="table-body" id="tableBody"></div>
                                     </div>
                                 </div>
@@ -605,6 +585,29 @@
 
                             </div>
                             <!-- /Contents -->
+
+                            <!-- Batch actions bar: fixed to the viewport (tableData.css), so
+                                 it never takes part in the grid flow and the rows do not
+                                 shift when the selection changes. -->
+                            <div id="batchActionsBar" class="batch-actions-bar d-none">
+                                <span class="batch-count" role="status" aria-live="polite" data-i18n-html="table.x_selected">
+                                    <span class="batch-count-num">0</span>
+                                    <span data-i18n="table.selected">selected</span>
+                                </span>
+                                <button class="btn btn-sm btn-dark-shadow batch-edit-mass" disabled data-i18n="table.edit_selected">
+                                    <i class="bi bi-pencil me-1"></i>Edit Selected
+                                </button>
+                                <button class="btn btn-sm btn-danger batch-delete-mass" disabled data-i18n="table.delete_selected">
+                                    <i class="bi bi-trash me-1"></i>Delete Selected
+                                </button>
+                                <button class="btn btn-sm btn-dark-shadow batch-copy" disabled data-i18n="table.copy_selected">
+                                    <i class="bi bi-files me-1"></i>Copy
+                                </button>
+                                <button class="btn btn-sm btn-link batch-clear" data-i18n="table.clear_selection">
+                                    Clear
+                                </button>
+                            </div>
+                            <!-- /Batch actions bar -->
 
                         </article>
                         <!-- /Data: Read -->

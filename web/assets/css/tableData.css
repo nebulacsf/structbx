@@ -265,19 +265,32 @@
     outline-offset: -1px;
 }
 
-/* Batch actions bar */
+/* Batch actions bar
+   Fixed to the viewport instead of the grid flow: showing or hiding it never
+   moves the rows, and it stays reachable while the table scrolls. The z-index
+   sits above the sticky table header (10) and below the Bootstrap modal
+   backdrop (1050), so a modal always covers it. */
 #component_data_read .batch-actions-bar {
-    position: sticky;
-    top: var(--td-row-min-h);
-    z-index: 9;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+    width: fit-content;
+    max-width: min(46rem, calc(100vw - 2 * var(--space-4)));
+    margin-inline: auto;
+    z-index: calc(var(--z-sidebar) - 10);
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.5rem 1rem;
+    justify-content: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
     background: var(--batch-bar-bg);
-    border-bottom: 1px solid var(--batch-bar-border);
+    border: 1px solid var(--batch-bar-border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--elev-3);
     font-size: 0.875rem;
-    transition: opacity 0.2s;
+    animation: td-batch-bar-in var(--duration-fast) var(--ease);
 }
 
 #component_data_read .batch-actions-bar .batch-count {
@@ -286,9 +299,30 @@
     color: var(--td-header-color);
 }
 
+#component_data_read .batch-actions-bar .btn {
+    white-space: nowrap;
+}
+
 #component_data_read .batch-actions-bar .btn-link {
     text-decoration: none;
     font-size: 0.8rem;
+}
+
+@keyframes td-batch-bar-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #component_data_read .batch-actions-bar {
+        animation: none;
+    }
 }
 
 /* Batch edit modal: checkbox + field row */
@@ -334,6 +368,14 @@
     #component_data_read {
         --td-cell-py: 0.5rem;
         --td-cell-px: 0.75rem;
+    }
+    /* Full width bar on small screens so the buttons never get clipped. */
+    #component_data_read .batch-actions-bar {
+        bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+        max-width: calc(100vw - 2 * var(--space-3));
+        gap: var(--space-2);
+        padding: var(--space-2) var(--space-3);
+        font-size: 0.8rem;
     }
 }
 
