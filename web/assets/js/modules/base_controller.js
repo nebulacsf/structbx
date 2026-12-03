@@ -380,13 +380,16 @@ export class BaseController {
         this.table_data.readToLinkSelectionOptions(link_to_table, form)
         .then((response_data) => {
             try{
+                const i18n = window.structbxI18n;
+                const t = (key, params) => i18n ? i18n.t(key, params) : key;
+
                 // Add empty <option>
-                element.AddOption_('', '-- Ninguno --');
+                element.AddOption_('', t('base.none_option'));
 
                 // Verify status
-                if(response_data.status == 401) throw new Error(`No posee los permisos necesarios para acceder a <b>${column_name}</b>`);
-                if(response_data.status != 200) throw new Error(`Hubo un error al acceder a la columna enlazada <b>${column_name}</b>`);
-                if(response_data.body == undefined || response_data.body.data == undefined) throw new Error(`No se encontraron datos en la columna enlazada <b>${column_name}</b>`);
+                if(response_data.status == 401) throw new Error(t('base.linked_column_no_permission', {column_name: column_name}));
+                if(response_data.status != 200) throw new Error(t('base.linked_column_error', {column_name: column_name}));
+                if(response_data.body == undefined || response_data.body.data == undefined) throw new Error(t('base.linked_column_no_data', {column_name: column_name}));
 
                 // Add select or not selected <option>
                 for(let row of response_data.body.data)
@@ -457,16 +460,19 @@ export class BaseController {
         else
             promise = this.database_user.current(form);
         promise.then((response_data) => {
+            const i18n = window.structbxI18n;
+            const t = (key, params) => i18n ? i18n.t(key, params) : key;
+
             // Add empty <option>
-            element.AddOption_('', '-- Ninguno --');
+            element.AddOption_('', t('base.none_option'));
 
             try{
                 let tmp_options = [];
 
                 // Verify status
-                if(response_data.status == 401) throw new Error(`No posee los permisos necesarios para acceder a los usuarios de la base de datos`);
-                if(response_data.status != 200) throw new Error(`Hubo un error al acceder a los usuarios de la base de datos`);
-                if(response_data.body == undefined || response_data.body.data == undefined) throw new Error(`No se encontraron datos al consultar los usuarios de la base de datos`);
+                if(response_data.status == 401) throw new Error(t('base.db_users_no_permission'));
+                if(response_data.status != 200) throw new Error(t('base.db_users_error'));
+                if(response_data.body == undefined || response_data.body.data == undefined) throw new Error(t('base.db_users_no_data'));
 
                 // Add select or not selected <option>
                 for(let row of response_data.body.data){

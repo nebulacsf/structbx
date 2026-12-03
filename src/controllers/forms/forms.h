@@ -36,11 +36,11 @@ class StructBX::Controllers::Forms::Forms : public Tools::FunctionData
 
             void CheckPublicFormEnabled(StructBX::Functions::Action::Ptr action);
         };
-        struct VerifyLinkTableIsInMain : public Tools::FunctionData
+        struct VerifyLinkedTableReadable : public Tools::FunctionData
         {
-            VerifyLinkTableIsInMain(Tools::FunctionData& function_data);
+            VerifyLinkedTableReadable(Tools::FunctionData& function_data);
 
-            void CheckLinkTableIsInMain(StructBX::Functions::Action::Ptr action);
+            void CheckLinkedTableReadable(StructBX::Functions::Action::Ptr action);
         };
         struct CreateSystemUser 
         {

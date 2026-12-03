@@ -132,7 +132,13 @@ export class FormsController extends BaseController
 
                 new UIElementsCreator('#component_form_addData table tbody', data).Build_((row) =>
                 {
-                    if(row.identifier == "identifier" || row.column_type == ColumnType.CreatedDate || row.column_type == ColumnType.UpdatedDate)
+                    // Auto-managed columns are never requested to the visitor: the
+                    // current-user selector would be empty and, when required, it
+                    // blocks the submission forever
+                    if(row.identifier == "identifier"
+                        || row.column_type == ColumnType.CreatedDate
+                        || row.column_type == ColumnType.UpdatedDate
+                        || row.column_type == ColumnType.CurrentUser)
                         return undefined;
 
                     const column_type = ifUndefined(row.column_type, ColumnType.Text);

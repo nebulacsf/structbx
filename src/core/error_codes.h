@@ -184,6 +184,10 @@
 
 // Forms controller
 #define ERR_FORM_NOT_FOUND ERR_CODE("forms.cpp", "readForm", "validate_existence", "form_not_found")
+#define ERR_FORM_TABLE_ID_EMPTY ERR_CODE("forms.cpp", "readForm", "validate_input", "table_identifier_empty")
+#define ERR_FORM_LINK_REQUIRED ERR_CODE("forms.cpp", "readLinkedTableData", "validate_input", "link_origin_required")
+#define ERR_FORM_LINKED_TABLE_NOT_ALLOWED ERR_CODE("forms.cpp", "readLinkedTableData", "validate_link", "linked_table_not_allowed")
+#define ERR_FORM_REQUEST_FAILED ERR_CODE("forms.cpp", "readForm", "execute_request", "internal_request_failed")
 
 // Database users
 #define ERR_DBUSR_ID_EMPTY ERR_CODE("database_users.cpp", "modifyDatabaseUser", "validate_input", "user_id_empty")

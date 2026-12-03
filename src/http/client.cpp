@@ -98,11 +98,13 @@ void Client::SendHTTPRequest_()
         std::istream& is = session.receiveResponse(http_response);
         std::stringstream ss;
 		StreamCopier::copyStream(is, ss);
+
+        handler_executed_ = true;
         response_handler_(ss, http_request, http_response);
 	}
 	catch (Exception& exc)
 	{
-		Tools::OutputLogger::Error_(exc.displayText());
+		Tools::OutputLogger::Error_("Error on client.cpp on SendHTTPRequest_(): " + exc.displayText());
 		return;
 	}
 }
@@ -111,7 +113,10 @@ void Client::SendHTTPSRequest_()
 {
 	try
 	{
-        Net::initializeSSL();
+        // The SSL stack is initialized once by Core::SetupSettings_(). Calling
+        // Net::uninitializeSSL() per request tears it down while other threads
+        // are still negotiating a handshake, which makes the nested requests
+        // fail intermittently.
 		URI uri(uri_);
 		std::string path(uri.getPathAndQuery());
 		if (path.empty()) path = "/";
@@ -145,18 +150,18 @@ void Client::SendHTTPSRequest_()
         std::istream& is = session.receiveResponse(http_response);
         std::stringstream ss;
 		StreamCopier::copyStream(is, ss);
-        response_handler_(ss, http_request, http_response);
 
-        Net::uninitializeSSL();
+        handler_executed_ = true;
+        response_handler_(ss, http_request, http_response);
 	}
 	catch (SSLException& exc)
 	{
-		Tools::OutputLogger::Error_(exc.displayText());
+		Tools::OutputLogger::Error_("Error on client.cpp on SendHTTPSRequest_(): " + exc.displayText());
 		return;
 	}
 	catch (Exception& exc)
 	{
-		Tools::OutputLogger::Error_(exc.displayText());
+		Tools::OutputLogger::Error_("Error on client.cpp on SendHTTPSRequest_(): " + exc.displayText());
 		return;
 	}
 }

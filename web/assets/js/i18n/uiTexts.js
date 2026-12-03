@@ -1008,6 +1008,10 @@ export const uiTexts = {
         en: "Go to public form",
         es: "Ir al formulario público"
     },
+    "table_settings.public_form_advisory": {
+        en: "While this form is public, the display column of every table linked from its selection columns can be read by visitors to fill the options. The rest of those tables stays private.",
+        es: "Mientras este formulario sea público, la columna display de cada tabla enlazada desde sus columnas selection podrá ser leída por los visitantes para rellenar las opciones. El resto de esas tablas permanece privado."
+    },
     "table_settings.permission_created": {
         en: "Table permission created successfully.",
         es: "Permiso de tabla creado exitosamente."

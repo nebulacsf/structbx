@@ -861,7 +861,7 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
             table_columns->set_sql_code(
                 "SELECT " \
                     "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
-                    ",(SELECT name FROM tables WHERE id = fc.link_to) AS link_to_table_name " \
+                    ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
                     ",COALESCE(vc.visible, 1) AS visible " \
                     ",COALESCE(vc.position, fc.position) AS final_position " \
                 "FROM tables_columns fc " \
@@ -879,7 +879,7 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
             table_columns->set_sql_code(
                 "SELECT " \
                     "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
-                    ",(SELECT name FROM tables WHERE id = fc.link_to) AS link_to_table_name " \
+                    ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
                     ",1 AS visible " \
                     ",fc.position AS final_position " \
                 "FROM tables_columns fc " \
@@ -1146,16 +1146,19 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
             columns += ",_" + table_identifier->get()->ToString_() + "._structbx_column_colorHeader AS _structbx_column_colorHeader"; 
 
         // Get page
+        // The linked column reader cannot paginate, so it receives a larger page
+        // to fill the whole selection with the available options
         auto page = self.GetParameter_("page");
+        int page_size = from_link ? 500 : 20;
         int offset = 0;
-        std::string limit_query = " LIMIT 20 ";
+        std::string limit_query = " LIMIT " + std::to_string(page_size) + " ";
         if(page != self.get_parameters().end())
         {
             try
             {
                 // LIMIT M, N
-                offset = std::stoi(page->get()->ToString_()) * 20;
-                limit_query = " LIMIT " + std::to_string(offset) + ", 20";
+                offset = std::stoi(page->get()->ToString_()) * page_size;
+                limit_query = " LIMIT " + std::to_string(offset) + ", " + std::to_string(page_size);
             }
             catch(std::exception&){StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/data.cpp: Page parameter is not an integer");}
         }

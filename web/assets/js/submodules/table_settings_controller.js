@@ -104,6 +104,8 @@ export class TableSettingsController extends BaseController{
 
         dom.bind(document, 'submit', '#component_settings_general form', e => this.modifySettings(e));
 
+        dom.bind(document, 'change', '#component_settings_general select[name="public_form"]', e => this.togglePublicFormAdvisory());
+
         dom.bind(document, 'click', '#component_settings_general_delete .delete', e => {
             e.preventDefault();
             this.preDeleteTable();
@@ -206,7 +208,19 @@ export class TableSettingsController extends BaseController{
             `);
 
             this.populateColumnDisplaySelect(table_identifier, row.id_column_display, row);
+            this.togglePublicFormAdvisory();
         });
+    }
+
+    // Linked tables of a public form expose their display column to anonymous
+    // visitors, so the advisory is only shown while the form is public (#public_form)
+    togglePublicFormAdvisory(){
+        const advisory = dom.qs('#component_settings_general .app-field__hint[data-i18n="table_settings.public_form_advisory"]');
+        if(!advisory)
+            return;
+
+        const is_public = dom.value('#component_settings_general select[name="public_form"]') == '1';
+        advisory.classList.toggle('d-none', !is_public);
     }
 
     // Builds the machine readable description of the table (#178). It is

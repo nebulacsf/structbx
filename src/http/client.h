@@ -84,6 +84,7 @@ class StructBX::HTTP::Client
             return var;
         }
         ClientResponseFunction get_response_handler() const { return response_handler_; }
+        bool get_handler_executed() const { return handler_executed_; }
         HTMLForm& get_form()
         {
             auto& var = form_;
@@ -118,6 +119,7 @@ class StructBX::HTTP::Client
         std::vector<HTTP::Header> headers_;
         std::vector<HTTP::Cookie> cookies_;
         ClientResponseFunction response_handler_;
+        bool handler_executed_ = false;
         Context::Ptr ssl_context_;
         HTMLForm form_;
 };

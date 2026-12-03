@@ -20,7 +20,8 @@ void SessionsManager::ReadSessions_()
 {
     try
     {
-        mutex_.lock();
+        std::lock_guard<std::mutex> lock(mutex_);
+
         // Setting up the action
             Functions::Action action{"SessionsManager::ReadSessions_"};
             action.set_custom_error("Sessions not found.");
@@ -29,7 +30,6 @@ void SessionsManager::ReadSessions_()
         // Query process
             if(!action.Work_())
             {
-                mutex_.unlock();
                 Tools::OutputLogger::Error_("Error on sessions_manager.cpp on ReadSessions_(): " + action.get_custom_error());
                 return;
             }
@@ -42,11 +42,7 @@ void SessionsManager::ReadSessions_()
                 auto max_age = row->ExtractField_("max_age");
 
                 if(identifier->IsNull_() || path->IsNull_() || id_user->IsNull_() || max_age->IsNull_())
-                {
-                    mutex_.unlock();
                     throw std::runtime_error("Error to get results, ExtractField_ return a nullptr object.");
-                    return;
-                }
 
                 Sessions::Session new_session;
                 new_session.set_id(identifier->String_());
@@ -57,17 +53,14 @@ void SessionsManager::ReadSessions_()
                 sessions_.emplace(identifier->String_(), std::move(new_session));
 
             }
-        mutex_.unlock();
     }
     catch(MySQL::MySQLException& error)
     {
-        mutex_.unlock();
         Tools::OutputLogger::Error_("Error on sessions_manager.cpp on ReadSessions_(): " + std::string(error.message()));
         return;
     }
     catch(std::exception& error)
     {
-        mutex_.unlock();
         Tools::OutputLogger::Error_("Error on sessions_manager.cpp on ReadSessions_(): " + std::string(error.what()));
         return;
     }
@@ -81,16 +74,21 @@ StructBX::Sessions::Session& SessionsManager::CreateSession_(std::string id_user
     new_session.set_max_age(max_age);
 
     std::string id;
-    while(true)
     {
-        id = new_session.get_id();
-        if(SessionExists_(id))
-            new_session.GenerateNewSessionID_();
-        else
-            break;
-    }
+        // The sessions map is shared by every request thread
+        std::lock_guard<std::mutex> lock(mutex_);
 
-    sessions_.emplace(id, std::move(new_session));
+        while(true)
+        {
+            id = new_session.get_id();
+            if(SessionExists_(id))
+                new_session.GenerateNewSessionID_();
+            else
+                break;
+        }
+
+        sessions_.emplace(id, std::move(new_session));
+    }
 
     // Save in DB
     try
@@ -116,15 +114,19 @@ StructBX::Sessions::Session& SessionsManager::CreateSession_(std::string id_user
         Tools::OutputLogger::Error_("Error on sessions_manager.cpp on CreateSession_(): " + std::string(error.message()));
     }
 
+    std::lock_guard<std::mutex> lock(mutex_);
     return sessions_.at(id);
 }
 
 void SessionsManager::DeleteSession_(std::string id)
 {
-    if(sessions_.find(id) == sessions_.end())
-        return;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if(sessions_.find(id) == sessions_.end())
+            return;
 
-    sessions_.erase(id);
+        sessions_.erase(id);
+    }
 
     try
     {

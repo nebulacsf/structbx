@@ -323,6 +323,22 @@ export const errorCodes = {
         en: "Form not found.",
         es: "Formulario no encontrado."
     },
+    "forms.cpp:readForm:validate_input:table_identifier_empty": {
+        en: "The table identifier is required.",
+        es: "El identificador de la tabla es obligatorio."
+    },
+    "forms.cpp:readLinkedTableData:validate_input:link_origin_required": {
+        en: "This endpoint is only available for linked column data.",
+        es: "Este endpoint solo está disponible para datos de columnas enlazadas."
+    },
+    "forms.cpp:readLinkedTableData:validate_link:linked_table_not_allowed": {
+        en: "The linked table is not available on this form.",
+        es: "La tabla enlazada no está disponible en este formulario."
+    },
+    "forms.cpp:readForm:execute_request:internal_request_failed": {
+        en: "The form could not be processed.",
+        es: "No se pudo procesar el formulario."
+    },
 
     // Action/Function
     "action.cpp:Work_:execute_action:action_failed": {
