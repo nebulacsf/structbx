@@ -159,8 +159,8 @@
     /* Selection & batch */
     --td-selected-row-bg: rgba(90, 171, 255, 0.14);
     --td-selected-row-border: var(--accent);
-    --td-selected-cell-bg: rgba(61, 220, 151, 0.16);
-    --td-selected-cell-border: var(--success);
+    --td-selected-cell-bg: rgba(90, 171, 255, 0.14);
+    --td-selected-cell-border: var(--accent);
     --batch-bar-bg: var(--surface-1);
     --batch-bar-border: var(--border-subtle);
 
@@ -344,8 +344,8 @@
     /* Selection & batch */
     --td-selected-row-bg: rgba(28, 98, 214, 0.08);
     --td-selected-row-border: var(--accent);
-    --td-selected-cell-bg: rgba(18, 128, 92, 0.10);
-    --td-selected-cell-border: var(--success);
+    --td-selected-cell-bg: rgba(28, 98, 214, 0.08);
+    --td-selected-cell-border: var(--accent);
     --batch-bar-bg: #f7f9fb;
     --batch-bar-border: var(--border-subtle);
 

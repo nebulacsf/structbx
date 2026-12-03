@@ -95,7 +95,7 @@
 
 #component_data_read .header-cell,
 #component_data_read .data-cell {
-    flex: 0 0 auto !important; 
+    flex: 0 0 auto !important;
     flex-grow: 0 !important;
     flex-shrink: 0 !important;
 }
@@ -280,11 +280,11 @@
 }
 
 /* Selected row highlight */
-#component_data_read .data-row.selected {
+/*#component_data_read .data-row.selected {
     background: var(--td-selected-row-bg);
     outline: 1px solid var(--td-selected-row-border);
     outline-offset: -1px;
-}
+}*/
 
 /* Batch actions bar
    Fixed to the viewport instead of the grid flow: showing or hiding it never
