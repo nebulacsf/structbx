@@ -158,6 +158,27 @@
     transition: background var(--duration-fast) var(--ease);
 }
 
+/* Rows inserted or rebuilt by a reload fade in instead of popping, so adding
+   a record no longer looks like a full table repaint. */
+#component_data_read .data-row.row-entering {
+    animation: td-row-in var(--duration-fast) var(--ease);
+}
+
+@keyframes td-row-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #component_data_read .data-row.row-entering {
+        animation: none;
+    }
+}
+
 /* Data cells */
 #component_data_read .data-cell {
     flex: 0 0 auto;

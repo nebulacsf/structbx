@@ -43,6 +43,13 @@ export class DataController extends BaseController{
         this.data_read_page = 1;
         this.data_read_limit = 20;
         this.data_read_page_end = false;
+        // Signature (outerHTML) of every rendered row, keyed by record
+        // identifier. A reload reuses the nodes that did not change instead of
+        // rebuilding the whole table.
+        this._renderedRowMarkup = new Map();
+        // Context of the rendered table, used to detect a table or view change.
+        this._renderedTableIdentifier = '';
+        this._renderedViewIdentifier = '';
         this.users_in_database = {};
         this.read_mutex = false;
         this.selectedRecords = new Set();
@@ -553,6 +560,10 @@ export class DataController extends BaseController{
         // Clear previous data
         dom.empty('#component_data_read #headerRow');
         dom.empty('#component_data_read #tableBody');
+        // A hard reset never keeps old signatures behind. The table/view
+        // context is not reset here: clear() also runs in the middle of a hard
+        // reload, where the context was already updated.
+        this._renderedRowMarkup.clear();
         this._clearCellSelection();
         this._updateRecordsCounter();
     }
@@ -707,10 +718,152 @@ export class DataController extends BaseController{
         return elements;
     }
 
-    getPath = (reload) => {
-        if(reload)
+    // Builds the row element of a record outside the DOM, so it can be compared
+    // with the rendered one before touching the table.
+    _createRowNode_(response_data, row){
+        const elements = this.createRow(response_data, row);
+        // The record color is cached in the row so the batch edit can keep it
+        // without one request per selected record (#186).
+        return new UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}" data-color-header="${this._rowColorHeader(row)}"></div>`, elements).Pack_();
+    }
+
+    // Applies the fetched records to the body: rows whose markup did not change
+    // keep their existing node, so a reload does not repaint them. In append
+    // mode (infinite scroll) the rows already on screen are left untouched and
+    // the new page is added at the end.
+    _reconcileRows_(response_data, rows, append = false){
+        const body = dom.qs('#component_data_read #tableBody');
+        if(!body)
+            return;
+
+        const desired = [];
+        for(const row of rows){
+            const identifier = String(row.identifier);
+            const candidate = this._createRowNode_(response_data, row);
+            if(!candidate)
+                continue;
+
+            const markup = candidate.outerHTML;
+            const current = document.getElementById(identifier);
+
+            if(current && this._renderedRowMarkup.get(identifier) === markup){
+                // Unchanged: the existing node keeps its checkbox state, its
+                // images and its position.
+                if(!append)
+                    desired.push(current);
+                continue;
+            }
+
+            if(current)
+                current.replaceWith(candidate);
+
+            // Selection is re-applied on the nodes that had to be rebuilt.
+            if(this.selectedRecords.has(identifier)){
+                candidate.classList.add('selected');
+                const cb = dom.qs('.row-selector', candidate);
+                if(cb) cb.checked = true;
+            }
+
+            // A brand new row fades in; a replaced one is already on screen.
+            if(!current){
+                candidate.classList.add('row-entering');
+                candidate.addEventListener('animationend', () => candidate.classList.remove('row-entering'), {once: true});
+                if(append)
+                    body.appendChild(candidate);
+            }
+
+            this._renderedRowMarkup.set(identifier, markup);
+            if(!append)
+                desired.push(candidate);
+        }
+
+        if(!append)
+            this._reorderBody_(desired);
+
+        // Keep the signature map in sync with the rows the body actually holds.
+        const rendered = new Set();
+        for(const child of body.children){
+            const identifier = child.getAttribute('identifier');
+            if(identifier != null)
+                rendered.add(identifier);
+        }
+        for(const identifier of [...this._renderedRowMarkup.keys()]){
+            if(!rendered.has(identifier))
+                this._renderedRowMarkup.delete(identifier);
+        }
+    }
+
+    // Moves the body children into the requested order with the fewest possible
+    // insertions. Moving a node preserves its state, unlike recreating it.
+    _reorderBody_(nodes){
+        const body = dom.qs('#component_data_read #tableBody');
+        if(!body)
+            return;
+
+        let previous = null;
+        for(const node of nodes){
+            const next = previous ? previous.nextElementSibling : body.firstElementChild;
+            if(next !== node)
+                body.insertBefore(node, next);
+            previous = node;
+        }
+    }
+
+    // Removes the skeleton rows rendered while a page is being fetched.
+    _removePlaceholders_(){
+        const body = dom.qs('#component_data_read #tableBody');
+        if(body){
+            for(const child of [...body.children]){
+                if(child.getAttribute('identifier') == null && child.classList.contains('data-row'))
+                    child.remove();
+            }
+        }
+
+        // The header skeletons live next to the real header cells, so they are
+        // the children that are not a .header-cell.
+        const header = dom.qs('#component_data_read #headerRow');
+        if(header){
+            for(const child of [...header.children]){
+                if(!child.classList.contains('header-cell'))
+                    child.remove();
+            }
+        }
+    }
+
+    // Removes the rows that are not part of the current result set.
+    _removeStaleRows_(valid_identifiers){
+        const body = dom.qs('#component_data_read #tableBody');
+        if(!body)
+            return;
+
+        for(const child of [...body.children]){
+            const identifier = child.getAttribute('identifier');
+            if(identifier == null || valid_identifiers.has(identifier))
+                continue;
+            child.remove();
+            this._renderedRowMarkup.delete(identifier);
+        }
+    }
+
+
+    // `page` is the 0-based page index understood by the backend. Page 0 omits
+    // the parameter, which is the same as asking for the first page.
+    getPath = (page = 0) => {
+        if(page < 1)
             return "";
-        return `&page=${this.data_read_page}`;
+        return `&page=${page}`;
+    }
+
+    // True when the table or the view changed since the body was rendered: the
+    // header belongs to the previous dataset, so it must be rebuilt.
+    _contextChanged_(){
+        const table_identifier = this.getTableIdentifier() || '';
+        const view_identifier = this.getViewIdentifier() || '';
+        // Nothing rendered yet, the first load always renders everything.
+        if(this._renderedTableIdentifier === '')
+            return false;
+        return table_identifier !== this._renderedTableIdentifier
+            || view_identifier !== this._renderedViewIdentifier;
     }
 
     getBodyData = (response_data) => {
@@ -724,7 +877,7 @@ export class DataController extends BaseController{
         this.read_mutex = false;
     }
 
-    read = (reload = false) => {
+    read = (reload = false, options = {}) => {
         try{
             // Verify mutex
             if(this.read_mutex)
@@ -739,93 +892,79 @@ export class DataController extends BaseController{
                 return;
             }
 
-            if(reload){
-                this.data_read_page = 1;
-                this.clear();
-                this.setupPlaceholders();
+            // A table or view change rebuilds the header, so it always needs a
+            // hard reset even when the caller asked for a soft reload.
+            const hard = (options && options.hard === true) || this._contextChanged_();
+
+            // Page indexes to request. A reload refreshes every page that was
+            // already loaded, the infinite scroll asks only for the next one.
+            // The backend uses a fixed page size, so one request per page.
+            const page_indexes = [];
+            if(hard)
+                page_indexes.push(0);
+            else if(reload){
+                for(let i = 0, total = Math.max(1, this.data_read_page); i < total; i++)
+                    page_indexes.push(i);
             }
+            else
+                // The infinite scroll continues after the last rendered record.
+                // With an empty body (only skeletons or nothing at all) the
+                // first page is the correct one.
+                page_indexes.push(dom.qs('#component_data_read #tableBody .data-row[identifier]') ? this.data_read_page : 0);
 
-            // Get path
-            const path = this.getPath(reload);
+            if(hard)
+                this.clear();
 
-            // Request
-            this.tableData.readAll(this.getTableIdentifier(), this.getViewIdentifier(), path)
-            .then((response_data) => {
-                // Get data
-                let data = this.getBodyData(response_data);
+            // Skeletons are only rendered when the body has nothing to show: a
+            // soft reload keeps the current rows on screen until the new ones
+            // are reconciled.
+            const body = dom.qs('#component_data_read #tableBody');
+            if(!body || body.children.length < 1)
+                this.setupPlaceholders();
 
-                // Clean
-                dom.empty('#component_data_read .notifications');
-                if(reload)
-                    this.clear();
+            // A soft reload keeps the scroll position: recreating the rows
+            // collapses the container and jumps back to the top.
+            const wrapper = dom.qs('#component_data_read .dynamic-table-wrapper');
+            const scroll_top = (!hard && wrapper) ? wrapper.scrollTop : 0;
 
-                // Manage response
-                const result = new ResponseManager(response_data, '#component_data_read .notifications', 'target.data_read');
-                if(!result.Verify_()){
-                    this.freeMutex();
-                    return;
-                }
+            const responses = [];
 
-                // Load cached column widths before rendering headers and rows
-                this._loadColumnWidths();
+            const fetch_page = (position) => {
+                // Get path
+                const path = this.getPath(page_indexes[position]);
 
-                // Results elements creator (Columns)
-                const header_row = dom.qs('#component_data_read #headerRow');
-                if(header_row && header_row.innerHTML === '' && response_data.body.columns_meta != undefined){
-                    this.table.read(this.getTableIdentifier()).then((table_response) => {
-                        let id_column_display = '';
-                        if(table_response.body && table_response.body.data && table_response.body.data.length > 0){
-                            id_column_display = table_response.body.data[0].id_column_display || '';
-                        }
-                        this.createColumn(response_data, id_column_display);
-                    });
-                }
+                // Request
+                this.tableData.readAll(this.getTableIdentifier(), this.getViewIdentifier(), path)
+                .then((response_data) => {
+                    // Clean
+                    dom.empty('#component_data_read .notifications');
 
-                // No end of results
-                this.data_read_page_end = false;
-
-                // Verify if results is lower than limit (data end reached)
-                if(data.length < this.data_read_limit)
-                    this.data_read_page_end = true;
-
-                // Handle zero results
-                if(data.length < 1){
-                    // End of results reached
-                    this.data_read_page_end = true;
-                    this.freeMutex();
-                    return;
-                }
-
-                // Results elements creator (Rows)
-                new UIElementsCreator('#component_data_read #tableBody', data).Build_((row) => {
-                    // Create rows
-                    const elements = this.createRow(response_data, row);
-                    // The record color is cached in the row so the batch edit can
-                    // keep it without one request per selected record (#186).
-                    return new UIElementsPackage(`<div id="${row.identifier}" class="data-row" identifier="${row.identifier}" data-color-header="${this._rowColorHeader(row)}"></div>`, elements).Pack_();
-                });
-
-                // Restore selection state for existing rows
-                for(const id of this.selectedRecords){
-                    const row = document.getElementById(id);
-                    if(row){
-                        row.classList.add('selected');
-                        const cb = dom.qs('.row-selector', row);
-                        if(cb) cb.checked = true;
+                    // Manage response
+                    const result = new ResponseManager(response_data, '#component_data_read .notifications', 'target.data_read');
+                    if(!result.Verify_()){
+                        this.freeMutex();
+                        return;
                     }
-                }
 
-                // Row numbering and records counter (#175 / #179)
-                this._refreshRowNumbers();
-                this._updateRecordsCounter();
+                    const data = this.getBodyData(response_data);
+                    responses.push({response_data, data});
 
-                // Next page if not reload
-                if(!reload)
-                    this.data_read_page++;
+                    // A short page means the dataset ended, so the requested
+                    // range stops there.
+                    if(data.length >= this.data_read_limit && position + 1 < page_indexes.length)
+                        fetch_page(position + 1);
+                    else
+                        this._commitRead_(reload, hard, responses, wrapper, scroll_top, page_indexes);
+                })
+                .catch(() => {
+                    // Free mutex
+                    this.freeMutex();
 
-                // Free mutex
-                this.freeMutex();
-            });
+                    new Notification('ERROR').Show_(window.structbxI18n ? window.structbxI18n.t('data.error_occurred') : 'An error occurred.');
+                });
+            };
+
+            fetch_page(0);
         } catch(error) {
             // Free mutex
             this.freeMutex();
@@ -834,6 +973,92 @@ export class DataController extends BaseController{
             return;
         }
     };
+
+    // Applies the pages fetched by read() to the table. Rows that did not change
+    // keep their node, so a reload no longer repaints the whole body.
+    _commitRead_(reload, hard, responses, wrapper, scroll_top, page_indexes = []){
+        // Load cached column widths before rendering headers and rows
+        this._loadColumnWidths();
+
+        const response_data = responses.length > 0 ? responses[0].response_data : undefined;
+
+        // Merge every fetched page into a single row list.
+        let data = [];
+        let last_page_full = false;
+        for(const entry of responses){
+            data = data.concat(entry.data);
+            last_page_full = entry.data.length >= this.data_read_limit;
+        }
+
+        // The end of the dataset is only known when a page came back short.
+        this.data_read_page_end = !last_page_full;
+
+        // The skeletons of the first load are always replaced by real content.
+        this._removePlaceholders_();
+
+        // Results elements creator (Columns): the header is built only when it
+        // has no real cells yet, which happens on a first load or after a hard
+        // reset. A soft reload keeps the header it already has.
+        const header_row = dom.qs('#component_data_read #headerRow');
+        if(header_row && !dom.qs('.header-cell', header_row) && response_data && response_data.body.columns_meta != undefined){
+            this.table.read(this.getTableIdentifier()).then((table_response) => {
+                let id_column_display = '';
+                if(table_response.body && table_response.body.data && table_response.body.data.length > 0){
+                    id_column_display = table_response.body.data[0].id_column_display || '';
+                }
+                this.createColumn(response_data, id_column_display);
+            });
+        }
+
+        // Rows that are no longer part of the result set (deleted or filtered
+        // out) leave the body. The infinite scroll only appends a new page, so
+        // nothing is removed in that route.
+        const append = !reload && !hard;
+
+        if(!append){
+            const identifiers = new Set(data.map(row => String(row.identifier)));
+            this._removeStaleRows_(identifiers);
+        }
+
+        // Row and column indexes of the cell selection are stale after a reload.
+        if(reload && !hard)
+            this._clearCellSelection();
+
+        // Results elements creator (Rows): only new or changed rows are painted.
+        if(data.length > 0)
+            this._reconcileRows_(response_data, data, append);
+
+        // Selection may hold records that are gone from the result set; the
+        // batch actions must only count rows that are still on screen.
+        if(!append){
+            for(const identifier of [...this.selectedRecords]){
+                if(!document.getElementById(identifier))
+                    this.selectedRecords.delete(identifier);
+            }
+        }
+
+        // Context of what is now rendered, so the next read can tell whether the
+        // table or the view changed.
+        this._renderedTableIdentifier = this.getTableIdentifier() || '';
+        this._renderedViewIdentifier = this.getViewIdentifier() || '';
+
+        // Row numbering and records counter (#175 / #179)
+        this._refreshRowNumbers();
+        this._updateRecordsCounter();
+        this.updateBatchActions();
+
+        // Restore the scroll position of a soft reload.
+        if(scroll_top > 0 && wrapper)
+            wrapper.scrollTop = scroll_top;
+
+        // Pagination state for the infinite scroll: the next request continues
+        // right after the last page that was fetched.
+        const last_page = page_indexes.length > 0 ? page_indexes[page_indexes.length - 1] : 0;
+        this.data_read_page = last_page + 1;
+
+        // Free mutex
+        this.freeMutex();
+    }
 
     updateRow(row_identifier){
         try{
@@ -857,22 +1082,29 @@ export class DataController extends BaseController{
                 if(response_data.body.data.length < 1)
                     return;
 
-                // Results elements creator (Rows)
-                const elements = this.createRow(response_data, response_data.body.data[0]);
-
                 // Update row
                 const row = document.getElementById(row_identifier);
                 if(row){
-                    dom.setHTML(row, '');
-                    dom.appendHTML(row, elements.join(''));
-                    row.setAttribute('data-color-header', this._rowColorHeader(response_data.body.data[0]));
+                    const candidate = this._createRowNode_(response_data, response_data.body.data[0]);
+                    if(!candidate)
+                        return;
 
-                    // Preserve selected state after update
+                    // The signature is taken before the selection classes are
+                    // applied, so it matches the markup a later reload builds.
+                    const markup = candidate.outerHTML;
+
+                    // Selection is re-applied on the new node.
                     if(this.selectedRecords.has(row_identifier)){
-                        row.classList.add('selected');
-                        const cb = dom.qs('.row-selector', row);
+                        candidate.classList.add('selected');
+                        const cb = dom.qs('.row-selector', candidate);
                         if(cb) cb.checked = true;
                     }
+
+                    row.replaceWith(candidate);
+
+                    // The signature keeps the reconciliation from repainting a
+                    // row that was just updated.
+                    this._renderedRowMarkup.set(String(row_identifier), markup);
 
                     this._refreshRowNumbers();
                     this._updateRecordsCounter();
@@ -966,12 +1198,15 @@ export class DataController extends BaseController{
                     // need to move to a different sort position. Force a full
                     // reload to keep the view consistent.
                     if(reload || (updates.length > 0 && this._viewHasFilterOrSort())) {
-                        this.deselectAll();
+                        // The reload reconciles the rows in place, so the
+                        // selection and the scroll position survive a change
+                        // coming from the long-poll.
                         this.read(true);
                     } else {
                         for(const id of deletes){
                             const row = document.getElementById(id);
                             if(row) row.remove();
+                            this._renderedRowMarkup.delete(String(id));
                             this.selectedRecords.delete(id);
                         }
                         for(const id of updates)

@@ -105,7 +105,9 @@ export class ViewsController extends BaseController{
         this.columns_controller.read();
         this.filters_controller.read();
         this.sorts_controller.read();
-        this.data_controller.read(true);
+        // The columns may have changed, so the header has to be rebuilt: this
+        // route keeps the hard reset, unlike the data-only refreshes.
+        this.data_controller.read(true, {hard: true});
     }
     refreshData(){
         this.data_controller.read(true);
