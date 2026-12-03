@@ -11,6 +11,7 @@ import { Session } from '../models/Session.js';
 import { TableData } from '../models/TableData.js';
 import { DatabaseUser } from '../models/DatabaseUser.js';
 import { Table } from '../models/Table.js';
+import { Favorite } from '../models/Favorite.js';
 import { getUrlSearchParam } from '../core/utils.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
@@ -38,6 +39,29 @@ export class BaseController {
         this.table_data = new TableData;
         this.database_user = new DatabaseUser;
         this.table = new Table;
+        this.favorite = new Favorite;
+
+        // Favorites are global to the instance and cached per page so the
+        // render order and the star state never wait for a second request.
+        this.favorites = {
+            table: new Set()
+            ,database: new Set()
+        };
+        this.favorites_loaded = false;
+
+        // Last payload of each list, so re-rendering never needs another
+        // request (the favorite toggle only changes the order and the star).
+        this.tables_rows_ = null;
+        this.databases_rows_ = null;
+
+        // Reentrancy guards: two overlapping reads of the same region would
+        // nest ElementState instances and one of them would leave its spinner
+        // on screen for good.
+        this.sidebar_tables_loading_ = false;
+        this.databases_selector_loading_ = false;
+        this.read_tables_loading_ = false;
+        this.tables_permissions_loaded_ = false;
+        this.tables_permissions_request_ = null;
 
         this.notification = {
             warning: new Notification('WARNING')
@@ -58,13 +82,13 @@ export class BaseController {
     build(){
 
     }
-    
+
     bindEvents(){
         dom.bind(document, 'click', '#logout-button', (e) => {
             e.preventDefault();
             this.logout();
         });
-        
+
         dom.bind(document, 'click', '.go-button', (e) => {
             e.preventDefault();
             const path = e.delegateTarget.getAttribute('go-path');
@@ -102,6 +126,175 @@ export class BaseController {
             dom.empty('#component_tables_add .notifications');
             showModal('#component_tables_add');
         });
+
+        // Pin / unpin a table or a database. The star is a sibling of the link,
+        // so the click never navigates and never reaches the delegated handlers
+        // of the sidebar lists.
+        dom.bind(document, 'click', '[data-favorite-kind]', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            this.toggleFavorite_(e.delegateTarget);
+        });
+    }
+
+    // ── Favorites ───────────────────────────────────────────────────────────
+    //
+    // Favorites are global to the instance and only change the presentation:
+    // the lists are sorted with the favorites first and the star is filled.
+    // The state is cached on the controller because readDatabasesSelector and
+    // readSidebarTables render after an asynchronous read.
+
+    readFavorites_(){
+        if(this.favorites_loaded)
+            return Promise.resolve(this.favorites);
+
+        // Silent on purpose: a group without the favorites permission must keep
+        // the lists working, so a failed read only means "no favorites yet" and
+        // never an error toast on every page load.
+        return this.favorite.read().then((response_data) => {
+            if(response_data.status == 200 && response_data.body && response_data.body.data)
+            {
+                for(const row of response_data.body.data)
+                {
+                    const kind = row.kind;
+                    const target = row.target_identifier;
+                    if(this.favorites[kind] instanceof Set && target)
+                        this.favorites[kind].add(target);
+                }
+            }
+
+            this.favorites_loaded = true;
+            return this.favorites;
+        }).catch(() => {
+            this.favorites_loaded = true;
+            return this.favorites;
+        });
+    }
+
+    isFavorite_(kind, target){
+        const set = this.favorites[kind];
+        return set instanceof Set ? set.has(target) : false;
+    }
+
+    // Stable sort: the favorites go first and the relative order of both groups
+    // is preserved, so the order returned by the API stays visible inside each.
+    sortFavoritesFirst_(rows, kind){
+        if(!Array.isArray(rows))
+            return rows;
+
+        const favorites = [];
+        const rest = [];
+        for(const row of rows)
+        {
+            if(this.isFavorite_(kind, row.identifier))
+                favorites.push(row);
+            else
+                rest.push(row);
+        }
+
+        return favorites.concat(rest);
+    }
+
+    toggleFavorite_(button){
+        const kind = button.getAttribute('data-favorite-kind');
+        const target = button.getAttribute('data-favorite-target');
+        if(!kind || !target || !(this.favorites[kind] instanceof Set))
+            return;
+
+        const was_favorite = this.isFavorite_(kind, target);
+        const request = was_favorite
+            ? this.favorite.remove(kind, target)
+            : this.favorite.add(kind, target);
+
+        // The UI follows the click immediately and is reverted if the server
+        // rejects it, so the toggle never feels laggy.
+        this.applyFavoriteState_(kind, target, !was_favorite);
+
+        request.then((response_data) => {
+            const result = new ResponseManager(response_data, '');
+            if(!result.Verify_())
+            {
+                this.applyFavoriteState_(kind, target, was_favorite);
+                return;
+            }
+
+            if(was_favorite)
+                this.favorites[kind].delete(target);
+            else
+                this.favorites[kind].add(target);
+
+            // The pinned item must move to the top of its list right away, so
+            // the visible lists are rendered again with the new order.
+            this.onFavoriteChanged_(kind, target);
+        });
+    }
+
+    // Repaints the lists already present in the page from the cached payload:
+    // no request and no ElementState, so a toggle cannot leave a spinner behind.
+    onFavoriteChanged_(kind){
+        if(kind === 'database')
+        {
+            if(this.databases_rows_ && dom.qs('#component_sidebar_databases'))
+                this.renderDatabasesSelector_(this.databases_rows_);
+            return;
+        }
+
+        if(!this.tables_rows_)
+            return;
+
+        if(dom.qs('#component_sidebar_tables'))
+            this.renderSidebarTables_(this.tables_rows_);
+
+        if(dom.qs('#component_tables_read') && typeof this.renderTables_ === 'function')
+            this.renderTables_(this.tables_rows_);
+    }
+
+    // Divider between the pinned group and the rest of a sidebar list.
+    favoritesSeparator_(){
+        return '<div class="sidebar-favorites-separator" role="separator"></div>';
+    }
+
+    // Star markup shared by the three lists. It is always a sibling of the
+    // link, never a child: the links wrap the whole card or row and a nested
+    // interactive element would break both the HTML and the delegated clicks.
+    favoriteButton_(kind, target, extra_class = ''){
+        const is_favorite = this.isFavorite_(kind, target);
+        const label = window.structbxI18n.t(is_favorite ? 'favorite.remove' : 'favorite.add');
+
+        return `
+            <button type="button" class="favorite-toggle${extra_class ? ' ' + extra_class : ''}${is_favorite ? ' is-favorite' : ''}"
+                    data-favorite-kind="${kind}" data-favorite-target="${target}"
+                    aria-pressed="${is_favorite ? 'true' : 'false'}"
+                    title="${label}" aria-label="${label}">
+                <i class="bi ${is_favorite ? 'bi-star-fill' : 'bi-star'}"></i>
+            </button>
+        `;
+    }
+
+    // Mirrors the state on every element that points to the same target: the
+    // same table can be listed as a card and as a sidebar row at once.
+    applyFavoriteState_(kind, target, is_favorite){
+        const selector = `[data-favorite-kind="${kind}"][data-favorite-target="${target}"]`;
+
+        for(const button of dom.qsa(selector))
+        {
+            dom.toggleClass(button, 'is-favorite', is_favorite);
+            button.setAttribute('aria-pressed', is_favorite ? 'true' : 'false');
+            button.setAttribute('title', window.structbxI18n.t(is_favorite ? 'favorite.remove' : 'favorite.add'));
+            button.setAttribute('aria-label', window.structbxI18n.t(is_favorite ? 'favorite.remove' : 'favorite.add'));
+
+            const icon = dom.qs('i', button);
+            if(icon)
+            {
+                dom.toggleClass(icon, 'bi-star-fill', is_favorite);
+                dom.toggleClass(icon, 'bi-star', !is_favorite);
+            }
+
+            const holder = button.closest('.card-table-item') || button.closest('.sidebar-table-item') || button.closest('.nav-item');
+            if(holder)
+                dom.toggleClass(holder, 'is-favorite', is_favorite);
+        }
     }
 
     handleError(error_message, type = "warning") {
@@ -110,7 +303,7 @@ export class BaseController {
                 new Notification('WARNING').Show_(message);
             }
             case "error":{
-                new ElementState('#wait_animation_page', true, 'block', 
+                new ElementState('#wait_animation_page', true, 'block',
                     `
                         <div class="app-overlay app-overlay--message" role="status" aria-live="polite">
                             <div class="app-overlay__box">
@@ -138,7 +331,7 @@ export class BaseController {
             const result = new ResponseManager(response_data, '');
             if(!result.Verify_())
                 return;
-            
+
             for(let i = 0; i < response_data.body.data.length; i++)
                 this.user_permissions.push(response_data.body.data[i].endpoint);
 
@@ -162,32 +355,82 @@ export class BaseController {
     }
 
     readCurrentUserTablePermissions(callback){
-        this.table_permission.readCurrent().then((response_data) => {
-            // Manage error
+        // Read once per page. The list was pushed on every call, so repeated
+        // renders of a sidebar accumulated duplicates and fired one request
+        // each time instead of reusing the already known permissions.
+        if(this.tables_permissions_loaded_)
+        {
+            if(callback)
+                callback();
+            return;
+        }
+
+        // A request already in flight is shared instead of duplicated.
+        if(this.tables_permissions_request_)
+        {
+            if(callback)
+                this.tables_permissions_request_ = this.tables_permissions_request_.then(() => callback());
+            return;
+        }
+
+        this.tables_permissions_request_ = this.table_permission.readCurrent().then((response_data) => {
+            // Manage error: without permissions the lists are left untouched
+            this.tables_permissions = [];
+
             const result = new ResponseManager(response_data, '');
-            if(!result.Verify_())
-                return;
-            
-            for(let i = 0; i < response_data.body.data.length; i++)
-                this.tables_permissions.push(response_data.body.data[i].table_identifier);
-            
-            callback();
-        })
+            if(result.Verify_() && response_data.body && response_data.body.data)
+            {
+                for(const row of response_data.body.data)
+                    this.tables_permissions.push(row.table_identifier);
+
+                this.tables_permissions_loaded_ = true;
+            }
+
+            if(callback)
+                callback();
+        });
     }
 
     verifyUserHasTablePermission(permission_endpoint){
         return this.tables_permissions.includes(permission_endpoint);
     }
 
-    hideTablesWithoutPermission(){
-        this.readCurrentUserTablePermissions(() => {
+    hideTablesWithoutPermission(callback = undefined){
+        const filter = () => {
             for (const element of dom.qsa('[table-identifier]'))
             {
                 const table_identifier = element.getAttribute('table-identifier');
                 if(!this.verifyUserHasTablePermission(table_identifier))
                     element.remove();
             }
-        });
+
+            if(typeof callback === 'function')
+                callback();
+        };
+
+        // Synchronous once the permissions are known: a re-render caused by a
+        // favorite toggle must not hit the network again.
+        if(this.tables_permissions_loaded_)
+        {
+            filter();
+            return;
+        }
+
+        this.readCurrentUserTablePermissions(filter);
+    }
+
+    // A separator only makes sense while there is a group on each side. When the
+    // permissions hide a whole group it would be left behind as a stray line.
+    pruneFavoritesSeparators_(container){
+        const root = dom.qs(container);
+        if(!root)
+            return;
+
+        for (const separator of dom.qsa('.sidebar-favorites-separator', root))
+        {
+            if(!separator.previousElementSibling || !separator.nextElementSibling)
+                separator.remove();
+        }
     }
 
     readInstanceName(){
@@ -203,7 +446,7 @@ export class BaseController {
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.instance_name_failed') : 'Could not access the instance name.');
                 return;
             }
-            
+
             // Setup database name
             dom.setHTML('#instance_name', response_data.body.data[0].value);
         });
@@ -219,12 +462,12 @@ export class BaseController {
             wait.Off_();
 
             // Manage error
-            if(response_data.status == 401 || response_data.status != 200 
+            if(response_data.status == 401 || response_data.status != 200
                 || response_data.body.data == undefined || response_data.body.data.length < 1){
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.database_access_failed') : 'Could not access the database.');
                 return;
             }
-            
+
             // Setup database name
             dom.setHTML('.database_name', response_data.body.data[0].name);
 
@@ -234,22 +477,31 @@ export class BaseController {
 
     // Read databases
     readDatabasesSelector(){
+        // One read at a time: overlapping reads nest the ElementState of the
+        // sidebar and the inner one leaves its spinner on screen for good.
+        if(this.databases_selector_loading_)
+            return;
+
+        this.databases_selector_loading_ = true;
+
         // Wait animation
         let wait_sidebar = new ElementState('#component_sidebar_databases .contents', false, 'block', new WaitAnimation().for_block);
         let wait_header = new ElementState('#component_databases_selector', false, 'block', new WaitAnimation().for_block);
 
-        // Request
-        this.database.read().then((response_data) => {
+        // Request: the favorites are read first, because they decide the order
+        // of the list and the state of every star.
+        this.readFavorites_().then(() => this.database.read()).then((response_data) => {
             // Clean
             wait_sidebar.Off_();
             wait_header.Off_();
-            dom.empty('#component_sidebar_databases .contents');
-            dom.empty('#component_databases_selector');
+            this.databases_selector_loading_ = false;
 
             // Manage error
             const result = new ResponseManager(response_data, '');
             if(!result.Verify_())
                 return;
+
+            this.databases_rows_ = response_data.body.data;
 
             // Store current database full data for child controllers
             const current_db_name = dom.qs('.database_name')?.textContent;
@@ -261,52 +513,91 @@ export class BaseController {
             }
             if(typeof this.onDatabaseInfoLoaded === 'function')
                 this.onDatabaseInfoLoaded();
-            
-            // Results elements creator (Sidebar)
-            new UIElementsCreator('#component_sidebar_databases .contents', response_data.body.data)
-            .Build_((row) => {
-                let element = '';
-                if(current_db_name == row.name){
-                    element = `
-                        <div class="nav-item">
-                            <a class="nav-link mb-2 active" href="#" database_id="${row.identifier}">
-                                <i class="bi bi-database"></i>
-                                <span class="ms-2">${row.name}</span>
-                            </a>
-                        </div>`
-                } else {
-                    element = `
-                        <div class="nav-item">
-                            <a class="nav-link mb-2" href="#" database_id="${row.identifier}">
-                                <i class="bi bi-database"></i>
-                                <span class="ms-2">${row.name}</span>
-                            </a>
-                        </div>`
-                }
 
-                return new UIElementsPackage('<li></li>', [element]).Pack_();
-            });
-
-            // Results elements creator (Header)
-            if(response_data.body.data.length < 2)
-                dom.appendHTML('#component_databases_selector', '<li class="p-2"><span class="text-white">' + window.structbxI18n.t('base.no_more_databases') + '</span></li>');
-
-            new UIElementsCreator('#component_databases_selector', response_data.body.data)
-            .Build_((row) => {
-                let element = '';
-                if(current_db_name != row.name){
-                    element = `
-                        <li>
-                            <a class="dropdown-item btn btn-ligth" href="#" database_id="${row.identifier}">
-                                ${row.name}
-                            </a>
-                        </li>`
-                }
-
-                return new UIElementsPackage('<li></li>', [element]).Pack_();
-            });
+            this.renderDatabasesSelector_(response_data.body.data);
+        }).catch(() => {
+            this.databases_selector_loading_ = false;
         });
     };
+
+    // Renders the sidebar and the header selector from an already read payload.
+    // Each region is optional: /table and /settings only carry the header
+    // dropdown, /index.html carries the sidebar as well.
+    renderDatabasesSelector_(rows){
+        if(!Array.isArray(rows))
+            return;
+
+        const current_db_name = dom.qs('.database_name')?.textContent;
+
+        this.renderSidebarDatabases_(rows, current_db_name);
+        this.renderDatabasesDropdown_(rows, current_db_name);
+    }
+
+    // Sidebar list: favorites first, then the rest in the order returned by the
+    // API, with a divider between both groups.
+    renderSidebarDatabases_(rows, current_db_name){
+        if(!dom.qs('#component_sidebar_databases'))
+            return;
+
+        dom.empty('#component_sidebar_databases .contents');
+
+        const sorted = this.sortFavoritesFirst_(rows, 'database');
+        const favorites_count = sorted.filter(row => this.isFavorite_('database', row.identifier)).length;
+        const show_separator = favorites_count > 0 && favorites_count < sorted.length;
+
+        const elements = [];
+        let index = 0;
+        for(const row of sorted){
+            // The divider sits once, right after the last pinned database.
+            if(show_separator && index === favorites_count)
+                elements.push(this.favoritesSeparator_());
+
+            const is_favorite = this.isFavorite_('database', row.identifier);
+            const active_class = current_db_name == row.name ? 'active' : '';
+
+            elements.push(`
+                <li>
+                    <div class="nav-item d-flex align-items-center${is_favorite ? ' is-favorite' : ''}">
+                        <a class="nav-link mb-2 flex-grow-1 text-truncate ${active_class}" href="#" database_id="${row.identifier}">
+                            <i class="bi bi-database"></i>
+                            <span class="ms-2">${row.name}</span>
+                        </a>
+                        ${this.favoriteButton_('database', row.identifier, 'favorite-toggle--sidebar')}
+                    </div>
+                </li>
+            `);
+
+            index++;
+        }
+
+        dom.appendHTML('#component_sidebar_databases .contents', elements.join(''));
+    }
+
+    // Header dropdown: one entry per database other than the open one.
+    renderDatabasesDropdown_(rows, current_db_name){
+        if(!dom.qs('#component_databases_selector'))
+            return;
+
+        dom.empty('#component_databases_selector');
+
+        if(rows.length < 2)
+            dom.appendHTML('#component_databases_selector', '<li class="p-2"><span class="text-white">' + window.structbxI18n.t('base.no_more_databases') + '</span></li>');
+
+        new UIElementsCreator('#component_databases_selector', rows)
+        .Build_((row) => {
+            let element = '';
+            if(current_db_name != row.name){
+                element = `
+                    <li>
+                        <a class="dropdown-item btn btn-ligth" href="#" database_id="${row.identifier}">
+                            ${row.name}
+                        </a>
+                    </li>`
+            }
+
+            return new UIElementsPackage('<li></li>', [element]).Pack_();
+        });
+    }
 
     changeCurrentDatabase(database_id){
         // Wait animation
@@ -318,7 +609,7 @@ export class BaseController {
             const result = new ResponseManager(response_data, '');
             if(!result.Verify_())
                 return;
-            
+
             new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             location.href = "/";
 
@@ -336,17 +627,17 @@ export class BaseController {
             wait.Off_();
 
             // Manage error
-            if(response_data.status == 403 || response_data.status == 401 
-                || response_data.status != 200 || response_data.body.data == undefined 
+            if(response_data.status == 403 || response_data.status == 401
+                || response_data.status != 200 || response_data.body.data == undefined
                 || response_data.body.data.length < 1){
                 this.logout();
                 return;
             }
-            
+
             // Setup username logued
             dom.setHTML('.username_logued', response_data.body.data[0].username);
         });
-    
+
     };
 
     logout(){
@@ -365,7 +656,7 @@ export class BaseController {
             else
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.logout_failed') : 'Could not log out.');
         });
-        
+
     }
 
     getTableIdentifier(){
@@ -398,7 +689,7 @@ export class BaseController {
                 {
                     const col_id = response_data.body.columns[0];
                     const col_name = response_data.body.columns[1];
-                    
+
                     let final_value = row[col_name];
                     if(row._structbx_column_colorHeader != "")
                         final_value = tools.headerRowColor(row._structbx_column_colorHeader, row[col_name]);
@@ -533,7 +824,7 @@ export class BaseController {
             const result = new ResponseManager(response_data, '#component_tables_add .notifications', 'target.tables_add');
             if(!result.Verify_())
                 return;
-            
+
             new Notification('SUCCESS').Show_(window.structbxI18n.t('start.table_created'));
             hideModal('#component_tables_add');
             tools.CleanForm('#component_tables_add form');
@@ -563,7 +854,7 @@ export class BaseController {
                 window.location.href = "/";
                 return;
             }
-            
+
             // Setup table name
             const row = response_data.body.data[0];
 
@@ -588,16 +879,22 @@ export class BaseController {
     }
 
     readSidebarTables(){
+        // One read at a time: overlapping reads nest the ElementState of the
+        // sidebar and the inner one leaves its spinner on screen for good.
+        if(this.sidebar_tables_loading_)
+            return;
+
+        this.sidebar_tables_loading_ = true;
+
         // Wait animation
         let wait = new ElementState('#component_sidebar_tables .notifications', false, 'block', new WaitAnimation().for_block);
 
-        // Get Form identifier
-        const table_identifier = this.getTableIdentifier();
-
-        // Request
-        this.table.readAll().then((response_data) => {
+        // Request: the favorites decide the order of the list, so they are read
+        // before the tables.
+        this.readFavorites_().then(() => this.table.readAll()).then((response_data) => {
             // Clean
             wait.Off_();
+            this.sidebar_tables_loading_ = false;
 
             // Manage response
             const result = new ResponseManager(response_data, '#notifications', '');
@@ -610,43 +907,69 @@ export class BaseController {
                 return;
             }
 
-            // Results elements creator: Sidebar
-            dom.empty('#component_sidebar_tables .contents');
-            dom.addClass('#component_sidebar_tables .contents', 'd-none');
-            let elements = [];
-            for(let row of response_data.body.data){
-                // Each table gets a checkbox that is only visible inside the
-                // sidebar selection mode (#190).
-                elements.push(`
-                    <div class="sidebar-table-item d-flex align-items-start" table-identifier="${row.identifier}">
-                        <input type="checkbox" class="form-check-input sidebar-table-select mt-2 me-1" value="${row.identifier}" aria-label="${row.name}">
-                        <a class="menu_table nav-link mb-2 flex-grow-1 ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${row.state || 'active'}">
-                            <i class="bi bi-table"></i>
-                            <span class="ms-2">${row.name}</span>
-                        </a>
-                    </div>
-                `);
-            }
-
-            let ui_element = new UIElementsPackage('<div class="nav-item"></div>', elements).Pack_();
-            dom.appendHTML('#component_sidebar_tables .contents', ui_element);
-
-            this.hideTablesWithoutPermission();
-            dom.removeClass('#component_sidebar_tables .contents', 'd-none');
-
-            // The selection mode lives in the controller, so it is restored
-            // after every re-render of the list (#190).
-            if(typeof this.isSelectionMode === 'function' && this.isSelectionMode())
-            {
-                dom.addClass('#component_sidebar_tables', 'selection-mode');
-                if(typeof this._syncSidebarBulkBar === 'function')
-                    this._syncSidebarBulkBar();
-            }
-
-            const search = dom.qs('#sidebar_table_search');
-            if (search && search.value.trim() !== '') {
-                dom.trigger(search, 'keyup');
-            }
+            this.tables_rows_ = response_data.body.data;
+            this.renderSidebarTables_(response_data.body.data);
+        }).catch(() => {
+            this.sidebar_tables_loading_ = false;
         });
+    };
+
+    // Renders the sidebar table list from an already read payload, with the
+    // pinned tables first and a divider before the rest.
+    renderSidebarTables_(rows){
+        if(!Array.isArray(rows) || !dom.qs('#component_sidebar_tables'))
+            return;
+
+        const table_identifier = this.getTableIdentifier();
+        const sorted = this.sortFavoritesFirst_(rows, 'table');
+        const favorites_count = sorted.filter(row => this.isFavorite_('table', row.identifier)).length;
+        const show_separator = favorites_count > 0 && favorites_count < sorted.length;
+
+        dom.empty('#component_sidebar_tables .contents');
+        dom.addClass('#component_sidebar_tables .contents', 'd-none');
+
+        const elements = [];
+        let index = 0;
+        for(const row of sorted){
+            // The divider sits once, right after the last pinned table.
+            if(show_separator && index === favorites_count)
+                elements.push(this.favoritesSeparator_());
+
+            // Each table gets a checkbox that is only visible inside the
+            // sidebar selection mode (#190). The star is a sibling of the
+            // link, so it never navigates and never toggles the checkbox.
+            elements.push(`
+                <div class="sidebar-table-item d-flex align-items-center${this.isFavorite_('table', row.identifier) ? ' is-favorite' : ''}" table-identifier="${row.identifier}">
+                    <input type="checkbox" class="form-check-input sidebar-table-select me-1" value="${row.identifier}" aria-label="${row.name}">
+                    <a class="menu_table nav-link mb-2 flex-grow-1 text-truncate ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${row.state || 'active'}">
+                        <i class="bi bi-table"></i>
+                        <span class="ms-2">${row.name}</span>
+                    </a>
+                    ${this.favoriteButton_('table', row.identifier, 'favorite-toggle--sidebar')}
+                </div>
+            `);
+
+            index++;
+        }
+
+        let ui_element = new UIElementsPackage('<div class="nav-item"></div>', elements).Pack_();
+        dom.appendHTML('#component_sidebar_tables .contents', ui_element);
+
+        this.hideTablesWithoutPermission(() => this.pruneFavoritesSeparators_('#component_sidebar_tables .contents'));
+        dom.removeClass('#component_sidebar_tables .contents', 'd-none');
+
+        // The selection mode lives in the controller, so it is restored
+        // after every re-render of the list (#190).
+        if(typeof this.isSelectionMode === 'function' && this.isSelectionMode())
+        {
+            dom.addClass('#component_sidebar_tables', 'selection-mode');
+            if(typeof this._syncSidebarBulkBar === 'function')
+                this._syncSidebarBulkBar();
+        }
+
+        const search = dom.qs('#sidebar_table_search');
+        if (search && search.value.trim() !== '') {
+            dom.trigger(search, 'keyup');
+        }
     };
 }

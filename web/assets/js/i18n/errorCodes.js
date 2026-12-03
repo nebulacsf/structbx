@@ -426,5 +426,15 @@ export const errorCodes = {
     "row_policy.cpp:loadPolicies:execute_load:load_failed": {
         en: "Failed to load row policies.",
         es: "Error al cargar las políticas de fila."
+    },
+
+    // Favorites
+    "favorites.cpp:addFavorite:execute_create:create_failed": {
+        en: "Failed to add the favorite.",
+        es: "Error al añadir el favorito."
+    },
+    "favorites.cpp:deleteFavorite:execute_delete:delete_failed": {
+        en: "Failed to delete the favorite.",
+        es: "Error al eliminar el favorito."
     }
 };

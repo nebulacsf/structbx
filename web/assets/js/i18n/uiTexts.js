@@ -1569,4 +1569,10 @@ export const uiTexts = {
     "settings.new_user": { en: "New user", es: "Nuevo usuario" },
     "settings.new_group": { en: "New group", es: "Nuevo grupo" },
     "settings.new_permission": { en: "New permission", es: "Nuevo permiso" },
+
+    // Favorites (pinned tables and databases)
+    "favorite.add": { en: "Pin as favorite", es: "Marcar como favorito" },
+    "favorite.remove": { en: "Remove from favorites", es: "Quitar de favoritos" },
+    "favorite.added": { en: "Added to favorites.", es: "Añadido a favoritos." },
+    "favorite.removed": { en: "Removed from favorites.", es: "Eliminado de favoritos." },
 };

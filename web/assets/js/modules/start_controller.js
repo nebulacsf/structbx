@@ -154,58 +154,82 @@ export class StartController extends BaseController {
     }
 
     readTables(){
+        // One read at a time: overlapping reads nest the ElementState of the
+        // region and the inner one leaves its spinner on screen for good.
+        if(this.read_tables_loading_)
+            return;
+
+        this.read_tables_loading_ = true;
+
         // Wait animation
         let wait = new ElementState('#component_tables_read .notifications', false, 'block', new WaitAnimation().for_block);
 
-        // Request
-        this.table.readAll().then((response_data) => {
+        // Request: the favorites decide the order of the cards, so they are read
+        // before the tables.
+        this.readFavorites_().then(() => this.table.readAll()).then((response_data) => {
             // Clean
             wait.Off_();
+            this.read_tables_loading_ = false;
             dom.empty('#component_tables_read .notifications');
-            dom.empty('#component_tables_read .contents');
 
             // Manage response
             const result = new ResponseManager(response_data, '#component_tables_read .notifications', 'target.tables_read');
             if(!result.Verify_())
                 return;
 
-            if(response_data.body.data.length < 1)
-            {
-                dom.appendHTML('#component_tables_read .contents', `
-                    <div class="app-empty">
-                        <i class="bi bi-table"></i>
-                        <p class="app-empty__text">${window.structbxI18n.t('start.no_tables')}</p>
-                        <button class="btn btn-primary table_add">
-                            <i class="bi bi-plus-lg me-1"></i>
-                            ${window.structbxI18n.t('start.create_table')}
-                        </button>
-                    </div>
-                `);
-                return;
-            }
-            
-            // Results elements creator
-            dom.addClass('#component_tables_read .contents', 'd-none');
-            let elements = []; let cont = 0;
-            for(let row of response_data.body.data)
-            {
-                const state_badge_class = row.state == 'active' ? 'bg-success' : 'bg-secondary';
-                const state_text = row.state == 'active'
-                    ? window.structbxI18n.t('start.state_active')
-                    : window.structbxI18n.t('start.state_inactive');
-                const public_icon = row.public_form == 1
-                    ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="bi bi-globe"></i></span>'
-                    : '';
-                const created_html = row.created_at
-                    ? '<small class="text-muted d-block mt-1"><i class="bi bi-calendar-event"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + Tools.formatDateTime(row.created_at) + '</small>'
-                    : '';
+            // Cached so pinning a table only repaints the cards.
+            this.tables_rows_ = response_data.body.data;
+            this.renderTables_(this.tables_rows_);
+        }).catch(() => {
+            this.read_tables_loading_ = false;
+        });
+    };
 
-                if(cont < 2)
-                {
+    // Renders the table cards from an already read payload, so pinning a table
+    // only repaints them instead of asking the server again.
+    renderTables_(rows){
+        if(!Array.isArray(rows) || !dom.qs('#component_tables_read'))
+            return;
+
+        dom.empty('#component_tables_read .contents');
+
+        if(rows.length < 1)
+        {
+            dom.appendHTML('#component_tables_read .contents', `
+                <div class="app-empty">
+                    <i class="bi bi-table"></i>
+                    <p class="app-empty__text">${window.structbxI18n.t('start.no_tables')}</p>
+                    <button class="btn btn-primary table_add">
+                        <i class="bi bi-plus-lg me-1"></i>
+                        ${window.structbxI18n.t('start.create_table')}
+                    </button>
+                </div>
+            `);
+            return;
+        }
+
+        // Results elements creator
+        dom.addClass('#component_tables_read .contents', 'd-none');
+        let elements = []; let cont = 0;
+        for(let row of this.sortFavoritesFirst_(rows, 'table'))
+        {
+            const state_badge_class = row.state == 'active' ? 'bg-success' : 'bg-secondary';
+            const state_text = row.state == 'active'
+                ? window.structbxI18n.t('start.state_active')
+                : window.structbxI18n.t('start.state_inactive');
+            const public_icon = row.public_form == 1
+                ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="bi bi-globe"></i></span>'
+                : '';
+            const created_html = row.created_at
+                ? '<small class="text-muted d-block mt-1"><i class="bi bi-calendar-event"></i> ' + window.structbxI18n.t('start.created_at') + ': ' + Tools.formatDateTime(row.created_at) + '</small>'
+                : '';
+
+            if(cont < 2)
+            {
                     elements.push(`
                         <div class="col-md-4 col-lg-3 mb-4" table-identifier="${row.identifier}">
-                            <div class="card card-table-item h-100 shadow-sm d-flex flex-column">
-                                
+                            <div class="card card-table-item h-100 shadow-sm d-flex flex-column${this.isFavorite_('table', row.identifier) ? ' is-favorite' : ''}">
+                                ${this.favoriteButton_('table', row.identifier, 'favorite-toggle--card')}
                                 <a href="/table?t=${row.identifier}" class="p-3 flex-grow-1 text-decoration-none text-dark">
                                     <div class="d-flex align-items-center gap-2 mb-2">
                                         <span class="badge ${state_badge_class}">${state_text}</span>
@@ -224,26 +248,25 @@ export class StartController extends BaseController {
                             </div>
                         </div>
                     `);
-                }
-                else
-                {
-                    let ui_element = new UIElementsPackage('<div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4"></div>', elements).Pack_();
-                    dom.appendHTML('#component_tables_read .contents', ui_element);
-                    cont = 0;
-                    elements = [];
-                }
             }
-            if(elements.length > 0)
+            else
             {
-                let ui_element = new UIElementsPackage('<div class="row"></div>', elements).Pack_();
+                let ui_element = new UIElementsPackage('<div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 g-4"></div>', elements).Pack_();
                 dom.appendHTML('#component_tables_read .contents', ui_element);
+                cont = 0;
+                elements = [];
             }
-            super.hideTablesWithoutPermission();
-            dom.removeClass('#component_tables_read .contents', 'd-none');
-            const search = dom.qs('#table_search');
-            if (search && search.value.trim() !== '') {
-                dom.trigger(search, 'input');
-            }
-        });
+        }
+        if(elements.length > 0)
+        {
+            let ui_element = new UIElementsPackage('<div class="row"></div>', elements).Pack_();
+            dom.appendHTML('#component_tables_read .contents', ui_element);
+        }
+        super.hideTablesWithoutPermission();
+        dom.removeClass('#component_tables_read .contents', 'd-none');
+        const search = dom.qs('#table_search');
+        if (search && search.value.trim() !== '') {
+            dom.trigger(search, 'input');
+        }
     };
 }

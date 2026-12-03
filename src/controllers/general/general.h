@@ -9,6 +9,7 @@
 #include "controllers/general/users.h"
 #include "controllers/general/groups.h"
 #include "controllers/general/permissions.h"
+#include "controllers/general/favorites.h"
 
 namespace StructBX
 {
@@ -62,6 +63,7 @@ class StructBX::Controllers::General::General : public Tools::FunctionData
         Users function_users_;
         Groups function_groups_;
         Permissions function_permissions_;
+        Favorites function_favorites_;
         ReadInstanceName struct_read_instance_name_;
         ModifyInstanceName struct_modify_instance_name_;
         ReadInstanceLogo struct_read_instance_logo_;

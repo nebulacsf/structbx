@@ -41,6 +41,7 @@ set(
     ${PROJECT_SOURCE_DIR}/src/controllers/general/users.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/general/groups.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/general/permissions.cpp
+    ${PROJECT_SOURCE_DIR}/src/controllers/general/favorites.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/databases/databases.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/databases/users.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/tables/tables.cpp

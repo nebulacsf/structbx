@@ -139,6 +139,10 @@
 #define ERR_GEN_LOGO_SAVE_FAIL ERR_CODE("general.cpp", "saveLogo", "execute_save", "logo_save_failed")
 #define ERR_GEN_API_KEY_FAIL ERR_CODE("general.cpp", "generateApiKey", "execute_generate", "api_key_failed")
 
+// Favorites controller
+#define ERR_FAV_ADD_FAIL ERR_CODE("favorites.cpp", "addFavorite", "execute_create", "create_failed")
+#define ERR_FAV_DELETE_FAIL ERR_CODE("favorites.cpp", "deleteFavorite", "execute_delete", "delete_failed")
+
 // File upload
 #define ERR_FILE_NOT_SUPPORTED ERR_CODE("general.cpp", "uploadFile", "validate_type", "file_not_supported")
 #define ERR_FILE_SIZE_EXCEEDED ERR_CODE("general.cpp", "uploadFile", "validate_size", "size_exceeded")

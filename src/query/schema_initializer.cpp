@@ -190,6 +190,17 @@ ENGINE = InnoDB;)",
   CONSTRAINT `UQ_tables_permissions_identifier` UNIQUE (`identifier`)
 )
 ENGINE = InnoDB;)",
+        R"(CREATE TABLE IF NOT EXISTS `favorites` ( 
+  `id` INT AUTO_INCREMENT NOT NULL,
+  `identifier` VARCHAR(20) NOT NULL,
+  `kind` VARCHAR(20) NOT NULL,
+  `target_identifier` VARCHAR(20) NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT current_timestamp() ,
+   PRIMARY KEY (`id`),
+  CONSTRAINT `UQ_favorites_identifier` UNIQUE (`identifier`),
+  CONSTRAINT `UQ_favorites_kind_target` UNIQUE (`kind`, `target_identifier`)
+)
+ENGINE = InnoDB;)",
         R"(CREATE TABLE IF NOT EXISTS `users` ( 
   `id` INT AUTO_INCREMENT NOT NULL,
   `identifier` VARCHAR(20) NOT NULL,
@@ -381,7 +392,15 @@ ENGINE = InnoDB;)"
 
         {"002_add_tables_duplicate_endpoint",
          "Register the table duplication endpoint on existing installations, because the seed data only runs on a fresh database (#189).",
-         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/duplicate', 'Tables: Duplicate', 'POST')"}
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/duplicate', 'Tables: Duplicate', 'POST')"},
+
+        {"003_add_favorites_table",
+         "Add the instance-wide favorites table so tables and databases can be pinned and sorted first in the UI.",
+         "CREATE TABLE IF NOT EXISTS `favorites` (`id` INT AUTO_INCREMENT NOT NULL, `identifier` VARCHAR(20) NOT NULL, `kind` VARCHAR(20) NOT NULL, `target_identifier` VARCHAR(20) NOT NULL, `created_at` DATETIME NOT NULL DEFAULT current_timestamp(), PRIMARY KEY (`id`), CONSTRAINT `UQ_favorites_identifier` UNIQUE (`identifier`), CONSTRAINT `UQ_favorites_kind_target` UNIQUE (`kind`, `target_identifier`)) ENGINE = InnoDB"},
+
+        {"004_add_favorites_endpoints",
+         "Register the favorites endpoints on existing installations, because the seed data only runs on a fresh database.",
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/general/favorites/read', 'Favorites: Read', 'GET'), ('/api/general/favorites/add', 'Favorites: Add', 'POST'), ('/api/general/favorites/delete', 'Favorites: Delete', 'DEL')"}
     };
 
     const std::string kSeedEndpoints = R"(INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES
@@ -468,7 +487,10 @@ ENGINE = InnoDB;)"
 ('/api/tables/sorts/visible/modify', 'Sorts: Visible: Modify', 'PUT'),
 ('/api/general/users/apikey/read', 'Users: API Key: Read', 'GET'),
 ('/api/general/users/apikey/generate', 'Users: API Key: Generate', 'PUT'),
-('/api/general/users/apikey/revoke', 'Users: API Key: Revoke', 'PUT');)";
+('/api/general/users/apikey/revoke', 'Users: API Key: Revoke', 'PUT'),
+('/api/general/favorites/read', 'Favorites: Read', 'GET'),
+('/api/general/favorites/add', 'Favorites: Add', 'POST'),
+('/api/general/favorites/delete', 'Favorites: Delete', 'DEL');)";
 
     void InsertSeedData_(Poco::Data::Session& session)
     {

@@ -82,6 +82,48 @@ body{
     padding: 0.4em 0.7em;
 }
 
+/* Favorites: the pinned card keeps an accent border so it stands out in the grid. */
+.card-table-item.is-favorite {
+    border-color: var(--link-color);
+    box-shadow: var(--shadow-sm);
+}
+
+.favorite-toggle {
+    background: transparent;
+    border: 0;
+    color: var(--text-muted);
+    cursor: pointer;
+    line-height: 1;
+    padding: 0.15rem 0.25rem;
+    transition: color 0.2s ease, transform 0.2s ease;
+}
+
+.favorite-toggle:hover {
+    color: var(--link-color);
+}
+
+.favorite-toggle:focus-visible {
+    border-radius: 0.25rem;
+    box-shadow: 0 0 0 0.2rem rgba(77, 163, 255, 0.35);
+    outline: none;
+}
+
+.favorite-toggle.is-favorite {
+    color: var(--link-color);
+}
+
+.favorite-toggle.is-favorite:hover {
+    transform: scale(1.1);
+}
+
+/* The card star floats over the corner because the link wraps all the content. */
+.card-table-item .favorite-toggle--card {
+    position: absolute;
+    top: 0.35rem;
+    right: 0.35rem;
+    z-index: 2;
+}
+
 /* Fixed width icon slot. Works for any icon font, not just FontAwesome. */
 .icon-fw {
     width: 1.25em;
@@ -227,6 +269,41 @@ body{
     flex: 0 0 auto;
     padding-left: 0.5rem;
     padding-right: 0.5rem;
+}
+
+/* Favorites in the sidebars: a pinned row keeps the star filled and the label
+   in the accent color, so the pinned group is readable at a glance. */
+.sidebar-table-item.is-favorite .menu_table,
+#component_sidebar_databases .nav-item.is-favorite .nav-link {
+    color: var(--link-color);
+    font-weight: 600;
+}
+
+/* The row is a flex line so the star stays beside the label instead of falling
+   under it. min-width:0 lets the link truncate instead of pushing the star. */
+.sidebar-table-item,
+#component_sidebar_databases .nav-item {
+    min-width: 0;
+}
+
+.sidebar-table-item .menu_table,
+#component_sidebar_databases .nav-item .nav-link {
+    min-width: 0;
+}
+
+.sidebar-table-item .favorite-toggle,
+#component_sidebar_databases .favorite-toggle {
+    flex: 0 0 auto;
+    font-size: 0.8rem;
+    line-height: 1;
+    margin-bottom: 0.5rem;
+    padding: 0 0.15rem;
+}
+
+/* Divider between the pinned group and the rest of the list. */
+.sidebar-favorites-separator {
+    border-top: 1px solid var(--border-subtle);
+    margin: 0.35rem 0.5rem 0.5rem;
 }
 
 #component_sidebar_tables .sidebar-selection-toggle.active {
