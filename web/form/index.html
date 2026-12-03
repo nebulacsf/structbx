@@ -11,8 +11,21 @@
         <link rel="stylesheet" href="/node_modules/bootstrap-icons/font/bootstrap-icons.min.css">
         <!-- /CSS Libraries -->
 
-        <!-- CSS files -->
+        <script>
+            (function() {
+                // form.css ships its own light palette, so this page always
+                // declares the light theme: mixing the stored dark preference
+                // with those hardcoded colors left the surfaces hard to read.
+                document.documentElement.setAttribute('data-theme', 'light');
+            })();
+        </script>
+
+        <!-- Design tokens and theme palettes -->
         <link rel="stylesheet" href="/assets/css/tokens.css">
+        <link rel="stylesheet" href="/assets/css/themes.css">
+        <!-- /Design tokens and theme palettes -->
+
+        <!-- CSS files -->
         <link rel="stylesheet" href="/assets/css/main.css">
         <link rel="stylesheet" href="/assets/css/styles.css">
         <link rel="stylesheet" href="/assets/css/notifications.css">

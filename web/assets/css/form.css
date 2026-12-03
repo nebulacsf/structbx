@@ -279,8 +279,21 @@ body {
 /* Modal de Éxito */
 .success-icon {
     font-size: 4rem;
-    color: var(--secondary);
+    color: var(--secondary, var(--success, #12805c));
     margin-bottom: 1rem;
+}
+
+/* The success dialog is a plain Bootstrap modal: it keeps the theme surface so
+   the panel is never transparent over the page background. */
+#component_form_successModal .modal-content {
+    background-color: var(--modal-body-bg, #ffffff);
+    color: var(--text-color, #1e2430);
+    border: 1px solid var(--border-color, #e1e6ed);
+    border-radius: var(--radius-lg, 14px);
+}
+
+#component_form_successModal .modal-body .text-muted {
+    color: var(--text-muted, #616b7a) !important;
 }
 
 /* Responsive */

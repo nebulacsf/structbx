@@ -328,19 +328,21 @@ table.table_data td:first-child {
 
 /* Modals elements */
 
+/* The fallbacks keep the dialog opaque on any page, even when the theme
+   palette is not loaded: an unresolved token would leave it transparent. */
 .modal-header{
-    background: var(--modal-header-bg);
-    color: var(--modal-header-color);
-    border-bottom-color: var(--border-color);
+    background: var(--modal-header-bg, #ffffff);
+    color: var(--modal-header-color, #1e2430);
+    border-bottom-color: var(--border-color, #e1e6ed);
 }
 .modal-footer{
-    background-color: var(--modal-footer-bg);
-    color: var(--text-color);
-    border-top-color: var(--border-color);
+    background-color: var(--modal-footer-bg, #f7f9fb);
+    color: var(--text-color, #1e2430);
+    border-top-color: var(--border-color, #e1e6ed);
 }
 .modal-content{
-    background-color: var(--modal-body-bg);
-    color: var(--text-color);
+    background-color: var(--modal-body-bg, #ffffff);
+    color: var(--text-color, #1e2430);
 }
 
 /* Tab panels are the existing cards: only the inactive ones are hidden, and the

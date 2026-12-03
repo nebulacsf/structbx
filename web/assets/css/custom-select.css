@@ -19,10 +19,12 @@
 {
     cursor: pointer;
     padding: var(--space-2) var(--space-3);
-    background-color: var(--select-bg);
-    border: 1px solid var(--select-border);
+    /* The fallbacks keep the control readable on pages that do not load
+       themes.css: an unresolved token makes the background transparent. */
+    background-color: var(--select-bg, var(--bg-input, #ffffff));
+    border: 1px solid var(--select-border, #cdd5df);
     border-radius: var(--radius-sm);
-    color: var(--text-color);
+    color: var(--text-color, #1e2430);
     transition: var(--transition-fast);
 }
 
@@ -50,8 +52,8 @@
 {
     position: fixed;
     z-index: 1060;
-    background-color: var(--select-dropdown-bg);
-    border: 1px solid var(--select-border);
+    background-color: var(--select-dropdown-bg, var(--bg-card, #ffffff));
+    border: 1px solid var(--select-border, #cdd5df);
     border-radius: var(--radius-sm);
     box-shadow: var(--elev-3);
     overflow-y: auto;
@@ -70,29 +72,29 @@
 {
     cursor: pointer;
     font-size: var(--text-sm);
-    color: var(--text-color);
+    color: var(--text-color, #1e2430);
     transition: background-color var(--duration-fast) var(--ease);
 }
 
 /* Keyboard highlight (aria-activedescendant target) */
 .custom-select-item.is-active
 {
-    background-color: var(--select-item-hover);
+    background-color: var(--select-item-hover, #eef2f7);
     outline: none;
 }
 
 /* Pointer hover */
 .custom-select-item:hover
 {
-    background-color: var(--select-item-hover);
+    background-color: var(--select-item-hover, #eef2f7);
 }
 
 /* Selected item */
 .custom-select-item.selected,
 .custom-select-item[aria-selected="true"]
 {
-    background-color: var(--select-item-selected);
-    color: var(--select-item-selected-color, var(--link-color));
+    background-color: var(--select-item-selected, rgba(28, 98, 214, 0.10));
+    color: var(--select-item-selected-color, var(--link-color, #1c62d6));
     font-weight: var(--weight-bold);
 }
 
@@ -101,7 +103,7 @@
 {
     padding: 0;
     background-color: transparent;
-    color: var(--link-color);
+    color: var(--link-color, #1c62d6);
     font-weight: var(--weight-bold);
 }
 
@@ -109,7 +111,7 @@
 .custom-select-empty
 {
     padding: var(--space-3) var(--space-4);
-    color: var(--text-muted);
+    color: var(--text-muted, #616b7a);
     font-size: var(--text-sm);
     text-align: center;
     list-style: none;
