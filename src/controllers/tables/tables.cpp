@@ -25,13 +25,13 @@ Tables::Tables(Tools::FunctionData& function_data) :
     ,struct_delete_(function_data)
     ,struct_duplicate_(function_data)
 {
-    
+
 }
 
 Tables::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
 {
     // Function GET /api/tables/read
-    StructBX::Functions::Function::Ptr function = 
+    StructBX::Functions::Function::Ptr function =
         std::make_shared<StructBX::Functions::Function>("/api/tables/read", HTTP::EnumMethods::kHTTP_GET);
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
@@ -102,7 +102,7 @@ void Tables::Read::ReadTablesByDatabase(StructBX::Functions::Action::Ptr action)
 Tables::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
 {
     // Function GET /api/tables/read/identifier
-    StructBX::Functions::Function::Ptr function1 = 
+    StructBX::Functions::Function::Ptr function1 =
         std::make_shared<StructBX::Functions::Function>("/api/tables/read/identifier", HTTP::EnumMethods::kHTTP_GET);
 
     // Action1: Read specific table by identifier
@@ -116,10 +116,12 @@ void Tables::ReadSpecific::ReadTableByIdentifier(StructBX::Functions::Action::Pt
 {
     action->set_sql_code(
         "SELECT " \
-            "identifier, name, state, public_form, description, id_column_display, date_format, created_at " \
-        "FROM tables " \
+            "t.identifier, t.name, t.state, t.public_form, t.description, t.id_column_display, t.date_format, t.created_at " \
+            ",t.id_database, d.name AS database_name " \
+        "FROM tables t " \
+        "LEFT JOIN `databases` d ON d.identifier = t.id_database " \
         "WHERE " \
-            "identifier = ? "
+            "t.identifier = ? "
     );
 
     action->AddParameter_("identifier", "", true)
@@ -137,7 +139,7 @@ void Tables::ReadSpecific::ReadTableByIdentifier(StructBX::Functions::Action::Pt
 Tables::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
 {
     // Function POST /api/tables/add
-    StructBX::Functions::Function::Ptr function = 
+    StructBX::Functions::Function::Ptr function =
         std::make_shared<StructBX::Functions::Function>("/api/tables/add", HTTP::EnumMethods::kHTTP_POST);
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
@@ -159,7 +161,7 @@ Tables::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(funct
     // Action 2: Add the new table
     auto action2 = function->AddAction_("insert_table_metadata");
     InsertTableMetadata(action2);
-    
+
     // Action: Add default view
     auto add_view = function->AddAction_("add_view");
     AddView(add_view);
@@ -178,7 +180,7 @@ Tables::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(funct
 
     // Action 4: Create the table
     auto action4 = function->AddAction_("create_mysql_table");
-    
+
     // Setup Custom Process
     auto database_id = get_database_id();
     function->SetupCustomProcess_(
@@ -189,7 +191,7 @@ Tables::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(funct
     {
         Tools::RandomGenerator rg;
         auto table_identifier = rg.GenerateAlphanumericID_(20);
-        
+
         // Action 1: Verify that the table name don't exists in current database
         if(!action1->Work_())
         {
@@ -421,7 +423,7 @@ void Tables::Add::SetDefaultColumnDisplay(StructBX::Functions::Action::Ptr actio
 Tables::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
 {
     // Function PUT /api/tables/modify
-    StructBX::Functions::Function::Ptr function = 
+    StructBX::Functions::Function::Ptr function =
         std::make_shared<StructBX::Functions::Function>("/api/tables/modify", HTTP::EnumMethods::kHTTP_PUT);
 
     // Action 1: Verify tables existence
@@ -585,7 +587,7 @@ void Tables::Modify::UpdateTableMetadata(StructBX::Functions::Action::Ptr action
 Tables::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
 {
     // Function DEL /api/tables/delete
-    StructBX::Functions::Function::Ptr function = 
+    StructBX::Functions::Function::Ptr function =
         std::make_shared<StructBX::Functions::Function>("/api/tables/delete", HTTP::EnumMethods::kHTTP_DEL);
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
@@ -608,7 +610,7 @@ Tables::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Table existence verification failed.", ERR_TBL_NOT_FOUND);
             return;
         }
-            
+
         auto identifier = self.GetParameter_("identifier");
         if(identifier == action1->get_parameters().end())
         {
@@ -661,7 +663,7 @@ Tables::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData
             self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to delete form file directory.", ERR_DB_DIR_CREATE_FAIL);
             return;
         }
-        
+
         self.JSONResponse_(HTTP::Status::kHTTP_OK, "OK.");
     });
 

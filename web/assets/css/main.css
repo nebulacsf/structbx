@@ -280,3 +280,38 @@ body{
     overflow: auto;
     white-space: pre;
 }
+
+/* API card: client / authentication controls plus one snippet per operation */
+#component_settings_api .api_controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 0.75rem;
+}
+
+#component_settings_api .api_operation {
+    margin-bottom: 1rem;
+}
+
+#component_settings_api .api_operation__title {
+    font-size: 0.85rem;
+    margin-bottom: 0.15rem;
+}
+
+#component_settings_api .api_operation__hint {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+#component_settings_api .api_snippet {
+    background-color: var(--bg-input);
+    border-color: var(--border-color) !important;
+    color: var(--text-color);
+    font-size: 0.72rem;
+    line-height: 1.35;
+    max-height: 18rem;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}

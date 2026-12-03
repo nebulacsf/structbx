@@ -17,6 +17,7 @@ import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 import { Tabs } from '../core/tabs.js';
+import { ColumnType } from '../constants/column_types.js';
 
 // Mirrors jQuery's .text(value) on a collection that may be empty.
 function setText(target, text)
@@ -123,6 +124,14 @@ export class TableSettingsController extends BaseController{
             this.copyMetadata();
         });
 
+        dom.bind(document, 'change', '#component_settings_api select[name="api_client"]', () => this.renderApiSnippets_());
+        dom.bind(document, 'change', '#component_settings_api select[name="api_auth"]', () => this.renderApiSnippets_());
+
+        dom.bind(document, 'click', '#component_settings_api .copy_api_snippet', e => {
+            e.preventDefault();
+            this.copyApiSnippet(e.delegateTarget);
+        });
+
         dom.bind(document, 'click', '#component_settings_permissions .add', e => {
             e.preventDefault();
             this.preAddPermission();
@@ -227,9 +236,15 @@ export class TableSettingsController extends BaseController{
     // composed in the browser with the two responses the settings modal already
     // has, so no extra endpoint is requested and the JSON stays stable for
     // external consumers. Only the identifiers, names and types are exposed,
-    // because those are what another application needs to connect.
+    // because those are what another application needs to connect. The database
+    // comes from the read/identifier endpoint, so the JSON explains on its own
+    // which database the table belongs to.
     buildMetadata(row, columns){
         return {
+            database: {
+                identifier: row.id_database || null,
+                name: row.database_name || null
+            },
             table: {
                 identifier: row.identifier || '',
                 name: row.name || '',
@@ -252,38 +267,51 @@ export class TableSettingsController extends BaseController{
         };
     }
 
-    // Renders the JSON in the metadata card. The raw text is stored in the
-    // dataset so the copy button does not have to regenerate it (#178).
+    // Renders the JSON in the metadata card plus the owning database in the two
+    // meta rows above it, so the panel explains where the table lives without
+    // having to read the JSON (#178).
     renderMetadataJson(row, columns){
+        const metadata = this.buildMetadata(row, columns);
         const element = dom.qs('#component_settings_metadata .table_metadata_json');
-        if(!element) return;
+        if(element)
+            element.textContent = JSON.stringify(metadata, null, 2);
 
-        element.textContent = JSON.stringify(this.buildMetadata(row, columns), null, 2);
+        setText('#component_settings_metadata .table_database_display', metadata.database.name || '-');
+        setText('#component_settings_metadata .table_database_identifier_display', metadata.database.identifier || '-');
     }
 
-    // Copies the metadata JSON to the clipboard. The fallback covers browsers
-    // where the async clipboard API is unavailable (#178).
+    // Copies the metadata JSON to the clipboard (#178).
     copyMetadata(){
         const element = dom.qs('#component_settings_metadata .table_metadata_json');
-        const i18n = window.structbxI18n;
         if(!element) return;
 
         const text = element.textContent || '';
         const done = () => {
             new Notification('SUCCESS', 4000, '#component_settings_metadata .notifications').Show_(
-                i18n ? i18n.t('table.settings_metadata_copied') : 'Metadata copied to clipboard.');
+                window.structbxI18n ? window.structbxI18n.t('table.settings_metadata_copied') : 'Metadata copied to clipboard.');
         };
 
+        this.copyText_(
+            text
+            ,done
+            ,'#component_settings_metadata .notifications'
+            ,window.structbxI18n ? window.structbxI18n.t('table.settings_metadata_copy_failed') : 'Could not copy the metadata.'
+        );
+    }
+
+    // Writes text to the clipboard. The fallback covers browsers where the
+    // async clipboard API is unavailable (#178).
+    copyText_(text, done, container, failed_text){
         if(!navigator.clipboard || !navigator.clipboard.writeText)
         {
-            this.copyMetadataFallback_(text, done);
+            this.copyFallback_(text, done, container, failed_text);
             return;
         }
 
-        navigator.clipboard.writeText(text).then(done).catch(() => this.copyMetadataFallback_(text, done));
+        navigator.clipboard.writeText(text).then(done).catch(() => this.copyFallback_(text, done, container, failed_text));
     }
 
-    copyMetadataFallback_(text, done){
+    copyFallback_(text, done, container, failed_text){
         const area = document.createElement('textarea');
         area.value = text;
         area.style.position = 'fixed';
@@ -294,10 +322,210 @@ export class TableSettingsController extends BaseController{
             document.execCommand('copy');
             done();
         } catch(error) {
-            new Notification('WARNING', 6000, '#component_settings_metadata .notifications').Show_(
-                window.structbxI18n ? window.structbxI18n.t('table.settings_metadata_copy_failed') : 'Could not copy the metadata.');
+            new Notification('WARNING', 6000, container).Show_(failed_text);
         }
         document.body.removeChild(area);
+    }
+
+    // Keeps the table and its columns so the API snippets can be regenerated
+    // every time the client or the authentication selects change.
+    renderApiDocs(row, columns){
+        this.api_row = row || null;
+        this.api_columns = columns || [];
+
+        this.renderApiSnippets_();
+    }
+
+    renderApiSnippets_(){
+        const client = dom.value('#component_settings_api select[name="api_client"]') || 'curl';
+        const auth = dom.value('#component_settings_api select[name="api_auth"]') || 'session';
+
+        setText(
+            '#component_settings_api .api_auth_note'
+            ,window.structbxI18n
+                ? window.structbxI18n.t(auth === 'apikey' ? 'table.settings_api_note_apikey' : 'table.settings_api_note_session')
+                : ''
+        );
+
+        for(const operation of ['read', 'add', 'modify', 'delete'])
+        {
+            const element = dom.qs(`#component_settings_api [data-api-operation="${operation}"] .api_snippet`);
+            if(element)
+                element.textContent = this.buildApiSnippet_(operation, client, auth);
+        }
+    }
+
+    // Columns the caller has to send by hand: the owner, the current user and
+    // the timestamps are filled by the backend, and files and images need a real
+    // file instead of a form value.
+    apiWritableColumns_(){
+        const skipped = [ColumnType.CurrentUser, ColumnType.CreatedDate, ColumnType.UpdatedDate, ColumnType.File, ColumnType.Image];
+        return (this.api_columns || []).filter(column => skipped.indexOf(column.column_type) < 0);
+    }
+
+    apiSampleValue_(column){
+        switch(column.column_type)
+        {
+            case ColumnType.IntNumber:
+                return '1';
+            case ColumnType.DecimalNumber:
+                return '1.00';
+            case ColumnType.Date:
+                return '2024-05-31';
+            case ColumnType.Time:
+                return '12:00';
+            case ColumnType.Selection:
+            case ColumnType.User:
+                return 'RECORD_IDENTIFIER';
+            default:
+                return 'Example ' + (column.name || column.identifier);
+        }
+    }
+
+    // Builds one runnable example with the real identifiers of the table. The
+    // API key is never printed: the placeholder keeps the snippet shareable.
+    buildApiSnippet_(operation, client, auth){
+        const row = this.api_row || {};
+        const origin = window.location.origin;
+        const table = row.identifier || 'TABLE_IDENTIFIER';
+        const columns = this.apiWritableColumns_();
+
+        const read_url = `${origin}/api/tables/data/read?table-identifier=${table}`;
+        const delete_url = `${origin}/api/tables/data/delete?identifier=RECORD_IDENTIFIER&table-identifier=${table}`;
+
+        if(client === 'curl')
+        {
+            const login = auth === 'session'
+                ? `# 1. Open the session, the cookie is stored in cookies.txt\n`
+                  + `curl -k -c cookies.txt -X POST ${origin}/api/auth/login \\\n`
+                  + `  -F "username=<USERNAME>" -F "password=<PASSWORD>"\n\n`
+                : '';
+
+            // Session requests reuse the cookie, API key requests send the header.
+            const curl = auth === 'session'
+                ? (suffix) => `curl -k -b cookies.txt ${suffix}`
+                : (suffix) => `curl -k -H "X-API-Key: <YOUR_API_KEY>" ${suffix}`;
+
+            switch(operation)
+            {
+                case 'read':
+                    return login
+                        + (auth === 'session' ? '# 2. Read the records\n' : '')
+                        + curl(`"${read_url}"`);
+                case 'add':
+                {
+                    let args = `  -F "table-identifier=${table}"`;
+                    for(const column of columns)
+                        args += ` \\\n  -F "${column.identifier}=${this.apiSampleValue_(column)}"`;
+
+                    return login
+                        + (auth === 'session' ? '# 2. Add the record\n' : '')
+                        + curl(`-X POST ${origin}/api/tables/data/add \\\n`) + args;
+                }
+                case 'modify':
+                {
+                    let args = `  -F "table-identifier=${table}" -F "identifier=RECORD_IDENTIFIER"`;
+                    for(const column of columns)
+                        args += ` \\\n  -F "${column.identifier}=${this.apiSampleValue_(column)}"`;
+
+                    return login
+                        + (auth === 'session' ? '# 2. Modify the record\n' : '')
+                        + curl(`-X PUT ${origin}/api/tables/data/modify \\\n`) + args;
+                }
+                case 'delete':
+                    return login
+                        + (auth === 'session' ? '# 2. Delete the record\n' : '')
+                        + curl(`-X DELETE "${delete_url}"`);
+            }
+
+            return '';
+        }
+
+        // fetch: the same call the frontend makes, so cookies and FormData work.
+        const login = auth === 'session'
+            ? `// 1. Open the session, the browser keeps the structbx-sid cookie\n`
+              + `await fetch('${origin}/api/auth/login', {\n`
+              + `    method: 'POST',\n`
+              + `    credentials: 'same-origin',\n`
+              + `    body: new URLSearchParams({ username: '<USERNAME>', password: '<PASSWORD>' })\n`
+              + `});\n\n`
+            : '';
+
+        const credentials = auth === 'session'
+            ? `    credentials: 'same-origin'`
+            : `    headers: { 'X-API-Key': '<YOUR_API_KEY>' }`;
+
+        const form_body = () =>
+        {
+            let body = `const body = new FormData();\n`;
+            body += `body.append('table-identifier', '${table}');\n`;
+            return body;
+        };
+
+        switch(operation)
+        {
+            case 'read':
+                return login
+                    + (auth === 'session' ? '// 2. Read the records\n' : '')
+                    + `const response = await fetch('${read_url}', {\n`
+                    + credentials + `\n});\n`
+                    + `const data = await response.json();\n`
+                    + `console.log(data);`;
+            case 'add':
+            {
+                let body = form_body();
+                for(const column of columns)
+                    body += `body.append('${column.identifier}', '${this.apiSampleValue_(column)}');\n`;
+
+                return login
+                    + (auth === 'session' ? '// 2. Add the record\n' : '')
+                    + body + `\nconst response = await fetch('${origin}/api/tables/data/add', {\n`
+                    + `    method: 'POST',\n`
+                    + credentials + `,\n`
+                    + `    body: body\n`
+                    + `});`;
+            }
+            case 'modify':
+            {
+                let body = form_body();
+                body += `body.append('identifier', 'RECORD_IDENTIFIER');\n`;
+                for(const column of columns)
+                    body += `body.append('${column.identifier}', '${this.apiSampleValue_(column)}');\n`;
+
+                return login
+                    + (auth === 'session' ? '// 2. Modify the record\n' : '')
+                    + body + `\nconst response = await fetch('${origin}/api/tables/data/modify', {\n`
+                    + `    method: 'PUT',\n`
+                    + credentials + `,\n`
+                    + `    body: body\n`
+                    + `});`;
+            }
+            case 'delete':
+                return login
+                    + (auth === 'session' ? '// 2. Delete the record\n' : '')
+                    + `const response = await fetch('${delete_url}', {\n`
+                    + `    method: 'DELETE',\n`
+                    + credentials + `\n});`;
+        }
+
+        return '';
+    }
+
+    copyApiSnippet(button){
+        const operation = button ? button.getAttribute('data-copy-operation') : null;
+        const element = operation
+            ? dom.qs(`#component_settings_api [data-api-operation="${operation}"] .api_snippet`)
+            : null;
+        if(!element) return;
+
+        const container = '#component_settings_api .notifications';
+        this.copyText_(
+            element.textContent || ''
+            ,() => new Notification('SUCCESS', 4000, container).Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_api_copied') : 'Snippet copied to clipboard.')
+            ,container
+            ,window.structbxI18n ? window.structbxI18n.t('table.settings_api_copy_failed') : 'Could not copy the snippet.'
+        );
     }
 
     populateColumnDisplaySelect(table_identifier, current_value, row){
@@ -309,9 +537,10 @@ export class TableSettingsController extends BaseController{
         this.tableColumn.read(table_identifier, '').then(response => {
             const columns = response.body.data || [];
 
-            // The metadata JSON reuses this response to avoid an extra
-            // request just to read the columns (#178).
+            // The metadata JSON and the API snippets reuse this response to
+            // avoid an extra request just to read the columns (#178).
             this.renderMetadataJson(row, columns);
+            this.renderApiDocs(row, columns);
 
             if(columns.length < 1) return;
             for(const col of columns){
