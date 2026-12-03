@@ -1534,6 +1534,7 @@ export class DataController extends BaseController{
     batchEdit(e){
         // Get form data
         const form = e.target;
+        this.syncSimpleSelections_(form);
         const formData = new FormData(form);
         const checkedColumns = [];
         form.querySelectorAll('input[type="checkbox"][name^="_modify_col_"]:checked').forEach(cb => {
@@ -1804,6 +1805,7 @@ export class DataController extends BaseController{
         }
 
         // Data collection
+        this.syncSimpleSelections_(dom.qs('#component_data_add form'));
         let data = new FormData(dom.qs('#component_data_add form'));
         data.append('table-identifier', this.getTableIdentifier());
 
@@ -1933,6 +1935,7 @@ export class DataController extends BaseController{
         }
 
         // Data collection
+        this.syncSimpleSelections_(dom.qs('#component_data_modify form'));
         let data = new FormData(dom.qs('#component_data_modify form'));
         data.append('table-identifier', this.getTableIdentifier());
 

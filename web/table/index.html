@@ -371,6 +371,21 @@
                                                         <small class="text-muted" data-i18n="table.modal_column_new_table_hint">A table with this name and a default column will be created.</small>
                                                     </td>
                                                 </tr>
+                                                <!-- Options of a simple-selection column -->
+                                                <tr class="options_tr d-none">
+                                                    <th scope="row" data-i18n="columns.options">Options</th>
+                                                    <td>
+                                                        <textarea class="form-control" name="options" rows="4" placeholder="One option per line" data-i18n-placeholder="columns.options_placeholder"></textarea>
+                                                        <small class="text-muted" data-i18n="columns.options_hint">Each line becomes an available value.</small>
+                                                    </td>
+                                                </tr>
+                                                <tr class="multiple_tr d-none">
+                                                    <th scope="row" data-i18n="columns.multiple">Allow multiple values</th>
+                                                    <td>
+                                                        <select class="form-select" name="multiple">
+                                                        </select>
+                                                    </td>
+                                                </tr>
                                             </tbody>
                                         </table>
                                         <div class="my-2">
@@ -456,6 +471,21 @@
                                                     <th scope="row" data-i18n="table.modal_column_link">Link to</th>
                                                     <td>
                                                         <select class="form-select" name="link_to">
+                                                        </select>
+                                                    </td>
+                                                </tr>
+                                                <!-- Options of a simple-selection column -->
+                                                <tr class="options_tr d-none">
+                                                    <th scope="row" data-i18n="columns.options">Options</th>
+                                                    <td>
+                                                        <textarea class="form-control" name="options" rows="4" placeholder="One option per line" data-i18n-placeholder="columns.options_placeholder"></textarea>
+                                                        <small class="text-muted" data-i18n="columns.options_hint">Each line becomes an available value.</small>
+                                                    </td>
+                                                </tr>
+                                                <tr class="multiple_tr d-none">
+                                                    <th scope="row" data-i18n="columns.multiple">Allow multiple values</th>
+                                                    <td>
+                                                        <select class="form-select" name="multiple">
                                                         </select>
                                                     </td>
                                                 </tr>

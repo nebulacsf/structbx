@@ -15,6 +15,7 @@ namespace StructBX::Controllers::Tables::ColumnType
     inline constexpr std::string_view File = "file";
     inline constexpr std::string_view Image = "image";
     inline constexpr std::string_view Selection = "selection";
+    inline constexpr std::string_view SimpleSelection = "simple-selection";
     inline constexpr std::string_view User = "user";
     inline constexpr std::string_view CurrentUser = "current-user";
     inline constexpr std::string_view CreatedDate = "created-date";

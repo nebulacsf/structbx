@@ -8,6 +8,7 @@ export const ColumnType = Object.freeze({
     File: "file",
     Image: "image",
     Selection: "selection",
+    SimpleSelection: "simple-selection",
     User: "user",
     CurrentUser: "current-user",
     CreatedDate: "created-date",

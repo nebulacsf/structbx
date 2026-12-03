@@ -282,8 +282,10 @@ Forms::ReadColumns::ReadColumns(Tools::FunctionData& function_data) : Tools::Fun
         auto read_columns = std::make_shared<StructBX::Functions::Action>("read_columns_by_table");
         read_columns->set_sql_code(
             "SELECT " \
-                "tc.identifier, tc.name, tc.required, tc.default_value, tc.description, tc.link_to, tc.column_type, " \
+                "tc.identifier, tc.name, tc.required, tc.default_value, tc.description, tc.link_to, tc.column_type, tc.multiple, " \
                 "(SELECT name FROM tables WHERE identifier = tc.link_to) AS link_to_table_name " \
+                ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+                    "FROM tables_columns_options o WHERE o.id_column = tc.identifier) AS options " \
             "FROM tables_columns tc " \
             "JOIN tables t ON t.identifier = tc.id_table " \
             "WHERE " \

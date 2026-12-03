@@ -13,6 +13,7 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { createSortable } from '../core/sortable.js';
 import * as dom from '../core/dom.js';
+import { escapeHTML } from '../core/dom.js';
 import { setIcon } from '../core/icons.js';
 import { showModal } from '../core/modal.js';
 
@@ -29,7 +30,8 @@ const OPERATORS_BY_TYPE = {
     [ColumnType.Time]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
     [ColumnType.CreatedDate]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
     [ColumnType.UpdatedDate]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
-    [ColumnType.Selection]: ['=', '!=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL']
+    [ColumnType.Selection]: ['=', '!=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
+    [ColumnType.SimpleSelection]: ['=', '!=', 'LIKE', 'NOT LIKE', 'IS NULL', 'IS NOT NULL']
 };
 
 const t = (key, fallback) => window.structbxI18n ? window.structbxI18n.t(key) : fallback;
@@ -194,6 +196,9 @@ export class FiltersController extends BaseController{
                 if(column.link_to){
                     option.setAttribute('data-link-to', column.link_to);
                 }
+                if(column.options){
+                    option.setAttribute('data-options', column.options);
+                }
                 column_select.append(option);
             }
 
@@ -269,6 +274,7 @@ export class FiltersController extends BaseController{
         const selectedOption = columnSelect.selectedOptions[0];
         const columnType = selectedOption ? selectedOption.getAttribute('data-column-type') : null;
         const linkTo = selectedOption ? selectedOption.getAttribute('data-link-to') : null;
+        const options = selectedOption ? selectedOption.getAttribute('data-options') : null;
         const opSelect = dom.qs('select[name=op]', filterElement);
         const op = opSelect ? opSelect.value : undefined;
         const isMulti = (op === 'IN' || op === 'NOT IN');
@@ -287,6 +293,20 @@ export class FiltersController extends BaseController{
         }
         else if(isMulti){
             newInput = dom.createFromHTML(`<input type="text" class="form-control" name="value" placeholder="${window.structbxI18n ? window.structbxI18n.t('filters.value_placeholder_multi') : 'Values separated by commas'}" required/>`);
+        }
+        else if(columnType === ColumnType.SimpleSelection){
+            // The values of a simple selection are declared by the column, so
+            // the filter offers exactly those labels.
+            const labels = String(options || '')
+                .split('\n')
+                .map(label => label.trim())
+                .filter(label => label !== '');
+            let options_html = `<option value="">${window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --'}</option>`;
+            for(const label of labels)
+                options_html += `<option value="${escapeHTML(label)}">${escapeHTML(label)}</option>`;
+            newInput = dom.createFromHTML(`<select class="form-select" name="value" required>${options_html}</select>`);
+            if(isRestore && currentValue)
+                newInput.value = currentValue;
         }
         else if(columnType === ColumnType.Selection && linkTo){
             newInput = dom.createFromHTML(`<select class="form-select" name="value" required><option value="">${window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --'}</option></select>`);

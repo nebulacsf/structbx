@@ -2,6 +2,8 @@
 #ifndef STRUCTBX_CONTROLLERS_TABLES_COLUMNS_H
 #define STRUCTBX_CONTROLLERS_TABLES_COLUMNS_H
 
+#include <vector>
+
 #include "tools/base_action.h"
 #include "tools/function_data.h"
 #include "tools/random_generator.h"
@@ -30,6 +32,11 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
             std::string default_value = "";
             std::string on_update = "";
             std::string cascade_key_condition = "ON DELETE SET NULL ON UPDATE CASCADE";
+            std::string multiple = "0";
+            std::string default_option = "";
+            std::vector<std::string> options;
+            std::string error_code = "";
+            std::string error_message = "";
         };
 
         struct ColumnSetup
@@ -43,7 +50,7 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
         {
             ColumnTypeSetup(){}
             
-            bool Setup(std::string column_type_id, std::string& column_type);
+            bool Setup(std::string column_type_id, std::string& column_type, bool multiple = false);
         };
 
         Columns(Tools::FunctionData& function_data);

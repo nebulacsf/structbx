@@ -58,6 +58,13 @@ export class ColumnsController extends BaseController{
         this.options_required.Build_('#component_columns_add select[name="required"]');
         this.options_required.Build_('#component_columns_modify select[name="required"]');
 
+        this.options_multiple = new SelectOptions([
+            new OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true)
+            ,new OptionValue("1", window.structbxI18n ? window.structbxI18n.t('columns.yes') : 'Yes')
+        ]);
+        this.options_multiple.Build_('#component_columns_add select[name="multiple"]');
+        this.options_multiple.Build_('#component_columns_modify select[name="multiple"]');
+
         this.options_column_type = new SelectOptions([
             new OptionValue(ColumnType.Text, window.structbxI18n ? window.structbxI18n.t('columns.type_text') : 'Text', true),
             new OptionValue(ColumnType.LongText, window.structbxI18n ? window.structbxI18n.t('columns.type_long_text') : 'Long Text', false),
@@ -68,6 +75,7 @@ export class ColumnsController extends BaseController{
             new OptionValue(ColumnType.File, window.structbxI18n ? window.structbxI18n.t('columns.type_file') : 'File', false),
             new OptionValue(ColumnType.Image, window.structbxI18n ? window.structbxI18n.t('columns.type_image') : 'Image', false),
             new OptionValue(ColumnType.Selection, window.structbxI18n ? window.structbxI18n.t('columns.type_select') : 'Selection', false),
+            new OptionValue(ColumnType.SimpleSelection, window.structbxI18n ? window.structbxI18n.t('columns.type_simple_selection') : 'Simple Selection', false),
             new OptionValue(ColumnType.User, window.structbxI18n ? window.structbxI18n.t('columns.type_user') : 'User', false),
             new OptionValue(ColumnType.CurrentUser, window.structbxI18n ? window.structbxI18n.t('columns.type_current_user') : 'Current User', false),
             new OptionValue(ColumnType.CreatedDate, window.structbxI18n ? window.structbxI18n.t('columns.type_created_at') : 'Created At', false),
@@ -134,7 +142,28 @@ export class ColumnsController extends BaseController{
         const change_column_type = (target) => {
             const link_to_tr = dom.qs(`${target} .link_to_tr`);
             const link_to_select = dom.qs(`${target} form select[name="link_to"]`);
-            if(dom.value(`${target} select[name=column_type]`) == ColumnType.Selection)
+            const is_simple_selection = dom.value(`${target} select[name=column_type]`) == ColumnType.SimpleSelection;
+            const options_tr = dom.qs(`${target} .options_tr`);
+            const multiple_tr = dom.qs(`${target} .multiple_tr`);
+            if(options_tr)
+                options_tr.classList.toggle('d-none', !is_simple_selection);
+            if(multiple_tr)
+                multiple_tr.classList.toggle('d-none', !is_simple_selection);
+
+            if(is_simple_selection)
+            {
+                // A simple selection keeps its values in the column metadata, so
+                // it never links to another table.
+                if(link_to_tr)
+                    link_to_tr.classList.add('d-none');
+                if(link_to_select)
+                {
+                    link_to_select.value = "";
+                    link_to_select.disabled = true;
+                }
+                toggle_new_table_row(target, false);
+            }
+            else if(dom.value(`${target} select[name=column_type]`) == ColumnType.Selection)
             {
                 if(link_to_tr)
                     link_to_tr.classList.remove('d-none');
@@ -326,7 +355,21 @@ export class ColumnsController extends BaseController{
         const description = dom.value('#component_columns_add textarea[name=description]');
         const required = dom.value('#component_columns_add select[name=required]');
         const default_value = dom.value('#component_columns_add input[name=default_value]');
+        const multiple = dom.value('#component_columns_add select[name=multiple]');
+        const options = dom.value('#component_columns_add textarea[name=options]');
         let link_to = dom.value('#component_columns_add select[name=link_to]');
+
+        // A simple selection keeps its own values, so it must declare at least
+        // one option and it never links to a table.
+        const is_simple_selection = column_type == ColumnType.SimpleSelection;
+        if(is_simple_selection){
+            if((options || '').trim() === ""){
+                wait.Off_();
+                this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.options_required') : 'You must add at least one option.');
+                return;
+            }
+            link_to = "";
+        }
 
         // Verify if column type is selection then link_to is required
         if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined || link_to == NEW_TABLE_VALUE)){
@@ -340,7 +383,7 @@ export class ColumnsController extends BaseController{
         // The linked table can be created from here (#185). The column is added
         // only after the table exists, so a failure never leaves a broken link.
         const addColumn = (link_identifier) => {
-            this.tableColumn.add(this.getTableIdentifier(), column_name, column_type, description, required, default_value, link_identifier).then((response_data) =>
+            this.tableColumn.add(this.getTableIdentifier(), column_name, column_type, description, required, default_value, link_identifier, is_simple_selection ? multiple : "", is_simple_selection ? options : "").then((response_data) =>
             {
                 wait.Off_();
 
@@ -487,6 +530,8 @@ export class ColumnsController extends BaseController{
             if(type_select)
                 type_select.dataset.oldType = response_data.body.data[0].column_type;
             dom.value('#component_columns_modify select[name="column_type"]', response_data.body.data[0].column_type);
+            dom.value('#component_columns_modify select[name="multiple"]', response_data.body.data[0].multiple == 1 ? "1" : "0");
+            dom.value('#component_columns_modify textarea[name="options"]', response_data.body.data[0].options || "");
             dom.value('#component_columns_modify select[name="link_to"]', response_data.body.data[0].link_to);
             const link_to_modify = dom.qs('#component_columns_modify form select[name="link_to"]');
             if(response_data.body.data[0].link_to == "" && link_to_modify)
@@ -496,6 +541,7 @@ export class ColumnsController extends BaseController{
             dom.removeClass('#component_columns_modify form', 'was-validated');
             showModal('#component_columns_modify');
             this.syncAutoManagedRows('#component_columns_modify');
+            dom.qs('#component_columns_modify select[name="column_type"]')?.dispatchEvent(new Event('change', {bubbles: true}));
         });
     }
 
@@ -520,7 +566,18 @@ export class ColumnsController extends BaseController{
         const description = dom.value('#component_columns_modify textarea[name=description]');
         const required = dom.value('#component_columns_modify select[name=required]');
         const default_value = dom.value('#component_columns_modify input[name=default_value]');
+        const multiple = dom.value('#component_columns_modify select[name=multiple]');
+        const options = dom.value('#component_columns_modify textarea[name=options]');
         const link_to = dom.value('#component_columns_modify select[name=link_to]');
+
+        // A simple selection keeps its own values, so it must declare at least
+        // one option and it never links to a table.
+        const is_simple_selection = column_type == ColumnType.SimpleSelection;
+        if(is_simple_selection && (options || '').trim() === ""){
+            wait.Off_();
+            this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.options_required') : 'You must add at least one option.');
+            return;
+        }
 
         // Verify if column type is selection then link_to is required
         if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined)){
@@ -539,7 +596,9 @@ export class ColumnsController extends BaseController{
             data.append("description", description);
             data.append("required", required);
             data.append("default_value", default_value);
-            data.append("link_to", link_to);
+            data.append("link_to", is_simple_selection ? "" : link_to);
+            data.append("multiple", is_simple_selection ? multiple : "");
+            data.append("options", is_simple_selection ? options : "");
             data.append("confirm_data_loss", "1");
 
             let new_wait = new ElementState('#component_columns_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
@@ -564,7 +623,7 @@ export class ColumnsController extends BaseController{
         };
 
         // Request
-        this.tableColumn.modify(identifier, this.getTableIdentifier(), column_name, column_type, description, required, default_value, link_to).then((response_data) =>{
+        this.tableColumn.modify(identifier, this.getTableIdentifier(), column_name, column_type, description, required, default_value, is_simple_selection ? "" : link_to, is_simple_selection ? multiple : "", is_simple_selection ? options : "").then((response_data) =>{
             wait.Off_();
 
             // Issue #1: Handle data loss warning from backend

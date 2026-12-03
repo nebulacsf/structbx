@@ -195,6 +195,18 @@ export const errorCodes = {
         en: "The column cannot be required because it already contains empty values. Fill them before changing it.",
         es: "La columna no puede ser obligatoria porque ya contiene valores vacíos. Complételos antes de cambiarla."
     },
+    "columns.cpp:validateColumn:validate_options:options_empty": {
+        en: "A simple selection column must have at least one option.",
+        es: "Una columna de selección simple debe tener al menos una opción."
+    },
+    "columns.cpp:validateColumn:validate_options:options_invalid": {
+        en: "The options of the column are not valid.",
+        es: "Las opciones de la columna no son válidas."
+    },
+    "columns.cpp:validateColumn:validate_options:default_not_in_options": {
+        en: "The default value must be one of the column options.",
+        es: "El valor por defecto debe ser una de las opciones de la columna."
+    },
 
     // Views
     "views.cpp:deleteView:validate_last:cannot_delete_last": {

@@ -212,6 +212,7 @@ export class FormsController extends BaseController
             // Text fields are restored right away; the selects need their
             // options, so they wait for the linked requests to settle.
             const restored_text = this.draft.restoreTextFields(dom.qs('#component_form_addData form'));
+            this.restoreSimpleSelections_(dom.qs('#component_form_addData form'));
 
             return Promise.allSettled(options_loading).then(() =>
             {
@@ -254,6 +255,7 @@ export class FormsController extends BaseController
             return;
         }
 
+        this.syncSimpleSelections_(dom.qs('#component_form_addData form'));
         let new_data = new FormData(dom.qs('#component_form_addData form'));
         new_data.append('table-identifier', table_identifier);
 

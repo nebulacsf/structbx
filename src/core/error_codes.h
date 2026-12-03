@@ -105,6 +105,9 @@
 #define ERR_COL_DEFAULT_INCOMPATIBLE ERR_CODE("columns.cpp", "modifyColumn", "validate_default", "incompatible_with_type")
 #define ERR_COL_IS_DISPLAY ERR_CODE("columns.cpp", "deleteColumn", "validate_display", "is_display_column")
 #define ERR_COL_REQUIRED_HAS_NULLS ERR_CODE("columns.cpp", "modifyColumn", "validate_required", "existing_nulls")
+#define ERR_COL_OPTIONS_EMPTY ERR_CODE("columns.cpp", "validateColumn", "validate_options", "options_empty")
+#define ERR_COL_OPTIONS_INVALID ERR_CODE("columns.cpp", "validateColumn", "validate_options", "options_invalid")
+#define ERR_COL_DEFAULT_NOT_IN_OPTIONS ERR_CODE("columns.cpp", "validateColumn", "validate_options", "default_not_in_options")
 
 // Views controller
 #define ERR_VIEW_TABLE_ID_EMPTY ERR_CODE("views.cpp", "readViews", "validate_input", "table_id_empty")

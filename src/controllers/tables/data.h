@@ -83,18 +83,25 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
                 Query::Field::Ptr required
                 ,Query::Field::Ptr default_value
                 ,Query::Field::Ptr column_type
+                ,Query::Field::Ptr options = nullptr
+                ,Query::Field::Ptr multiple = nullptr
             ) :
                 required(required)
                 ,default_value(default_value)
                 ,column_type(column_type)
+                ,options(options)
+                ,multiple(multiple)
             {
                 
             }
             bool Verify(Query::Parameter::Ptr param);
+            bool VerifySimpleSelection_(Query::Parameter::Ptr param);
 
             Query::Field::Ptr required;
             Query::Field::Ptr default_value;
             Query::Field::Ptr column_type;
+            Query::Field::Ptr options;
+            Query::Field::Ptr multiple;
         };
         struct ChangeInt
         {

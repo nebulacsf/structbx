@@ -667,6 +667,40 @@ export class BaseController {
         return table_identifier;
     }
 
+    // A multiple simple-selection field is a group of checkboxes that share one
+    // named hidden input, so the comma separated value is rebuilt right before
+    // the form is serialized.
+    syncSimpleSelections_(form){
+        if(!form)
+            return;
+
+        for(const group of dom.qsa('.simple-selection-group', form)){
+            const hidden = group.parentElement ? dom.qs('input[data-simple-selection]', group.parentElement) : null;
+            if(!hidden)
+                continue;
+
+            const selected = dom.qsa('input[type=checkbox]:checked', group).map(checkbox => checkbox.value);
+            hidden.value = selected.join(',');
+        }
+    }
+
+    // Restores a multiple simple-selection from a draft: the stored value is a
+    // comma separated list, so the matching checkboxes are checked again.
+    restoreSimpleSelections_(form){
+        if(!form)
+            return;
+
+        for(const hidden of dom.qsa('input[data-simple-selection]', form)){
+            const group = hidden.parentElement ? dom.qs('.simple-selection-group', hidden.parentElement) : null;
+            if(!group || !hidden.value)
+                continue;
+
+            const selected = String(hidden.value).split(',').map(label => label.trim());
+            for(const checkbox of dom.qsa('input[type=checkbox]', group))
+                checkbox.checked = selected.indexOf(checkbox.value) >= 0;
+        }
+    }
+
     linkSelectionOptions(element, link_to_table, column_name, target, selected = undefined, form = '', allow_create = false){
         // The promise is returned so callers know when the options exist and a
         // selection can be restored (the public form restores its draft).

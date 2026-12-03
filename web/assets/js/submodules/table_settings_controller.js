@@ -377,6 +377,16 @@ export class TableSettingsController extends BaseController{
             case ColumnType.Selection:
             case ColumnType.User:
                 return 'RECORD_IDENTIFIER';
+            case ColumnType.SimpleSelection:
+            {
+                // The example shows a real option of the column, because a label
+                // outside the declared list is rejected on write.
+                const labels = String(column.options || '')
+                    .split('\n')
+                    .map(label => label.trim())
+                    .filter(label => label !== '');
+                return labels.length > 0 ? labels[0] : 'OPTION';
+            }
             default:
                 return 'Example ' + (column.name || column.identifier);
         }

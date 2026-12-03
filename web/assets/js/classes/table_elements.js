@@ -1,5 +1,6 @@
 import { ColumnType } from '../constants/column_types.js';
 import { ifUndefined } from '../core/utils.js';
+import { escapeHTML } from '../core/dom.js';
 
 export class TableElements
 {
@@ -107,6 +108,18 @@ export class TableElements
                 );
                 break;
             }
+            case ColumnType.SimpleSelection:
+            {
+                return_element = this.SimpleSelection_
+                (
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.options, "")
+                    ,ifUndefined(this.data.multiple, "")
+                    ,ifUndefined(this.data.value, "")
+                );
+                break;
+            }
             case ColumnType.User:
             {
                 return_element = this.User_
@@ -201,6 +214,11 @@ export class TableElements
             case ColumnType.Selection:
             {
                 return_element = '<i class="bi bi-hand-index';
+                break;
+            }
+            case ColumnType.SimpleSelection:
+            {
+                return_element = '<i class="bi bi-ui-checks';
                 break;
             }
             case ColumnType.User:
@@ -369,6 +387,60 @@ export class TableElements
         return `
             <td scope="row">
                 <select class="form-select" name="${identifier}" ${required == '1' ? 'required' : ''}>
+                </select>
+            </td>
+        `;
+    }
+    // A simple selection stores its own labels instead of a record identifier,
+    // so the options come from the column metadata and never from a table.
+    SimpleSelection_(identifier, required, options, multiple, value)
+    {
+        const labels = String(options == undefined ? "" : options)
+            .split('\n')
+            .map(label => label.trim())
+            .filter(label => label !== "");
+
+        if(multiple == '1')
+        {
+            const selected = String(value == undefined ? "" : value)
+                .split(',')
+                .map(label => label.trim());
+
+            let checkboxes = "";
+            for(let index = 0; index < labels.length; index++)
+            {
+                const label = labels[index];
+                const escaped = escapeHTML(label);
+                const input_id = `${identifier}_option_${index}`;
+                const checked = selected.indexOf(label) >= 0 ? 'checked' : '';
+                checkboxes += `
+                    <div class="form-check">
+                        <input class="form-check-input" type="checkbox" value="${escaped}" id="${input_id}" ${checked}>
+                        <label class="form-check-label" for="${input_id}">${escaped}</label>
+                    </div>
+                `;
+            }
+
+            return `
+                <td scope="row">
+                    <input type="hidden" name="${identifier}" value="${escapeHTML(selected.filter(label => label !== "").join(','))}" data-simple-selection="1">
+                    <div class="simple-selection-group">${checkboxes}</div>
+                </td>
+            `;
+        }
+
+        let select_options = `<option value="">${window.structbxI18n ? window.structbxI18n.t('base.none_option') : '-- None --'}</option>`;
+        for(const label of labels)
+        {
+            const escaped = escapeHTML(label);
+            const selected = (value === label) ? 'selected' : '';
+            select_options += `<option value="${escaped}" ${selected}>${escaped}</option>`;
+        }
+
+        return `
+            <td scope="row">
+                <select class="form-select" name="${identifier}" ${required == '1' ? 'required' : ''}>
+                    ${select_options}
                 </select>
             </td>
         `;

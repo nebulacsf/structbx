@@ -873,6 +873,9 @@ void Tables::Data::ProcessTableRead_(
         table_columns->set_sql_code(
             "SELECT " \
                 "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
+                ",fc.multiple AS multiple " \
+                ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+                    "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
                 ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
                 ",COALESCE(vc.visible, 1) AS visible " \
                 ",COALESCE(vc.position, fc.position) AS final_position " \
@@ -891,6 +894,9 @@ void Tables::Data::ProcessTableRead_(
         table_columns->set_sql_code(
             "SELECT " \
                 "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
+                ",fc.multiple AS multiple " \
+                ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+                    "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
                 ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
                 ",1 AS visible " \
                 ",fc.position AS final_position " \
@@ -1646,6 +1652,8 @@ void Tables::Data::Add::GetTableColumnsInfo(StructBX::Functions::Action::Ptr act
 {
     action->set_sql_code(
         "SELECT fc.* " \
+        ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+            "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
         "FROM tables_columns fc " \
         "JOIN tables f ON f.identifier = fc.id_table " \
         "WHERE f.identifier = ? "
@@ -1863,6 +1871,8 @@ void Tables::Data::Import::GetColumnsForImport(StructBX::Functions::Action::Ptr 
 {
     action->set_sql_code(
         "SELECT fc.* " \
+        ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+            "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
         "FROM tables_columns fc " \
         "JOIN tables f ON f.identifier = fc.id_table " \
         "WHERE f.identifier = ? AND f.id_database = ? "
@@ -2018,6 +2028,8 @@ void Tables::Data::Modify::GetTableColumns(StructBX::Functions::Action::Ptr acti
 {
     action->set_sql_code(
         "SELECT fc.* " \
+        ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+            "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
         "FROM tables_columns fc " \
         "JOIN tables f ON f.identifier = fc.id_table " \
         "WHERE f.identifier = ? "
@@ -2221,8 +2233,77 @@ void Tables::Data::Delete::SetIdentifierParam(StructBX::Functions::Action::Ptr a
     });
 }
 
+bool Tables::Data::ParameterVerification::VerifySimpleSelection_(Query::Parameter::Ptr param)
+{
+    // A simple-selection column only accepts the labels declared in its
+    // metadata: a single label or, when the column is multiple, a comma
+    // separated list where every element is a declared label.
+    if(param->get_value()->TypeIsIqual_(StructBX::Tools::DValue::Type::kEmpty))
+        return true;
+
+    const std::string value = param->get_value()->ToString_();
+    if(value == "")
+        return true;
+
+    // Collect the declared options
+    std::unordered_set<std::string> declared;
+    if(options != nullptr && !options->IsNull_())
+    {
+        std::istringstream stream(options->ToString_());
+        std::string label;
+        while(std::getline(stream, label))
+        {
+            const auto start = label.find_first_not_of(" \t\r");
+            if(start == std::string::npos)
+                continue;
+
+            const auto end = label.find_last_not_of(" \t\r");
+            declared.insert(label.substr(start, end - start + 1));
+        }
+    }
+
+    if(declared.empty())
+        return true;
+
+    const bool is_multiple = (multiple != nullptr && !multiple->IsNull_() && multiple->ToString_() == "1");
+    if(!is_multiple && declared.find(value) == declared.end())
+    {
+        param->set_error("The parameter " + param->get_name() + " must be one of the available options.");
+        return false;
+    }
+
+    if(is_multiple)
+    {
+        std::istringstream stream(value);
+        std::string label;
+        while(std::getline(stream, label, ','))
+        {
+            const auto start = label.find_first_not_of(" \t");
+            if(start == std::string::npos)
+                continue;
+
+            const auto end = label.find_last_not_of(" \t");
+            if(declared.find(label.substr(start, end - start + 1)) == declared.end())
+            {
+                param->set_error("The parameter " + param->get_name() + " contains a value that is not one of the available options.");
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
 bool Tables::Data::ParameterVerification::Verify(Query::Parameter::Ptr param)
 {
+    // The selection values are verified before the generic rules, because the
+    // stored default is already one of the declared options.
+    if(column_type != nullptr && !column_type->IsNull_() && column_type->ToString_() == ColumnType::SimpleSelection)
+    {
+        if(!VerifySimpleSelection_(param))
+            return false;
+    }
+
     if(param->get_value()->TypeIsIqual_(StructBX::Tools::DValue::Type::kEmpty))
     {
         // If value is empty
@@ -2284,6 +2365,8 @@ void Tables::Data::ParameterConfiguration::Setup(StructBX::Functions::Function& 
         auto name = it.get()->ExtractField_("name");
         auto required = it.get()->ExtractField_("required");
         auto default_value = it.get()->ExtractField_("default_value");
+        auto options = it.get()->ExtractField_("options");
+        auto multiple = it.get()->ExtractField_("multiple");
 
         // Verify identifier is not null
         if(identifier->IsNull_())
@@ -2419,9 +2502,9 @@ void Tables::Data::ParameterConfiguration::Setup(StructBX::Functions::Function& 
 
             // Setup static parameter
             action3->AddParameter_(identifier->ToString_(), fp.filepath, false)
-            ->SetupCondition_(identifier->ToString_(), Query::ConditionType::kError, [required, default_value, column_type](Query::Parameter::Ptr param)
+            ->SetupCondition_(identifier->ToString_(), Query::ConditionType::kError, [required, default_value, column_type, options, multiple](Query::Parameter::Ptr param)
             {
-                ParameterVerification pv(required, default_value, column_type);
+                ParameterVerification pv(required, default_value, column_type, options, multiple);
                 return pv.Verify(param);
             });
         }
@@ -2457,9 +2540,9 @@ void Tables::Data::ParameterConfiguration::Setup(StructBX::Functions::Function& 
             
             // Setup parameter
             action3->AddParameter_(identifier->ToString_(), StructBX::Tools::DValue::Ptr(new StructBX::Tools::DValue()), true)
-            ->SetupCondition_(identifier->ToString_(), Query::ConditionType::kError, [required, default_value, column_type](Query::Parameter::Ptr param)
+            ->SetupCondition_(identifier->ToString_(), Query::ConditionType::kError, [required, default_value, column_type, options, multiple](Query::Parameter::Ptr param)
             {
-                ParameterVerification pv(required, default_value, column_type);
+                ParameterVerification pv(required, default_value, column_type, options, multiple);
                 return pv.Verify(param);
             });
         }

@@ -1,4 +1,8 @@
 
+#include <algorithm>
+#include <string>
+#include <vector>
+
 #include "controllers/tables/columns.h"
 #include "controllers/tables/column_types.h"
 #include "controllers/tables/filters.h"
@@ -6,6 +10,113 @@
 #include "core/error_codes.h"
 
 using namespace StructBX::Controllers::Tables;
+
+namespace
+{
+    // Removes the blanks around an option so "  Yes  " and "Yes" are the same
+    // value and the stored labels stay clean.
+    std::string TrimColumnOption_(const std::string& value)
+    {
+        const auto start = value.find_first_not_of(" \t");
+        if(start == std::string::npos)
+            return "";
+
+        const auto end = value.find_last_not_of(" \t");
+        return value.substr(start, end - start + 1);
+    }
+
+    // Splits the options sent by the client into the list of allowed values of
+    // a simple-selection column. A label never contains a comma or a semicolon,
+    // because both are separators, so the stored value stays unambiguous.
+    std::vector<std::string> ParseColumnOptions_(const std::string& raw_options)
+    {
+        std::vector<std::string> options;
+        std::string current = "";
+
+        for(const char character : raw_options)
+        {
+            if(character == '\n' || character == '\r' || character == ',' || character == ';')
+            {
+                auto option = TrimColumnOption_(current);
+                if(!option.empty())
+                    options.push_back(option);
+
+                current.clear();
+                continue;
+            }
+
+            current.push_back(character);
+        }
+
+        auto last_option = TrimColumnOption_(current);
+        if(!last_option.empty())
+            options.push_back(last_option);
+
+        return options;
+    }
+
+    // Reads the stored options of a column as the newline separated text the
+    // client sends, so a request that omits them keeps the current list.
+    std::string ReadColumnOptions_(const std::string& column_identifier)
+    {
+        StructBX::Functions::Action read_options("action_read_column_options");
+        read_options.set_suppress_debug(true);
+        read_options.set_sql_code(
+            "SELECT value FROM tables_columns_options WHERE id_column = ? ORDER BY position ASC"
+        );
+        read_options.AddParameter_("id_column", column_identifier, false);
+        if(!read_options.Work_())
+            return "";
+
+        std::string result = "";
+        for(auto& row : *read_options.get_results())
+        {
+            auto value = row->ExtractField_("value");
+            if(value->IsNull_())
+                continue;
+
+            if(!result.empty())
+                result += "\n";
+
+            result += value->ToString_();
+        }
+
+        return result;
+    }
+
+    // Replaces the stored options of a column: the whole list is rewritten so a
+    // removed option disappears and the order is the one sent by the client.
+    bool SaveColumnOptions_(const std::string& column_identifier, const std::vector<std::string>& options)
+    {
+        {
+            StructBX::Functions::Action delete_options("action_delete_column_options");
+            delete_options.set_suppress_debug(true);
+            delete_options.set_sql_code("DELETE FROM tables_columns_options WHERE id_column = ?");
+            delete_options.AddParameter_("id_column", column_identifier, false);
+            if(!delete_options.Work_())
+                return false;
+        }
+
+        int position = 1;
+        for(const auto& option : options)
+        {
+            StructBX::Functions::Action insert_option("action_insert_column_option");
+            insert_option.set_suppress_debug(true);
+            insert_option.set_sql_code(
+                "INSERT INTO tables_columns_options (id_column, value, position) VALUES (?, ?, ?)"
+            );
+            insert_option.AddParameter_("id_column", column_identifier, false);
+            insert_option.AddParameter_("value", option, false);
+            insert_option.AddParameter_("position", position, false);
+            if(!insert_option.Work_())
+                return false;
+
+            position++;
+        }
+
+        return true;
+    }
+}
 
 Columns::Columns(Tools::FunctionData& function_data) :
     FunctionData(function_data)
@@ -37,9 +148,11 @@ void Columns::Read::ReadColumnsByTable(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
         "SELECT " \
-            "tc.identifier, tc.name, tc.required, tc.default_value, tc.description, tc.link_to, tc.column_type, " \
+            "tc.identifier, tc.name, tc.required, tc.default_value, tc.description, tc.link_to, tc.column_type, tc.multiple, " \
             "t.identifier AS table_identifier " \
             ",(SELECT name FROM tables WHERE identifier = tc.link_to) AS link_to_table_name " \
+            ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+                "FROM tables_columns_options o WHERE o.id_column = tc.identifier) AS options " \
             ",COALESCE(vc.position, tc.position) AS final_position " \
             ",COALESCE(vc.visible, 1) AS visible " \
         "FROM tables_columns tc " \
@@ -78,9 +191,11 @@ void Columns::ReadSpecific::ReadColumnByIdentifier(StructBX::Functions::Action::
 {
     action->set_sql_code(
         "SELECT " \
-            "tc.identifier, tc.name, tc.required, tc.default_value, tc.description, tc.link_to, tc.column_type, " \
+            "tc.identifier, tc.name, tc.required, tc.default_value, tc.description, tc.link_to, tc.column_type, tc.multiple, " \
             "t.identifier AS table_identifier " \
             ",(SELECT name FROM tables WHERE identifier = tc.link_to) AS link_to_table_name " \
+            ",(SELECT GROUP_CONCAT(o.value ORDER BY o.position ASC SEPARATOR '\\n') " \
+                "FROM tables_columns_options o WHERE o.id_column = tc.identifier) AS options " \
         "FROM tables_columns tc " \
         "JOIN tables t ON t.identifier = tc.id_table " \
         "WHERE " \
@@ -148,10 +263,25 @@ Columns::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
             return;
         }
 
+        // Setup column variables. The column is validated before anything is
+        // written, so an invalid definition never leaves a half created column.
+        auto column_setup = ColumnSetup();
+        auto variables = ColumnVariables();
+        if(!column_setup.Setup(self, variables))
+        {
+            self.JSONResponse_(
+                HTTP::Status::kHTTP_BAD_REQUEST,
+                variables.error_message.empty() ? "The column definition is not valid." : variables.error_message,
+                variables.error_code.empty() ? ERR_COL_DEFAULT_INCOMPATIBLE : variables.error_code
+            );
+            return;
+        }
+
         // Set column identifier
         Tools::RandomGenerator rg;
         auto column_identifier = rg.GenerateAlphanumericID_(20);
         action2->SetValueToParamater_(Tools::DValue::Ptr(new Tools::DValue(column_identifier)), "identifier");
+        action2->SetValueToParamater_(Tools::DValue::Ptr(new Tools::DValue(variables.multiple)), "multiple");
         if(!action2->Work_())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action2->get_custom_error(), action2->get_custom_error_code());
@@ -166,13 +296,16 @@ Columns::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
             return;
         }
 
-        // Setup column variables
-        auto column_setup = ColumnSetup();
-        auto variables = ColumnVariables();
-        if(!column_setup.Setup(self, variables))
+        // Save the options of a simple-selection column: they live in the
+        // metadata, so the column is usable right after it is created.
+        if(!SaveColumnOptions_(column_identifier, variables.options))
         {
             delete_column_table(column_identifier);
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Error e4GBhN1lxk");
+            self.JSONResponse_(
+                HTTP::Status::kHTTP_BAD_REQUEST,
+                "The options of the column could not be saved.",
+                ERR_COL_OPTIONS_INVALID
+            );
             return;
         }
 
@@ -228,10 +361,10 @@ void Columns::Add::InsertColumnMetadata(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
         "INSERT INTO tables_columns (identifier, name, position "
-            ",required, default_value, description, column_type, link_to, id_table) "
+            ",required, default_value, description, column_type, link_to, id_table, multiple) "
         "SELECT ?,? "
             ",MAX(position) + 10 "
-            ",?,?,?,?,?,id_table "
+            ",?,?,?,?,?,id_table,? "
         "FROM tables_columns WHERE id_table = ?"
     );
 
@@ -287,6 +420,17 @@ void Columns::Add::InsertColumnMetadata(StructBX::Functions::Action::Ptr action)
         }
         return true;
     });
+    action->AddParameter_("multiple", "0", true)
+    ->SetupCondition_("condition-multiple", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "1" || param->get_value()->ToString_() == "0")
+        {
+            return true;
+        }
+
+        param->set_error("The multiple value must be boolean.");
+        return false;
+    });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
     {
@@ -335,9 +479,11 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
             return;
         }
 
-        // Get current column type and default value
+        // Get current column type, default value and multiple flag
         auto column_type = action1->get_results()->begin()->get()->ExtractField_("column_type");
         auto default_value = action1->get_results()->begin()->get()->ExtractField_("default_value");
+        auto current_multiple_field = action1->get_results()->begin()->get()->ExtractField_("multiple");
+        const std::string current_multiple = current_multiple_field->IsNull_() ? "0" : current_multiple_field->ToString_();
 
         // Get new column type and default value
         auto new_default_value = self.GetParameter_("default_value");
@@ -348,28 +494,95 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
             return;
         }
 
-        // if column type or default value changes, alter table
-        if(column_type->ToString_() != new_column_type->get()->ToString_() || default_value->ToString_() != new_default_value->get()->ToString_())
+        // The multiple flag only exists for the simple-selection type. A client
+        // that does not send it keeps the stored value instead of resetting it.
+        std::string new_multiple = current_multiple;
+        auto new_multiple_param = self.GetParameter_("multiple");
+        if(new_multiple_param != self.get_parameters().end())
+        {
+            auto multiple_value = new_multiple_param->get()->ToString_();
+            if(multiple_value == "1" || multiple_value == "0")
+                new_multiple = multiple_value;
+        }
+        action2->SetValueToParamater_(Tools::DValue::Ptr(new Tools::DValue(new_multiple)), "multiple");
+
+        // The options of the column are rewritten with every modification; an
+        // omitted list keeps the stored ones.
+        auto options_param = self.GetParameter_("options");
+        if(options_param == self.get_parameters().end())
+        {
+            self.get_parameters().push_back(
+                Query::Parameter::Ptr(
+                    new Query::Parameter(
+                        "options",
+                        StructBX::Tools::DValue::Ptr(new StructBX::Tools::DValue(ReadColumnOptions_(column_identifier->get()->ToString_()))),
+                        false
+                    )
+                )
+            );
+        }
+
+        // A simple-selection column stores its own values, so it never links to
+        // another table even when the request still carries a link.
+        if(new_column_type->get()->ToString_() == ColumnType::SimpleSelection)
+            action2->SetValueToParamater_(StructBX::Tools::DValue::Ptr(new StructBX::Tools::DValue()), "link_to");
+
+        // The options are validated on every request, even when nothing else
+        // changes, so an invalid list never reaches the metadata.
+        auto options_setup = ColumnSetup();
+        auto options_variables = ColumnVariables();
+        if(
+            new_column_type->get()->ToString_() == ColumnType::SimpleSelection
+            && !options_setup.Setup(self, options_variables)
+        )
+        {
+            self.JSONResponse_(
+                HTTP::Status::kHTTP_BAD_REQUEST,
+                options_variables.error_message.empty() ? "The column options are not valid." : options_variables.error_message,
+                options_variables.error_code.empty() ? ERR_COL_OPTIONS_INVALID : options_variables.error_code
+            );
+            return;
+        }
+
+        // if column type, default value or multiple flag changes, alter table
+        if(
+            column_type->ToString_() != new_column_type->get()->ToString_()
+            || default_value->ToString_() != new_default_value->get()->ToString_()
+            || current_multiple != new_multiple
+        )
         {
             // Setup column variables
             auto column_setup = ColumnSetup();
             auto variables = ColumnVariables();
             if(!column_setup.Setup(self, variables))
             {
-                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST,
-                    "The default value is not compatible with the column type.",
-                    ERR_COL_DEFAULT_INCOMPATIBLE);
+                self.JSONResponse_(
+                    HTTP::Status::kHTTP_BAD_REQUEST,
+                    variables.error_message.empty() ? "The default value is not compatible with the column type." : variables.error_message,
+                    variables.error_code.empty() ? ERR_COL_DEFAULT_INCOMPATIBLE : variables.error_code
+                );
                 return;
             }
             std::string column = column_identifier->get()->ToString_();
             std::string table_id = table_identifier->get()->ToString_();
 
-            // Case 1: Only default value changed — use ALTER COLUMN SET DEFAULT
-            if(column_type->ToString_() == new_column_type->get()->ToString_())
+            // Case 1: Only default value changed — use ALTER COLUMN SET DEFAULT.
+            // A change of the multiple flag alters the physical type, so it is
+            // handled as a type change.
+            if(
+                column_type->ToString_() == new_column_type->get()->ToString_()
+                && current_multiple == new_multiple
+            )
             {
                 auto action_alter_default = self.AddAction_("action_alter_default");
                 std::string default_clause;
-                if(new_default_value->get()->ToString_() != "")
+                if(!variables.default_option.empty())
+                {
+                    // The default of a simple-selection column is a label, so it
+                    // needs the same quoting the column creation uses.
+                    default_clause = "SET DEFAULT '" + variables.default_option + "'";
+                }
+                else if(new_default_value->get()->ToString_() != "")
                 {
                     default_clause = "SET DEFAULT " + new_default_value->get()->ToString_();
                 }
@@ -411,7 +624,15 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                     confirm_loss = (val == "1" || val == "true");
                 }
 
-                if(has_records && !confirm_loss)
+                // Growing from a single label to a comma separated list never
+                // truncates anything, so it needs no confirmation.
+                const bool loses_data = !(
+                    column_type->ToString_() == ColumnType::SimpleSelection
+                    && new_column_type->get()->ToString_() == ColumnType::SimpleSelection
+                    && new_multiple == "1"
+                );
+
+                if(has_records && loses_data && !confirm_loss)
                 {
                     self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST,
                         "Changing the column type may cause data loss. Existing data may be truncated or lost. Set confirm_data_loss=true to proceed.",
@@ -517,6 +738,18 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
             return;
         }
 
+        // The stored options always follow the type: a simple-selection column
+        // keeps its own list and any other type drops the ones it had.
+        if(!SaveColumnOptions_(column_identifier->get()->ToString_(), options_variables.options))
+        {
+            self.JSONResponse_(
+                HTTP::Status::kHTTP_BAD_REQUEST,
+                "The options of the column could not be saved.",
+                ERR_COL_OPTIONS_INVALID
+            );
+            return;
+        }
+
         self.JSONResponse_(HTTP::Status::kHTTP_OK, "OK.");
     });
 
@@ -556,7 +789,7 @@ void Columns::Modify::UpdateColumnMetadata(StructBX::Functions::Action::Ptr acti
     action->set_sql_code(
         "UPDATE tables_columns SET " \
             "name = ?, required = ? " \
-            ",default_value = ?, description = ?, column_type = ?, link_to = ? " \
+            ",default_value = ?, description = ?, column_type = ?, link_to = ?, multiple = ? " \
         "WHERE identifier = ? AND id_table = ?"
     );
 
@@ -609,6 +842,17 @@ void Columns::Modify::UpdateColumnMetadata(StructBX::Functions::Action::Ptr acti
             param->set_value(StructBX::Tools::DValue::Ptr(new StructBX::Tools::DValue()));
         }
         return true;
+    });
+    action->AddParameter_("multiple", "0", true)
+    ->SetupCondition_("condition-multiple", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "1" || param->get_value()->ToString_() == "0")
+        {
+            return true;
+        }
+
+        param->set_error("The multiple value must be boolean.");
+        return false;
     });
     action->AddParameter_("identifier", "", true)
     ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -1124,11 +1368,66 @@ bool Columns::ColumnSetup::Setup(StructBX::Functions::Function& self, ColumnVari
     )
         return false;
 
+    // Optional parameters of the simple-selection type: a column of any other
+    // type keeps the defaults, so the flag is always written.
+    auto multiple = self.GetParameter_("multiple");
+    if(multiple != end && multiple->get()->ToString_() == "1")
+        variables.multiple = "1";
+
+    auto options = self.GetParameter_("options");
+    if(options != end)
+        variables.options = ParseColumnOptions_(options->get()->ToString_());
+
     // Column Type setup
     std::string column_type_str = column_type->get()->ToString_();
     auto column_type_setup = ColumnTypeSetup();
-    if(!column_type_setup.Setup(column_type_str, variables.column_type))
+    if(!column_type_setup.Setup(column_type_str, variables.column_type, variables.multiple == "1"))
+    {
+        variables.error_message = "The column type is not valid.";
+        variables.error_code = ERR_COL_TYPE_EMPTY;
         return false;
+    }
+
+    // A simple-selection column stores its own options, so it never points to a
+    // linked table and it cannot exist without at least one option.
+    if(column_type_str == ColumnType::SimpleSelection)
+    {
+        variables.link_to = "";
+        variables.multiple = (variables.multiple == "1") ? "1" : "0";
+
+        if(variables.options.empty())
+        {
+            variables.error_message = "The column must have at least one option.";
+            variables.error_code = ERR_COL_OPTIONS_EMPTY;
+            return false;
+        }
+
+        if(variables.options.size() > 100)
+        {
+            variables.error_message = "The column cannot have more than 100 options.";
+            variables.error_code = ERR_COL_OPTIONS_INVALID;
+            return false;
+        }
+
+        // The default has to be one of the options, otherwise the stored value
+        // would not be a valid selection.
+        auto dv_option = TrimColumnOption_(default_value->get()->ToString_());
+        if(!dv_option.empty())
+        {
+            if(variables.multiple == "1"
+                || std::find(variables.options.begin(), variables.options.end(), dv_option) == variables.options.end())
+            {
+                variables.error_message = "The default value must be one of the column options.";
+                variables.error_code = ERR_COL_DEFAULT_NOT_IN_OPTIONS;
+                return false;
+            }
+        }
+    }
+    else if(!variables.options.empty())
+    {
+        // Options only belong to the simple-selection type
+        variables.options.clear();
+    }
 
     // Default value validation against column type
     auto dv = default_value->get()->ToString_();
@@ -1185,6 +1484,20 @@ bool Columns::ColumnSetup::Setup(StructBX::Functions::Function& self, ColumnVari
         return true;
     }
 
+    // A simple-selection default is a literal label, so it is always quoted
+    if(column_type_str == ColumnType::SimpleSelection)
+    {
+        variables.required = (required->get()->ToString_() == "1") ? "NOT NULL" : "NULL";
+
+        variables.default_option = TrimColumnOption_(default_value->get()->ToString_());
+        if(!variables.default_option.empty())
+            variables.default_value = "DEFAULT '" + variables.default_option + "'";
+        else
+            variables.default_value = "DEFAULT NULL";
+
+        return true;
+    }
+
     // Required setup
     if(required->get()->ToString_() == "1")
     {
@@ -1224,7 +1537,7 @@ bool Columns::ColumnSetup::Setup(StructBX::Functions::Function& self, ColumnVari
     return true;
 }
 
-bool Columns::ColumnTypeSetup::Setup(std::string column_type_str, std::string& column_type)
+bool Columns::ColumnTypeSetup::Setup(std::string column_type_str, std::string& column_type, bool multiple)
 {
     if(column_type_str == ColumnType::Text || column_type_str == ColumnType::User || column_type_str == ColumnType::CurrentUser)
     {
@@ -1259,6 +1572,13 @@ bool Columns::ColumnTypeSetup::Setup(std::string column_type_str, std::string& c
     else if(column_type_str == ColumnType::Selection)
     {
         column_type = "VARCHAR (20)";
+        return true;
+    }
+    else if(column_type_str == ColumnType::SimpleSelection)
+    {
+        // A single option is a label, several options are stored comma
+        // separated, so only the multiple variant needs an unbounded type.
+        column_type = multiple ? "TEXT" : "VARCHAR (500)";
         return true;
     }
     else if(column_type_str == ColumnType::CreatedDate || column_type_str == ColumnType::UpdatedDate)

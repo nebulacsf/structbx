@@ -233,6 +233,16 @@ ENGINE = InnoDB;)",
    CONSTRAINT `UQ_tables_columns_identifier` UNIQUE (`identifier`)
   )
 ENGINE = InnoDB;)",
+        R"(CREATE TABLE IF NOT EXISTS `tables_columns_options` ( 
+  `id` INT AUTO_INCREMENT NOT NULL,
+  `id_column` VARCHAR(100) NOT NULL,
+  `value` VARCHAR(100) NOT NULL,
+  `position` INT UNSIGNED NULL DEFAULT 1 ,
+  `created_at` DATETIME NOT NULL DEFAULT current_timestamp() ,
+   PRIMARY KEY (`id`),
+  CONSTRAINT `UQ_tables_columns_options_column_value` UNIQUE (`id_column`, `value`)
+  )
+ENGINE = InnoDB;)",
         R"(CREATE TABLE IF NOT EXISTS `tables_row_policies` ( 
   `id` INT AUTO_INCREMENT NOT NULL,
   `identifier` VARCHAR(20) NOT NULL,
@@ -400,7 +410,19 @@ ENGINE = InnoDB;)"
 
         {"004_add_favorites_endpoints",
          "Register the favorites endpoints on existing installations, because the seed data only runs on a fresh database.",
-         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/general/favorites/read', 'Favorites: Read', 'GET'), ('/api/general/favorites/add', 'Favorites: Add', 'POST'), ('/api/general/favorites/delete', 'Favorites: Delete', 'DEL')"}
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/general/favorites/read', 'Favorites: Read', 'GET'), ('/api/general/favorites/add', 'Favorites: Add', 'POST'), ('/api/general/favorites/delete', 'Favorites: Delete', 'DEL')"},
+
+        {"005_add_tables_columns_options_table",
+         "Add the options table of the simple-selection column type, because the options live in the metadata instead of a linked table.",
+         "CREATE TABLE IF NOT EXISTS `tables_columns_options` (`id` INT AUTO_INCREMENT NOT NULL, `id_column` VARCHAR(100) NOT NULL, `value` VARCHAR(100) NOT NULL, `position` INT UNSIGNED NULL DEFAULT 1, `created_at` DATETIME NOT NULL DEFAULT current_timestamp(), PRIMARY KEY (`id`), CONSTRAINT `UQ_tables_columns_options_column_value` UNIQUE (`id_column`, `value`)) ENGINE = InnoDB;"},
+
+        {"006_add_tables_columns_multiple_flag",
+         "Add the multiple flag of the simple-selection column type, so a column can store one option or several of them.",
+         "ALTER TABLE `tables_columns` ADD COLUMN `multiple` TINYINT NOT NULL DEFAULT 0"},
+
+        {"007_add_tables_columns_options_fk",
+         "Link the simple-selection options to their column, so deleting a column deletes its options.",
+         "ALTER TABLE `tables_columns_options` ADD CONSTRAINT `FK_tables_columns_options_id_column` FOREIGN KEY (`id_column`) REFERENCES `tables_columns` (`identifier`) ON DELETE CASCADE ON UPDATE CASCADE"}
     };
 
     const std::string kSeedEndpoints = R"(INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES

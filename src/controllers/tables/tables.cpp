@@ -868,7 +868,7 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
         auto read_columns = self.AddAction_("duplicate_read_source_columns");
         read_columns->set_suppress_debug(true);
         read_columns->set_sql_code(
-            "SELECT identifier, name, column_type, position, required, default_value, link_to, description " \
+            "SELECT identifier, name, column_type, position, required, default_value, link_to, description, multiple " \
             "FROM tables_columns WHERE id_table = ? ORDER BY position ASC"
         );
         read_columns->AddParameter_("identifier", source_identifier, false);
@@ -894,6 +894,7 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             std::string column_default = Tables::Duplicate::ReadField_(row, "default_value");
             std::string column_link_to = Tables::Duplicate::ReadField_(row, "link_to");
             std::string column_description = Tables::Duplicate::ReadField_(row, "description");
+            std::string column_multiple = Tables::Duplicate::ReadField_(row, "multiple");
 
             // Self references follow the duplicate, not the original (#189).
             if(column_link_to == source_identifier)
@@ -909,8 +910,8 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             insert_column->set_suppress_debug(true);
             insert_column->set_sql_code(
                 "INSERT INTO tables_columns " \
-                "(identifier, name, column_type, position, required, default_value, link_to, description, id_table) " \
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                "(identifier, name, column_type, position, required, default_value, link_to, description, id_table, multiple) " \
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
             );
             insert_column->AddParameter_("identifier", new_column, false);
             insert_column->AddParameter_("name", column_name, false);
@@ -932,6 +933,7 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
 
             insert_column->AddParameter_("description", column_description, false);
             insert_column->AddParameter_("table_identifier", new_identifier, false);
+            insert_column->AddParameter_("multiple", column_multiple.empty() ? std::string("0") : column_multiple, false);
             if(!insert_column->Work_())
             {
                 cleanup();
@@ -941,6 +943,31 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
                     ERR_TBL_DUPLICATE_FAIL
                 );
                 return;
+            }
+
+            // The options of a simple-selection column live in the metadata, so
+            // they are copied with the fresh identifier of the new column.
+            if(column_type == ColumnType::SimpleSelection)
+            {
+                auto insert_options = self.AddAction_("duplicate_insert_column_options");
+                insert_options->set_suppress_debug(true);
+                insert_options->set_sql_code(
+                    "INSERT INTO tables_columns_options (id_column, value, position) " \
+                    "SELECT ?, value, position FROM tables_columns_options " \
+                    "WHERE id_column = ? ORDER BY position ASC"
+                );
+                insert_options->AddParameter_("id_column", new_column, false);
+                insert_options->AddParameter_("source_column", old_column, false);
+                if(!insert_options->Work_())
+                {
+                    cleanup();
+                    self.JSONResponse_(
+                        HTTP::Status::kHTTP_BAD_REQUEST,
+                        "Failed to duplicate the options of the column \"" + column_name + "\".",
+                        ERR_TBL_DUPLICATE_FAIL
+                    );
+                    return;
+                }
             }
         }
 
@@ -971,7 +998,7 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
 
             auto column_info = self.AddAction_("duplicate_read_column_type");
             column_info->set_suppress_debug(true);
-            column_info->set_sql_code("SELECT column_type, default_value FROM tables_columns WHERE identifier = ?");
+            column_info->set_sql_code("SELECT column_type, default_value, multiple FROM tables_columns WHERE identifier = ?");
             column_info->AddParameter_("identifier", new_column, false);
             if(!column_info->Work_() || column_info->get_results()->size() < 1)
             {
@@ -983,8 +1010,9 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
             auto column_row = (*column_info->get_results()->begin());
             std::string column_type = Tables::Duplicate::ReadField_(column_row, "column_type");
             std::string column_default = Tables::Duplicate::ReadField_(column_row, "default_value");
+            std::string column_multiple = Tables::Duplicate::ReadField_(column_row, "multiple");
 
-            Columns::ColumnTypeSetup().Setup(column_type, base_type);
+            Columns::ColumnTypeSetup().Setup(column_type, base_type, column_multiple == "1");
 
             // The default must be valid for the resulting type: numbers stay
             // unquoted, TEXT/BLOB cannot carry one and every other type needs
