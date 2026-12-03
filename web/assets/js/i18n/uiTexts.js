@@ -569,6 +569,42 @@ export const uiTexts = {
         en: 'Cannot access the form, go to <a href="/">Home</a>',
         es: 'No se puede acceder al formulario, ve a <a href="/">Inicio</a>'
     },
+    "forms.cannot_display_title": {
+        en: "This form cannot be displayed",
+        es: "No se puede visualizar este formulario"
+    },
+    "forms.cannot_display_message": {
+        en: "The form you are trying to open is not available. Check the link or try again in a moment.",
+        es: "El formulario que intentas abrir no está disponible. Revisa el enlace o inténtalo de nuevo en unos momentos."
+    },
+    "forms.retry": {
+        en: "Try again",
+        es: "Reintentar"
+    },
+    "forms.go_home": {
+        en: "Go to Home",
+        es: "Ir a Inicio"
+    },
+    "forms.not_found": {
+        en: "The requested form was not found.",
+        es: "No se encontró el formulario solicitado."
+    },
+    "forms.no_columns": {
+        en: "The form has no columns defined.",
+        es: "El formulario no tiene columnas definidas."
+    },
+    "forms.no_name": {
+        en: "The form has no name defined.",
+        es: "El formulario no tiene un nombre definido."
+    },
+    "forms.response_unverified": {
+        en: "The server response could not be verified.",
+        es: "No se pudo verificar la respuesta del servidor."
+    },
+    "forms.submit_failed": {
+        en: "The form could not be sent. Please try again.",
+        es: "No se pudo enviar el formulario. Inténtalo de nuevo."
+    },
 
     // Settings Controller
     "settings.api_key_copied": {
@@ -1220,6 +1256,7 @@ export const uiTexts = {
     "form.success_title": { en: "Form submitted!", es: "¡Formulario enviado!" },
     "form.success_message": { en: "Your record has been saved in the corresponding table.", es: "Su registro ha sido guardado en la correspondiente tabla." },
     "form.form_continue": { en: "Continue", es: "Continuar" },
+    "form.draft_restored": { en: "Your previous answers were restored.", es: "Se restauraron tus respuestas anteriores." },
 
     // Table page
     "table.page_title": { en: "Table - StructBX", es: "Tabla - StructBX" },

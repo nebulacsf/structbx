@@ -377,7 +377,9 @@ export class BaseController {
     }
 
     linkSelectionOptions(element, link_to_table, column_name, target, selected = undefined, form = '', allow_create = false){
-        this.table_data.readToLinkSelectionOptions(link_to_table, form)
+        // The promise is returned so callers know when the options exist and a
+        // selection can be restored (the public form restores its draft).
+        return this.table_data.readToLinkSelectionOptions(link_to_table, form)
         .then((response_data) => {
             try{
                 const i18n = window.structbxI18n;
@@ -459,7 +461,8 @@ export class BaseController {
             promise = this.database_user.readForm(table_identifier, form);
         else
             promise = this.database_user.current(form);
-        promise.then((response_data) => {
+        // Returned so callers can wait for the options before restoring a value.
+        return promise.then((response_data) => {
             const i18n = window.structbxI18n;
             const t = (key, params) => i18n ? i18n.t(key, params) : key;
 

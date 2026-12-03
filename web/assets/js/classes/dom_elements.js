@@ -584,6 +584,27 @@ export class CustomSelect
         return false;
     }
 
+    // Restores a previous selection. When the option still exists it is
+    // selected normally; when it disappeared from the linked table the stored
+    // text is kept so the field is not left visually empty while the hidden
+    // value still satisfies `required`.
+    setValueWithText(value, text = '')
+    {
+        if (this.setValue(value))
+            return true;
+
+        if ((value === undefined || value === null || value === '')
+            && (text === undefined || text === null || text === ''))
+            return false;
+
+        this.hiddenInput.value = value === undefined || value === null ? '' : String(value);
+        this.selectedText.textContent = text === undefined || text === null || text === '' ? String(value ?? '') : String(text);
+        this.container.classList.add('is-restored');
+        dom.emit(this.container, 'customselect:change', [this.hiddenInput.value, this.selectedText.innerHTML]);
+
+        return true;
+    }
+
     findItem_(value)
     {
         return this.allItems_().find(item => String(item.dataset.value) === String(value)) || null;
