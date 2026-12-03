@@ -9,18 +9,19 @@
 
 # StructBX
 
-> StructBX: The compiled database manager.
+> StructBX: the No Code tool for building databases on MariaDB/MySQL.
 
-StructBX is a web-based tool to manage **MariaDB/MySQL** databases directly from your browser. Create, edit, and delete tables, columns, views, forms, and more — through a clean interface without writing SQL.
+StructBX is a **No Code** tool to create and manage **MariaDB/MySQL** databases directly from your browser. Define tables, columns, relations, forms and views through a visual interface — no SQL to write — and let a native **C++ engine** run the queries and handle the information efficiently.
 
 ## Why StructBX?
 
-Unlike similar tools that require a runtime interpreter, **StructBX is a compiled, self-contained binary**. This gives you:
-
-- **Performance** — starts in milliseconds, minimal RAM and CPU usage.
-- **Simplicity** — a single `structbx-server` binary. No runtime, no dependencies, no "extras" in production.
-- **Security** — reduced attack surface compared to interpreted stacks.
-- **Portability** — runs on any Linux x86_64 without additional software.
+- **No Code model** — the database is built from the interface: tables, columns, relations and views, without writing DDL or SQL.
+- **MariaDB/MySQL backend** — everything you create lives in a real relational database you fully own and can query with standard SQL.
+- **Native C++ engine** — a compiled, self-contained binary executes the queries and the data handling instead of an interpreted runtime. This gives you:
+  - **Performance** — starts in milliseconds, minimal RAM and CPU usage.
+  - **Simplicity** — a single `structbx-server` binary. No runtime, no dependencies, no "extras" in production.
+  - **Security** — reduced attack surface compared to interpreted stacks.
+  - **Portability** — runs on any Linux x86_64 without additional software.
 
 ## Installation
 
@@ -88,6 +89,7 @@ Open `https://localhost:3001` in your browser.
 
 ## Documentation
 
+- [Overview](docs/OVERVIEW.md) — what StructBX is, how it is built and what it is not.
 - [Releasing StructBX](docs/RELEASING.md) — the step-by-step release procedure.
 - API reference and user guides are still work in progress.
 

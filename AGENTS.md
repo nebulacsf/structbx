@@ -1,5 +1,18 @@
 # StructBX — Agent instructions
 
+## What StructBX is
+
+StructBX is a **No Code tool for building databases on MariaDB/MySQL**: the schema
+(tables, columns, relations, forms, views) is defined through a visual interface
+without writing SQL, and a native **C++ engine** executes the queries and the data
+handling. `docs/OVERVIEW.md` is the canonical positioning document.
+
+- Never describe StructBX as a spreadsheet, "spreadsheet-like" or as a replacement
+  for one. It is a No Code database builder on a relational backend.
+- Keep READMEs, `docs/OVERVIEW.md`, the login UI copy (`login.*` keys in
+  `web/assets/js/i18n/uiTexts.js`) and any new user-facing text aligned with that
+  single message.
+
 ## Build & dev
 
 - **Build system**: CMake 3.16+ with Conan (`conanfile.txt`) for C++ deps, driven by the root `Makefile`.

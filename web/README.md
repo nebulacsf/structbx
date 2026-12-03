@@ -10,11 +10,13 @@ Hello! Thank you for using this software, developed with a lot of effort and aff
 
 ## About this software
 
-StructBX is a collaboration tool that combines the ease of use of a spreadsheet with the power of a database.
+StructBX is a **No Code** tool to create and manage **MariaDB/MySQL** databases from the browser. Tables, columns, relations, forms and views are defined through a visual interface — no SQL to write — and a native **C++ engine** runs the queries and handles the information efficiently.
 
 ## Documentation
 
-**Work in progress!**
+- [Overview](../docs/OVERVIEW.md) — what StructBX is, how it is built and what it is not.
+
+**User guides and API reference are work in progress!**
 
 ## Contact
 
