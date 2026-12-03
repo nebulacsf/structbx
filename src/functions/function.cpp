@@ -1,6 +1,8 @@
 
 #include "functions/function.h"
 
+#include "core/error_codes.h"
+
 using namespace StructBX;
 using namespace StructBX::Functions;
 
@@ -8,9 +10,8 @@ Function::Function() :
     endpoint_("")
     ,target_("")
     ,error_(false)
-    ,error_message_("ERR38HJ95K1NA")
+    ,error_message_("")
     ,error_code_("")
-    ,remove_file_on_modify_(true)
     ,response_type_(ResponseType::kJSON)
     ,method_(HTTP::EnumMethods::kHTTP_GET)
     ,file_manager_(new Files::FileManager())
@@ -26,9 +27,8 @@ Function::Function(std::string endpoint, HTTP::EnumMethods method, ResponseType 
     endpoint_(endpoint)
     ,target_("")
     ,error_(false)
-    ,error_message_("ERR38HJ95K1NA")
+    ,error_message_("")
     ,error_code_("")
-    ,remove_file_on_modify_(true)
     ,response_type_(response_type)
     ,method_(method)
     ,file_manager_(new Files::FileManager())
@@ -57,37 +57,30 @@ Action::Ptr Function::AddAction_(std::string identifier)
     return action;
 }
 
-std::vector<Action::Ptr>::iterator Function::GetAction_(std::string identifier)
-{
-    auto found = std::find_if(actions_.begin(), actions_.end(), [&identifier](Action::Ptr action)
-    {
-        return action->get_identifier() == identifier;
-    });
-
-    return found;
-}
-
 void Function::Setup_(HTTP::Request::HTTPServerRequestPtr request, HTTP::Request::HTTPServerResponsePtr response)
 {
     if(request.has_value())
         SetupRequest_(*request.value());
     else
     {
-        JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Error to setup Request in Function");
+        JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Error to setup Request in Function", ERR_FUNCTION_SETUP_REQ);
         return;
     }
     if(response.has_value())
         SetupResponse_(*response.value());
     else
     {
-        JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Error to setup Response in Function");
+        JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Error to setup Response in Function", ERR_FUNCTION_SETUP_RES);
         return;
     }
 }
 
 void Function::Process_(HTTP::Request::HTTPServerRequestPtr request, HTTP::Request::HTTPServerResponsePtr response)
 {
-    bool json_sent = false;
+    // Reset the error state, functions are shared between requests
+    error_ = false;
+    error_message_ = "";
+    error_code_ = "";
 
     Tools::OutputLogger::Debug_("Function " + endpoint_);
 
@@ -99,16 +92,25 @@ void Function::Process_(HTTP::Request::HTTPServerRequestPtr request, HTTP::Reque
         {
             case Functions::Function::ResponseType::kJSON:
             {
-                JSON::Object::Ptr json_result = new JSON::Object();
+                JSON::Object::Ptr json_result;
                 if(!ProcessJSON_(json_result))
                 {
                     if(error_)
                     {
                         JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message_, error_code_);
-                        json_sent = true;
                         Tools::OutputLogger::Debug_("Error on function.cpp on Process_(): " + error_message_);
                         return;
                     }
+                }
+
+                // A JSON function without a final action has nothing to send
+                if(json_result.get() == nullptr)
+                {
+                    error_message_ = "The function does not have a final action to respond with.";
+                    error_code_ = ERR_FUN_NO_FINAL;
+                    JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, error_message_, error_code_);
+                    Tools::OutputLogger::Error_("Error on function.cpp on Process_(): " + error_message_);
+                    return;
                 }
 
                 // Send JSON results
@@ -116,48 +118,18 @@ void Function::Process_(HTTP::Request::HTTPServerRequestPtr request, HTTP::Reque
 
                 break;
             }
-            case Functions::Function::ResponseType::kFile:
-            {
-                std::string filepath = "";
-                if(!ProcessFile_(filepath))
-                {
-                    if(error_)
-                    {
-                        JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message_, error_code_);
-                        json_sent = true;
-                        Tools::OutputLogger::Debug_("Error on function.cpp on Process_(): " + error_message_);
-                        return;
-                    }
-                }
-
-                switch(method_)
-                {
-                    case HTTP::EnumMethods::kHTTP_GET:
-                        DownloadProcess_(filepath);
-                        break;
-                    case HTTP::EnumMethods::kHTTP_POST:
-                        UploadProcess_();
-                        break;
-                    case HTTP::EnumMethods::kHTTP_PUT:
-                        ModifyProcess_(filepath);
-                        break;
-                    case HTTP::EnumMethods::kHTTP_DEL:
-                        RemoveProcess_(filepath);
-                        break;
-                    case HTTP::EnumMethods::kHTTP_HEAD:
-                    case HTTP::EnumMethods::kHTTP_OPTIONS:
-                    case HTTP::EnumMethods::kHTTP_PATCH:
-                    case HTTP::EnumMethods::kNULL:
-                        JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The client provided a bad HTTP method.");
-                        json_sent = true;
-                        throw std::runtime_error("Error on function.cpp on Process_(): The client provided a bad HTTP method.");
-                        break;
-                }
-                
-                break;
-            }
             case Functions::Function::ResponseType::kCustom:
             {
+                // A custom function without a process cannot respond
+                if(!custom_process_set_)
+                {
+                    error_message_ = "The function does not have a custom process to respond with.";
+                    error_code_ = ERR_FUN_NO_PROCESS;
+                    JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, error_message_, error_code_);
+                    Tools::OutputLogger::Error_("Error on function.cpp on Process_(): " + error_message_);
+                    return;
+                }
+
                 custom_process_(*this);
                 break;
             }
@@ -165,25 +137,31 @@ void Function::Process_(HTTP::Request::HTTPServerRequestPtr request, HTTP::Reque
     }
     catch(std::runtime_error& error)
     {
-        if(!json_sent)
-            JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message_, error_code_);
+        if(error_message_.empty())
+        {
+            error_message_ = error.what();
+            error_code_ = ERR_FUN_UNKNOWN;
+        }
 
+        JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message_, error_code_);
         Tools::OutputLogger::Error_("Error on function.cpp on Process_(): " + error_message_);
         return;
     }
     catch(std::exception& error)
     {
-        if(!json_sent)
-            JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message_, error_code_);
+        if(error_message_.empty())
+        {
+            error_message_ = error.what();
+            error_code_ = ERR_FUN_UNKNOWN;
+        }
 
+        JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message_, error_code_);
         Tools::OutputLogger::Error_("Error on function.cpp on Process_(): " + error_message_);
         return;
     }
     catch(...)
     {
-        if(!json_sent)
-            JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Unknown error");
-
+        JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Unknown error", ERR_FUN_UNKNOWN);
         Tools::OutputLogger::Error_("Error on function.cpp on Process_(): Unknown error");
         return;
     }
@@ -235,31 +213,6 @@ bool Function::ProcessJSON_(JSON::Object::Ptr& json_result)
     return true;
 }
 
-bool Function::ProcessFile_(std::string& filepath)
-{
-    // Process actions of the function
-    for(auto& action : actions_)
-    {
-        // Process Action
-        if(!ProcessAction_(action))
-        {
-            error_ = true;
-            return false;
-        }
-
-
-        // Set filepath
-        if(action->get_final())
-        {
-            auto field = action->get_results()->First_();
-            if(!field->IsNull_())
-                filepath = field->String_();
-        }
-    }
-
-    return true;
-}
-
 void Function::DownloadProcess_(std::string& filepath)
 {
     // Manage the file
@@ -294,121 +247,10 @@ void Function::DownloadProcess_(std::string& filepath)
     file_manager_->DownloadFile_(out_reponse);
 }
 
-void Function::UploadProcess_()
-{
-    // Manage the files
-    file_manager_->set_operation_type(Files::OperationType::kUpload);
-
-    // Change path
-    for(auto& file : file_manager_->get_files())
-    {
-        if(!file_manager_->ChangePathAndFilename_(file, file_manager_->get_directory_base()))
-        {
-            HTMLResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The file cannot be processed.");
-            return;
-        }
-    }
-
-    // Verify supported files
-    if(!file_manager_->IsSupported_())
-    {
-        HTMLResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Requested file is not supported.");
-        return;
-    }
-
-    // Verify max file size
-    if(!file_manager_->VerifyMaxFileSize_())
-    {
-        HTMLResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The requested file exceeds the file size limit.");
-        return;
-    }
-
-    // Upload file
-    file_manager_->UploadFile_();
-
-    // Response
-    CompoundFillResponse_(HTTP::Status::kHTTP_OK, file_manager_->get_result(), "Ok.");
-}
-
-void Function::ModifyProcess_(std::string& filepath)
-{
-    if(remove_file_on_modify_)
-    {
-        // Manage the file
-        Files::FileManager tmp_file_manager = Files::FileManager(*file_manager_);
-        tmp_file_manager.set_operation_type(Files::OperationType::kDelete);
-
-        tmp_file_manager.get_files().clear();
-        tmp_file_manager.get_files().push_back(file_manager_->CreateTempFile_("/" + filepath));
-
-        // Check file
-        if(!tmp_file_manager.CheckFiles_())
-        {
-            HTMLResponse_(HTTP::Status::kHTTP_NOT_FOUND, "Requested file bad check.");
-            return;
-        }
-
-        // Remove the file
-        tmp_file_manager.RemoveFile_();
-    }
-
-    // Process new file to upload
-    file_manager_->set_operation_type(Files::OperationType::kUpload);
-    
-    // Change path
-    for(auto& file : file_manager_->get_files())
-    {
-        if(!file_manager_->ChangePathAndFilename_(file, file_manager_->get_directory_base()))
-        {
-            HTMLResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The file cannot be processed.");
-            return;
-        }
-    }
-
-    // Is supported
-    if(!file_manager_->IsSupported_())
-    {
-        HTMLResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Requested file is not supported.");
-        return;
-    }
-    
-    // Verify max file size
-    if(!file_manager_->VerifyMaxFileSize_())
-    {
-        HTMLResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The requested file exceeds the file size limit.");
-        return;
-    }
-
-    // Upload
-    file_manager_->UploadFile_();
-
-    // Response
-    CompoundFillResponse_(HTTP::Status::kHTTP_OK, file_manager_->get_result(), "Ok.");
-}
-
-void Function::RemoveProcess_(std::string& filepath)
-{
-    // Manage file
-    file_manager_->set_operation_type(Files::OperationType::kDelete);
-    file_manager_->get_files().push_back(file_manager_->CreateTempFile_("/" + filepath));
-
-    // Basic operations
-    if(!file_manager_->CheckFiles_())
-    {
-        HTMLResponse_(HTTP::Status::kHTTP_NOT_FOUND, "Requested file bad check.");
-        return;
-    }
-
-    // Remove
-    file_manager_->RemoveFile_();
-        
-    // Response
-    JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
-}
-
 void Function::SetupCustomProcess_(std::function<void(Function&)> custom_process)
 {
     custom_process_ = custom_process;
+    custom_process_set_ = true;
 }
 
 void Function::IdentifyParameters_(Functions::Action::Ptr action)

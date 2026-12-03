@@ -1,58 +1,32 @@
 
 #include "functions/action.h"
+#include <algorithm>
+#include <cctype>
 #include <Poco/Nullable.h>
+
+#include "core/error_codes.h"
 
 using namespace StructBX;
 using namespace StructBX::Functions;
 
 Action::Action(std::string identifier) :
-    async_(false)
-    ,async_finished_(false)
-    ,identifier_(identifier)
+    identifier_(identifier)
     ,status_("OK.")
     ,message_("OK.")
-    ,custom_error_("ERRZHCFLA0VS6")
+    ,custom_error_(ERR_ACT_INTERNAL)
     ,custom_error_code_("")
     ,last_insert_id_(0)
     ,final_(true)
     ,error_(false)
+    ,json_result_valid_(false)
     ,sql_code_("SELECT 1")
-    ,final_query_("")
     ,affected_rows_(0)
 {
     results_ = std::make_shared<Query::Results>();
-    json_result_ = new JSON::Object;
 }
 
 Action::~Action()
 {
-    // The current object will be destroyed when the 
-    // asynchronous function finishes executing
-    if(async_)
-    {
-        while(true)
-        {
-            if(async_finished_)
-                break;
-        }
-    }
-}
-
-void Action::ReplaceParamater_(Query::Parameter::Ptr parameter)
-{
-    // Find if exists parameter
-    auto found_param = std::find_if(parameters_.begin(), parameters_.end(), [parameter](Query::Parameter::Ptr& param)
-    {
-        return param->get_name() == parameter->get_name();
-    });
-
-    // Remplace parameter value
-    if(found_param != parameters_.end())
-    {
-        if(!found_param->get()->get_editable()) return;
-
-        found_param->get()->set_value(parameter->get_value());
-    }
 }
 
 void Action::SetValueToParamater_(Tools::DValue::Ptr value, std::string name)
@@ -149,9 +123,12 @@ bool Action::Work_()
     MakeResults_();
     if(error_) return false;
 
-    // Get LAST_INSERT_ID
-    GetLastInsertID_();
-    if(error_) return false;
+    // Get LAST_INSERT_ID (only INSERT statements generate one)
+    if(IsInsertStatement_())
+    {
+        GetLastInsertID_();
+        if(error_) return false;
+    }
 
     // Close session
     session_->close();
@@ -161,12 +138,49 @@ bool Action::Work_()
     if(!VerifyCondition_())
         return false;
 
-    // Create JSON result
-    json_result_ = CreateJSONResult_();
-    json_result_->set("status", get_status());
-    json_result_->set("message", get_message());
+    // Invalidate the JSON result, it is built on demand by get_json_result()
+    json_result_valid_ = false;
 
     return true;
+}
+
+bool Action::IsInsertStatement_() const
+{
+    // Find the first non blank character of the statement
+    auto it = std::find_if_not(sql_code_.begin(), sql_code_.end(), [](unsigned char character)
+    {
+        return std::isspace(character) != 0;
+    });
+
+    // Compare the statement prefix ignoring case
+    static const std::string kInsert = "INSERT";
+    if(static_cast<std::size_t>(std::distance(it, sql_code_.end())) < kInsert.size())
+        return false;
+
+    return std::equal(kInsert.begin(), kInsert.end(), it, [](char expected, char found)
+    {
+        return std::toupper(static_cast<unsigned char>(found)) == expected;
+    });
+}
+
+JSON::Object::Ptr Action::get_json_result()
+{
+    // Reuse the cached result when the action has not changed it
+    if(json_result_valid_ && json_result_.get() != nullptr)
+        return json_result_;
+
+    json_result_ = CreateJSONResult_();
+    if(json_result_.get() == nullptr)
+    {
+        json_result_valid_ = false;
+        return json_result_;
+    }
+
+    json_result_->set("status", get_status());
+    json_result_->set("message", get_message());
+    json_result_valid_ = true;
+
+    return json_result_;
 }
 
 bool Action::ComposeQuery_()
@@ -269,7 +283,6 @@ void Action::ExecuteQuery_()
             return;
 
         affected_rows_ = query_->execute();
-        if(async_) async_finished_ = true;
     }
     catch(Poco::DataException& ce)
     {
@@ -293,32 +306,23 @@ void Action::ExecuteQuery_()
     }
 }
 
-void Action::ExecuteAsyncQuery_()
+void Action::ExtractResults_(Data::RecordSet& results_dataquery, Query::Results::Ptr& results)
 {
-    try
+    for(auto& it : results_dataquery)
     {
-        if(error_)
-            return;
+        Query::Row::Ptr row_fields(new Query::Row);
 
-        async_ = true;
-        async_finished_ = false;
-        std::thread thread_obj(&Action::ExecuteQuery_, this);
-        thread_obj.detach();
-    }
-    catch(MySQL::MySQLException& error)
-    {
-        NotifyError_("Error on action.cpp on ExecuteAsyncQuery_(): " + std::string(error.message()));
-        return;
-    }
-    catch(std::runtime_error& error)
-    {
-        NotifyError_("Error on action.cpp on ExecuteAsyncQuery_(): " + std::string(error.what()));
-        return;
-    }
-    catch(std::exception& error)
-    {
-        NotifyError_("Error on action.cpp on ExecuteAsyncQuery_(): " + std::string(error.what()));
-        return;
+        std::size_t col = 0;
+        for(size_t a = 0; a < it.fieldCount(); a++)
+        {
+            auto column_name = results_dataquery.columnName(col);
+            auto value = it.get(a);
+            // Create shared Query::Field
+            row_fields->push_back(std::make_shared<Query::Field>(column_name, Tools::DValue::Ptr(new Tools::DValue(value))));
+            col++;
+        }
+
+        results->push_back(std::move(row_fields));
     }
 }
 
@@ -329,53 +333,28 @@ void Action::MakeResults_()
         if(error_)
             return;
 
-        mutex_.lock();
+        // Default values
+            if(query_.get() == nullptr)
+                return;
 
         // Variables
             Data::RecordSet results_dataquery(*query_);
 
-        // Default values
-            if(query_.get() == nullptr)
-            {
-                mutex_.unlock();
-                return;
-            }
-
         // Make Results
-            for(auto& it : results_dataquery)
-            {
-                Query::Row::Ptr row_fields(new Query::Row);
-
-                std::size_t col = 0;
-                for(size_t a = 0; a < it.fieldCount(); a++)
-                {
-                    auto column_name = results_dataquery.columnName(col);
-                    auto value = it.get(a);
-                    // Create shared Query::Field
-                    row_fields->push_back(std::make_shared<Query::Field>(column_name, Tools::DValue::Ptr(new Tools::DValue(value))));
-                    col++;
-                }
-
-                get_results()->push_back(std::move(row_fields));
-            }
-
-        mutex_.unlock();
+            ExtractResults_(results_dataquery, results_);
     }
     catch(JSON::JSONException& error)
     {
-        mutex_.unlock();
         NotifyError_("Error on action.cpp on MakeResults_(): " + std::string(error.message()));
         return;
     }
     catch(std::runtime_error& error)
     {
-        mutex_.unlock();
         NotifyError_("Error on action.cpp on MakeResults_(): " + std::string(error.what()));
         return;
     }
     catch(std::exception& error)
     {
-        mutex_.unlock();
         NotifyError_("Error on action.cpp on MakeResults_(): " + std::string(error.what()));
         return;
     }
@@ -387,8 +366,6 @@ JSON::Object::Ptr Action::CreateJSONResult_()
 {
     try
     {
-        mutex_.lock();
-
         // Variables
             JSON::Object::Ptr result_json = new JSON::Object();
             JSON::Array::Ptr columns_array = new JSON::Array();
@@ -396,7 +373,6 @@ JSON::Object::Ptr Action::CreateJSONResult_()
 
         if(error_)
         {
-            mutex_.unlock();
             return result_json;
         }
         
@@ -446,24 +422,20 @@ JSON::Object::Ptr Action::CreateJSONResult_()
             result_json->set("columns", columns_array);
             result_json->set("data", data_array);
 
-            mutex_.unlock();
             return result_json;
     }
     catch(JSON::JSONException& error)
     {
-        mutex_.unlock();
         Tools::OutputLogger::Error_("Error on action.cpp on CreateJSONResult_(): " + std::string(error.message()));
         return JSON::Object::Ptr{};
     }
     catch(std::runtime_error& error)
     {
-        mutex_.unlock();
         Tools::OutputLogger::Error_("Error on action.cpp on CreateJSONResult_(): " + std::string(error.what()));
         return JSON::Object::Ptr{};
     }
     catch(std::exception& error)
     {
-        mutex_.unlock();
         Tools::OutputLogger::Error_("Error on action.cpp on CreateJSONResult_(): " + std::string(error.what()));
         return JSON::Object::Ptr{};
     }
@@ -488,22 +460,7 @@ void Action::GetLastInsertID_()
         auto results = Query::Results::Ptr(new Query::Results());
 
         // Make Results
-        for(auto& it : results_dataquery)
-        {
-            Query::Row::Ptr row_fields(new Query::Row);
-
-            std::size_t col = 0;
-            for(size_t a = 0; a < it.fieldCount(); a++)
-            {
-                auto column_name = results_dataquery.columnName(col);
-                auto value = it.get(a);
-                // Create shared Query::Field
-                row_fields->push_back(std::make_shared<Query::Field>(column_name, Tools::DValue::Ptr(new Tools::DValue(value))));
-                col++;
-            }
-
-            results->push_back(std::move(row_fields));
-        }
+        ExtractResults_(results_dataquery, results);
 
         // Get LastInsertID
         auto id = results->First_();

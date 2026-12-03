@@ -10,7 +10,6 @@
 #include <map>
 #include <stdexcept>
 #include <vector>
-#include <thread>
 
 #include "Poco/JSON/Object.h"
 #include <Poco/Net/HTTPServerRequest.h>
@@ -86,18 +85,13 @@ class StructBX::Functions::Action
             auto& var = results_;
             return var;
         }
-        JSON::Object::Ptr get_json_result()
-        {
-            auto& var = json_result_;
-            return var;
-        }
+        JSON::Object::Ptr get_json_result();
         std::vector<Ptr>& get_actions_container()
         {
             auto& var = actions_container_;
             return var;
         }
         std::string get_sql_code() const { return sql_code_; };
-        std::string get_final_query() const {return final_query_;}
         int get_affected_rows_() const {return affected_rows_;}
         std::shared_ptr<Data::Session>& get_session()
         {
@@ -118,10 +112,8 @@ class StructBX::Functions::Action
         void set_final(bool final) { final_ = final; };
         void set_error(bool error) { error_ = error; };
         void set_sql_code(std::string sql_code) { sql_code_ = sql_code; };
-        void set_final_query(std::string final_query) {final_query_ = final_query;}
         void set_suppress_debug(bool val) { suppress_debug_ = val; }
 
-        void ReplaceParamater_(Query::Parameter::Ptr parameter);
         void SetValueToParamater_(Tools::DValue::Ptr value, std::string name);
         std::vector<Query::Parameter::Ptr>::iterator GetParameter_(std::string name);
         Query::Parameter::Ptr AddParameter_(std::string name, std::string value_string, bool editable);
@@ -134,7 +126,6 @@ class StructBX::Functions::Action
         void SetupCondition_(std::string identifier, Query::ConditionType type, Query::Condition<Action&>::Functor functor);
         bool ComposeQuery_();
         void ExecuteQuery_();
-        void ExecuteAsyncQuery_();
         void MakeResults_();
         JSON::Object::Ptr CreateJSONResult_();
         virtual bool Work_();
@@ -148,9 +139,9 @@ class StructBX::Functions::Action
 
     private:
         bool InitializeQuery_();
+        void ExtractResults_(Data::RecordSet& results_dataquery, Query::Results::Ptr& results);
+        bool IsInsertStatement_() const;
 
-        bool async_;
-        bool async_finished_;
         std::string identifier_;
         std::string status_;
         std::string message_;
@@ -163,13 +154,12 @@ class StructBX::Functions::Action
         Query::Condition<Action&>::Ptr condition_;
         std::shared_ptr<Query::Results> results_;
         JSON::Object::Ptr json_result_;
+        bool json_result_valid_;
         std::vector<Ptr> actions_container_;
         std::string sql_code_;
-        std::string final_query_;
         int affected_rows_;
         std::shared_ptr<Data::Session> session_;
         std::shared_ptr<Data::Statement> query_;
-        std::mutex mutex_;
         bool suppress_debug_ = false;
         
 };

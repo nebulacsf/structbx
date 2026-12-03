@@ -192,7 +192,11 @@
 #define ERR_ACTION_FAILED ERR_CODE("action.cpp", "Work_", "execute_action", "action_failed")
 #define ERR_ACTION_SETUP_REQ ERR_CODE("action.cpp", "Work_", "setup_request", "setup_request_failed")
 #define ERR_ACTION_SETUP_RES ERR_CODE("action.cpp", "Work_", "setup_response", "setup_response_failed")
+#define ERR_ACT_INTERNAL ERR_CODE("action.cpp", "Work_", "execute_action", "internal_error")
 #define ERR_FUNCTION_SETUP_REQ ERR_CODE("function.cpp", "Process_", "setup_request", "setup_request_failed")
 #define ERR_FUNCTION_SETUP_RES ERR_CODE("function.cpp", "Process_", "setup_response", "setup_response_failed")
+#define ERR_FUN_NO_FINAL ERR_CODE("function.cpp", "Process_", "dispatch", "no_final_action")
+#define ERR_FUN_NO_PROCESS ERR_CODE("function.cpp", "Process_", "dispatch", "no_custom_process")
+#define ERR_FUN_UNKNOWN ERR_CODE("function.cpp", "Process_", "catch_unknown", "unknown_error")
 
 #endif // STRUCTBX_CORE_ERRORCODES

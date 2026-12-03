@@ -337,6 +337,10 @@ export const errorCodes = {
         en: "Failed to set up the response.",
         es: "Error al configurar la respuesta."
     },
+    "action.cpp:Work_:execute_action:internal_error": {
+        en: "An internal error occurred while executing the action.",
+        es: "Ocurrió un error interno al ejecutar la acción."
+    },
     "function.cpp:Process_:setup_request:setup_request_failed": {
         en: "Failed to set up the request.",
         es: "Error al configurar la solicitud."
@@ -344,6 +348,18 @@ export const errorCodes = {
     "function.cpp:Process_:setup_response:setup_response_failed": {
         en: "Failed to set up the response.",
         es: "Error al configurar la respuesta."
+    },
+    "function.cpp:Process_:dispatch:no_final_action": {
+        en: "The function does not have a final action to respond with.",
+        es: "La función no tiene una acción final con la que responder."
+    },
+    "function.cpp:Process_:dispatch:no_custom_process": {
+        en: "The function does not have a custom process to respond with.",
+        es: "La función no tiene un proceso personalizado con el que responder."
+    },
+    "function.cpp:Process_:catch_unknown:unknown_error": {
+        en: "An unknown error occurred while processing the request.",
+        es: "Ocurrió un error desconocido al procesar la solicitud."
     },
 
     // Row Policies
