@@ -400,7 +400,7 @@ export class TableSettingsController extends BaseController{
         const table = row.identifier || 'TABLE_IDENTIFIER';
         const columns = this.apiWritableColumns_();
 
-        const read_url = `${origin}/api/tables/data/read?table-identifier=${table}`;
+        const read_url = `${origin}/api/tables/data/read?table-identifier=${table}&page=0`;
         const delete_url = `${origin}/api/tables/data/delete?identifier=RECORD_IDENTIFIER&table-identifier=${table}`;
 
         if(client === 'curl')
