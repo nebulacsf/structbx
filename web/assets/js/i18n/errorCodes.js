@@ -55,6 +55,10 @@ export const errorCodes = {
         en: "The user is not in any database.",
         es: "El usuario no está en alguna base de datos."
     },
+    "backend_handler.cpp:setupFunctionData:validate_permission:no_database_access": {
+        en: "You do not have access to the database of this table.",
+        es: "No tienes acceso a la base de datos de esta tabla."
+    },
     "databases.cpp:modifyDatabase:execute_update:update_failed": {
         en: "Failed to update database.",
         es: "Error al actualizar la base de datos."

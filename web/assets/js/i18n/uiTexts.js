@@ -1363,6 +1363,7 @@ export const uiTexts = {
     "table.settings_api_auth_apikey": { en: "API key", es: "API key" },
     "table.settings_api_note_session": { en: "The first request opens a session with POST /api/auth/login and every other request reuses the structbx-sid cookie.", es: "La primera petición abre una sesión con POST /api/auth/login y el resto reutilizan la cookie structbx-sid." },
     "table.settings_api_note_apikey": { en: "Every request sends the X-API-Key header, so no session cookie is needed.", es: "Cada petición envía la cabecera X-API-Key, así que no hace falta cookie de sesión." },
+    "table.settings_api_note_database": { en: "The examples do not send the structbx-database cookie: the server resolves the database from table-identifier. Only endpoints without a table identifier, such as /api/tables/read or /api/databases/read, still use that cookie.", es: "Los ejemplos no envían la cookie structbx-database: el servidor resuelve la base de datos a partir de table-identifier. Solo los endpoints sin identificador de tabla, como /api/tables/read o /api/databases/read, siguen usando esa cookie." },
     "table.settings_api_read": { en: "Read records", es: "Leer registros" },
     "table.settings_api_read_hint": { en: "Returns the records of this table. Filters, sorts and pagination are optional.", es: "Devuelve los registros de esta tabla. Los filtros, el orden y la paginación son opcionales." },
     "table.settings_api_add": { en: "Add a record", es: "Agregar un registro" },

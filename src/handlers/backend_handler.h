@@ -31,10 +31,20 @@ class StructBX::Handlers::BackendHandler : public RootHandler
         void AddFunctions_();
 
     protected:
+        // Outcome of resolving the database from the table identifier of the request
+        enum class DatabaseResolution
+        {
+            kNotApplicable
+            ,kResolved
+            ,kDenied
+        };
+
         virtual void Process_() override;
         void AddOpenEndpoints_();
         void ProcessActions_();
-        void SetupFunctionData_();
+        bool SetupFunctionData_();
+        DatabaseResolution ResolveDatabaseFromTable_();
+        std::string FindRequestParameter_(const std::string& name);
         bool VerifyActiveUser_();
 
     private:

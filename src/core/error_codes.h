@@ -148,6 +148,7 @@
 #define ERR_AUTH_ENDPOINT_NOT_FOUND ERR_CODE("backend_handler.cpp", "handleRequest", "validate_endpoint", "endpoint_not_found")
 #define ERR_AUTH_NO_PERMISSION ERR_CODE("backend_handler.cpp", "handleRequest", "validate_permission", "no_permission")
 #define ERR_AUTH_USER_INACTIVE ERR_CODE("backend_handler.cpp", "handleRequest", "validate_user", "user_inactive")
+#define ERR_DB_TABLE_NO_ACCESS ERR_CODE("backend_handler.cpp", "setupFunctionData", "validate_permission", "no_database_access")
 #define ERR_AUTH_BAD_METHOD ERR_CODE("backend_handler.cpp", "handleRequest", "validate_method", "bad_method")
 #define ERR_AUTH_LOGIN_FAIL ERR_CODE("login_handler.cpp", "handleLogin", "authenticate", "login_failed")
 #define ERR_AUTH_UNAUTHORIZED ERR_CODE("login_handler.cpp", "handleLogin", "authorize", "unauthorized")

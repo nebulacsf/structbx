@@ -1192,7 +1192,10 @@
                                                         </select>
                                                     </div>
                                                 </div>
-                                                <small class="text-muted d-block mb-3 api_auth_note"></small>
+                                                <small class="text-muted d-block mb-1 api_auth_note"></small>
+                                                <small class="text-muted d-block mb-3" data-i18n="table.settings_api_note_database">
+                                                    The examples do not send the structbx-database cookie: the server resolves the database from table-identifier. Only endpoints without a table identifier, such as /api/tables/read or /api/databases/read, still use that cookie.
+                                                </small>
 
                                                 <section class="api_operation" data-api-operation="read">
                                                     <h3 class="api_operation__title" data-i18n="table.settings_api_read">Read records</h3>
