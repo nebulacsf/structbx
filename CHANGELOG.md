@@ -1,3 +1,44 @@
+# Changelog - StructBX v0.5.0
+
+## New Features & Enhancements (Added)
+
+* Read linked tables from public forms without exposing them (#196).
+* Keep the public form answers in the browser and block it with a (#196).
+* Add API tab with snippets to table settings (#180).
+* Resolve database from table and verify access (#186, #202).
+* Set identifier on the modify modal (#158).
+* Reconcile table rows in place instead of rebuilding the grid (#205).
+* Add instance-wide favorites for tables and databases (#204).
+* Add simple-selection column type with metadata options (#130).
+
+---
+
+## Bug Fixes (Fixed)
+
+* Restore readable theme on public forms (#196).
+* Add page parameter to read API example.
+* Unify data table selection styling.
+
+---
+
+## Architectural & Interface Refactoring (Changed)
+
+* Run the public form queries in process instead of proxying (#196).
+
+---
+
+## Documentation (Changed)
+
+* Reposition StructBX as a No Code database builder on MariaDB/MySQL (#206).
+
+---
+
+## Internal Build System (Under the Hood)
+
+* Streamline Function and Action request pipeline (#201).
+
+---
+
 # Changelog - StructBX v0.4.1
 
 ## Internal Build System (Under the Hood)
