@@ -392,6 +392,20 @@ table.table_data td:first-child {
     box-shadow: 0 0 0 .25rem rgba(77, 163, 255, .25) !important;
 }
 
+/* Record identifier shown in the modify modal. Deliberately subtle: a muted
+   line of small text that copies itself when clicked. */
+.record_identifier {
+    cursor: pointer;
+}
+.record_identifier .identifier {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: var(--bs-font-monospace);
+    opacity: .6;
+}
+
 /* ── Bootstrap overrides ────────────────────────────────────────────── */
 
 .dropdown-menu {

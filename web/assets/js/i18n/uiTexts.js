@@ -781,6 +781,14 @@ export const uiTexts = {
         en: "Copied to clipboard.",
         es: "Copiado al portapapeles."
     },
+    "data.copy_identifier_title": {
+        en: "Copy identifier to clipboard",
+        es: "Copiar identificador al portapapeles"
+    },
+    "data.copy_identifier_failed": {
+        en: "Could not copy the identifier.",
+        es: "No se pudo copiar el identificador."
+    },
     "data.download_error": {
         en: "Error downloading file: ${error}.",
         es: "Error al descargar el archivo: ${error}."

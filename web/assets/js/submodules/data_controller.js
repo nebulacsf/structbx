@@ -306,6 +306,12 @@ export class DataController extends BaseController{
             this.preDelete(e);
         });
 
+        // Copy record identifier to the clipboard
+        dom.on(document, 'click', '#component_data_modify .record_identifier', (e) => {
+            e.preventDefault();
+            this.copyRecordIdentifier_();
+        });
+
         // Delete record (single or batch)
         dom.on('#component_data_delete form', 'submit', (e) => {
             e.preventDefault();
@@ -1149,6 +1155,64 @@ export class DataController extends BaseController{
         });
     }
 
+    // Copies the identifier of the record open in the modify modal (#record
+    // identifier). The click handler is bound to the whole .record_identifier
+    // row, so clicking the code or the button copies it.
+    copyRecordIdentifier_(){
+        const identifier_input = dom.qs('#component_data_modify input[name="identifier"]');
+        const identifier = identifier_input ? identifier_input.value : '';
+        const container = '#component_data_modify .notifications';
+
+        if(!identifier){
+            dom.empty(container);
+            new Notification('WARNING', 5000, container).Show_(
+                window.structbxI18n ? window.structbxI18n.t('data.record_identifier_not_found') : 'Record identifier not found.'
+            );
+            return;
+        }
+
+        const done = () => {
+            dom.empty(container);
+            new Notification('SUCCESS', 5000, container).Show_(
+                window.structbxI18n ? window.structbxI18n.t('data.copied') : 'Copied to clipboard.'
+            );
+        };
+
+        const failed = () => {
+            dom.empty(container);
+            new Notification('WARNING', 5000, container).Show_(
+                window.structbxI18n ? window.structbxI18n.t('data.copy_identifier_failed') : 'Could not copy the identifier.'
+            );
+        };
+
+        if(!navigator.clipboard || !navigator.clipboard.writeText){
+            this.copyRecordIdentifierFallback_(identifier) ? done() : failed();
+            return;
+        }
+
+        navigator.clipboard.writeText(identifier).then(done).catch(() => {
+            this.copyRecordIdentifierFallback_(identifier) ? done() : failed();
+        });
+    }
+
+    // Hidden textarea fallback for browsers without the async clipboard API.
+    copyRecordIdentifierFallback_(text){
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        let copied = false;
+        try {
+            ta.select();
+            copied = document.execCommand('copy');
+        } catch(error) {
+            copied = false;
+        }
+        document.body.removeChild(ta);
+        return copied;
+    }
+
     // ── Batch Edit ──────────────────────────────────────────────────────────
 
     preBatchEdit(){
@@ -1532,13 +1596,19 @@ export class DataController extends BaseController{
 
             // Get Data ID
             let identifier = e.delegateTarget.getAttribute('identifier');
+            const identifier_label = dom.qs('#component_data_modify .record_identifier .identifier');
             if(identifier == undefined){
                 wait.Off_();
+                if(identifier_label) identifier_label.textContent = '';
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_identifier_not_found') : 'Record identifier not found.');
                 return;
             }
             const identifier_input = dom.qs('#component_data_modify input[name="identifier"]');
             if(identifier_input) identifier_input.value = identifier;
+            // Read only display of the identifier so it can be reused against
+            // the API (modify or delete by identifier). textContent keeps the
+            // value from being parsed as HTML.
+            if(identifier_label) identifier_label.textContent = identifier;
 
             // Setup form to modify
             dom.empty('#component_data_modify .form_input_header');
