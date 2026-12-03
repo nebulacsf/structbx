@@ -1,39 +1,27 @@
 
 #include "controllers/forms/forms.h"
+#include "controllers/tables/data.h"
 #include "core/error_codes.h"
 #include "functions/action.h"
-#include "security/permissions_manager.h"
-#include "sessions/sessions_manager.h"
-#include <Poco/Exception.h>
-#include <Poco/JSON/Array.h>
-#include <Poco/JSON/Object.h>
-#include <Poco/JSON/Parser.h>
-#include <Poco/Net/SSLException.h>
-#include <algorithm>
-#include <sstream>
-#include <vector>
+#include "tools/random_generator.h"
 
 using namespace StructBX::Controllers::Forms;
 
 namespace
 {
-    // The internal endpoints answer with a real HTTP status, so the proxy
-    // forwards it instead of masking every failure behind a 200. Only the
-    // statuses registered in ResponseManager are mapped, any other value would
-    // be an unknown key in the responses table.
-    HTTP::Status StatusFromResponse_(const Net::HTTPResponse& http_response)
+    // The public form runs the same queries as the private endpoints, but in
+    // process: there is no session, so the only gate is the verification already
+    // done by the pfv/ltv actions. The answer reproduces the shape of a JSON
+    // endpoint, so the frontend receives exactly the same body as before.
+    void SendActionResult_(StructBX::Functions::Function& self, StructBX::Functions::Action::Ptr action)
     {
-        switch(http_response.getStatus())
+        if(!action->Work_())
         {
-            case Net::HTTPResponse::HTTP_OK: return HTTP::Status::kHTTP_OK;
-            case Net::HTTPResponse::HTTP_BAD_REQUEST: return HTTP::Status::kHTTP_BAD_REQUEST;
-            case Net::HTTPResponse::HTTP_UNAUTHORIZED: return HTTP::Status::kHTTP_UNAUTHORIZED;
-            case Net::HTTPResponse::HTTP_FORBIDDEN: return HTTP::Status::kHTTP_FORBIDDEN;
-            case Net::HTTPResponse::HTTP_NOT_FOUND: return HTTP::Status::kHTTP_NOT_FOUND;
-            case Net::HTTPResponse::HTTP_BAD_GATEWAY: return HTTP::Status::kHTTP_BAD_GATEWAY;
-            case Net::HTTPResponse::HTTP_SERVICE_UNAVAILABLE: return HTTP::Status::kHTTP_SERVICE_UNAVAILABLE;
-            default: return HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR;
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action->get_custom_error(), action->get_custom_error_code());
+            return;
         }
+
+        self.CompoundResponse_(HTTP::Status::kHTTP_OK, action->get_json_result());
     }
 }
 
@@ -117,63 +105,6 @@ void Forms::VerifyLinkedTableReadable::CheckLinkedTableReadable(StructBX::Functi
     });
 }
 
-Forms::CreateSystemUser::CreateSystemUser() :
-    user_id("")
-    ,session_id("")
-    ,error(false)
-{
-    // Generate random credentials
-    Tools::Credentials credentials;
-    credentials.GenerateRandomCredentials_(12, 16);
-    credentials.set_user("_structbx_system_" + credentials.get_user());
-
-    Tools::RandomGenerator rg;
-    user_id = rg.GenerateAlphanumericID_(20);
-    
-    // Save in DB credentials
-    Functions::Action save_credentials_action("save_credentials_action");
-    save_credentials_action.set_sql_code(
-        "INSERT INTO users (identifier, username, password, status, type)"
-        "VALUES (?, ?, ?, 'active', 'system')"
-    );
-    save_credentials_action.AddParameter_("identifier", user_id, false);
-    save_credentials_action.AddParameter_("username", credentials.get_user(), false);
-    save_credentials_action.AddParameter_("password", credentials.get_password(), false);
-
-    if(!save_credentials_action.Work_())
-    {
-        error = true;
-        return;
-    }
-
-    // The permissions cache is not reloaded here: system users bypass the
-    // permission verification and a reload clears the global cache while other
-    // threads are reading it.
-
-    // Save in DB Session
-    auto& session = Sessions::SessionsManager::CreateSession_(user_id, "/", 300);
-    session_id = session.get_id();
-}
-
-void Forms::CreateSystemUser::DeleteSystemUser()
-{
-    // The session in memory is removed too, otherwise every form load leaves a
-    // temporary session behind
-    if(!session_id.empty())
-        Sessions::SessionsManager::DeleteSession_(session_id);
-
-    Functions::Action delete_user_action("delete_user_action");
-    delete_user_action.set_sql_code(
-        "DELETE FROM users WHERE identifier = ?"
-    );
-    delete_user_action.AddParameter_("id", user_id, false);
-
-    if(!delete_user_action.Work_())
-    {
-        Tools::OutputLogger::Error_("Error deleting temporary user in Forms::CreateSystemUser::DeleteSystemUser: xhSo4FleZp");
-    }
-}
-
 Forms::ReadTableSpecific::ReadTableSpecific(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
 {
     // Function GET /api/forms/tables/read/identifier
@@ -188,8 +119,7 @@ Forms::ReadTableSpecific::ReadTableSpecific(Tools::FunctionData& function_data) 
     struct_verify_public_form_enabled.CheckPublicFormEnabled(pfv);
 
     // Setup custom process
-    auto database_id = get_database_id();
-    function->SetupCustomProcess_([database_id, pfv](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([pfv](StructBX::Functions::Function& self)
     {
         // Get table id
         auto table_identifier_param = self.GetParameter_("table-identifier");
@@ -214,67 +144,20 @@ Forms::ReadTableSpecific::ReadTableSpecific(Tools::FunctionData& function_data) 
             self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, ERR_FORM_NOT_FOUND);
             return;
         }
-        
-        // Get Database ID
-        auto database_id = pfv->get_results()->ExtractField_(0, 1);
-        if(database_id->IsNull_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, ERR_FORM_NOT_FOUND);
-            return;
-        }
-        
-        // Create system user
-        CreateSystemUser system_user;
-        if(system_user.error)
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
 
-        // HTTP Request to /api/tables/read/identifier
-        HTTP::Client client
-        (
-            "https://127.0.0.1:" + Tools::SettingsManager::GetSetting_("port", "3001") + "/api/tables/read/identifier?identifier=" + table_identifier_param->get()->ToString_()
-            ,HTTP::HTTP_GET
+        // The table is only reachable through its identifier, so the query of the
+        // private endpoint is repeated here with the requested value
+        auto read_table = std::make_shared<StructBX::Functions::Action>("read_table_by_identifier");
+        read_table->set_sql_code(
+            "SELECT " \
+                "identifier, name, state, public_form, description, id_column_display, date_format, created_at " \
+            "FROM tables " \
+            "WHERE " \
+                "identifier = ? "
         );
-        
-        // Add Cookies
-        client.AddCookie_("structbx-sid", system_user.session_id);
-        client.AddCookie_("structbx-database", database_id->ToString_());
+        read_table->AddParameter_("identifier", table_identifier_param->get()->ToString_(), false);
 
-        // Response handler
-        client.set_response_handler([&](std::stringstream& response, Net::HTTPRequest&, Net::HTTPResponse& http_response)
-        {
-            self.CustomResponse_(StatusFromResponse_(http_response), response.str(), "application/json");
-        });
-
-        // Send
-        try
-        {
-            client.SendHTTPSRequest_();
-        }
-        catch(std::exception& error)
-        {
-            // The temporary user and its session are always released, an
-            // exception on the internal request must not leak them
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: " + std::string(error.what()));
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Only the response handler sends the answer, so a request that never
-        // reached it must not reply with an empty body
-        if(!client.get_handler_executed())
-        {
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: the response handler was not executed");
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_GATEWAY, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Delete system user
-        system_user.DeleteSystemUser();
+        SendActionResult_(self, read_table);
     });
 
     get_functions()->push_back(function);
@@ -294,8 +177,7 @@ Forms::ReadTableData::ReadTableData(Tools::FunctionData& function_data) : Tools:
     struct_verify_linked_table_readable.CheckLinkedTableReadable(ltv);
 
     // Setup custom process
-    auto database_id = get_database_id();
-    function->SetupCustomProcess_([database_id, ltv](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([ltv](StructBX::Functions::Function& self)
     {
         // Get table id
         auto table_identifier_param = self.GetParameter_("table-identifier");
@@ -334,9 +216,6 @@ Forms::ReadTableData::ReadTableData(Tools::FunctionData& function_data) : Tools:
         // as a string instead of relying on the numeric conversion
         auto allowed = ltv->get_results()->ExtractField_(0, 0);
         const std::string allowed_value = allowed->IsNull_() ? std::string("<null>") : allowed->ToString_();
-        Tools::OutputLogger::Debug_(
-            "Forms::ReadTableData: table " + table_identifier_param->get()->ToString_() + " allowed=" + allowed_value);
-
         if(allowed->IsNull_() || allowed_value != "1")
         {
             self.JSONResponse_(HTTP::Status::kHTTP_FORBIDDEN, "The linked table is not available on this form.", ERR_FORM_LINKED_TABLE_NOT_ALLOWED);
@@ -350,56 +229,9 @@ Forms::ReadTableData::ReadTableData(Tools::FunctionData& function_data) : Tools:
             return;
         }
 
-        // Create system user
-        CreateSystemUser system_user;
-        if(system_user.error)
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, ERR_FORM_REQUEST_FAILED, ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        try
-        {
-            // HTTP Request to /api/tables/data/read
-            HTTP::Client client
-            (
-                "https://127.0.0.1:" + Tools::SettingsManager::GetSetting_("port", "3001") + "/api/tables/data/read?table-identifier=" + table_identifier_param->get()->ToString_() + "&from=link"
-                ,HTTP::HTTP_GET
-            );
-
-            // Add Cookies
-            client.AddCookie_("structbx-sid", system_user.session_id);
-            client.AddCookie_("structbx-database", linked_database_id->ToString_());
-
-            // Response handler
-            client.set_response_handler([&](std::stringstream& response, Net::HTTPRequest&, Net::HTTPResponse& http_response)
-            {
-                self.CustomResponse_(StatusFromResponse_(http_response), response.str(), "application/json");
-            });
-
-            // Send
-            client.SendHTTPSRequest_();
-
-            // Only the response handler sends the answer, so a request that never
-            // reached it must not reply with an empty body
-            if(!client.get_handler_executed())
-            {
-                system_user.DeleteSystemUser();
-                Tools::OutputLogger::Error_("Error on forms.cpp on ReadTableData: the response handler was not executed");
-                self.JSONResponse_(HTTP::Status::kHTTP_BAD_GATEWAY, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-                return;
-            }
-        }
-        catch(std::exception& error)
-        {
-            Tools::OutputLogger::Error_("Error on forms.cpp on ReadTableData: " + std::string(error.what()));
-            system_user.DeleteSystemUser();
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Delete system user
-        system_user.DeleteSystemUser();
+        // The linked read is shared with the private endpoint, it runs in process
+        // without the permission actions: the ltv gate above already allowed it
+        Tables::Data::ProcessTableRead_(self, linked_database_id->ToString_(), nullptr, nullptr);
     });
 
     get_functions()->push_back(function);
@@ -419,8 +251,7 @@ Forms::ReadColumns::ReadColumns(Tools::FunctionData& function_data) : Tools::Fun
     struct_verify_public_form_enabled.CheckPublicFormEnabled(pfv);
 
     // Setup custom process
-    auto database_id = get_database_id();
-    function->SetupCustomProcess_([database_id, pfv](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([pfv](StructBX::Functions::Function& self)
     {
         // Get table id
         auto table_identifier_param = self.GetParameter_("table-identifier");
@@ -445,121 +276,23 @@ Forms::ReadColumns::ReadColumns(Tools::FunctionData& function_data) : Tools::Fun
             self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, ERR_FORM_NOT_FOUND);
             return;
         }
-        
-        // Get Database ID
-        auto database_id = pfv->get_results()->ExtractField_(0, 1);
-        if(database_id->IsNull_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, ERR_FORM_NOT_FOUND);
-            return;
-        }
-        
-        // Create system user
-        CreateSystemUser system_user;
-        if(system_user.error)
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
 
-        // HTTP Request to /api/tables/columns/read
-        HTTP::Client client
-        (
-            "https://127.0.0.1:" + Tools::SettingsManager::GetSetting_("port", "3001") + "/api/tables/columns/read?table-identifier=" + table_identifier_param->get()->ToString_()
-            ,HTTP::HTTP_GET
+        // Only the fields required to render the form are selected, any other
+        // value of the private columns listing never leaves the server
+        auto read_columns = std::make_shared<StructBX::Functions::Action>("read_columns_by_table");
+        read_columns->set_sql_code(
+            "SELECT " \
+                "tc.identifier, tc.name, tc.required, tc.default_value, tc.description, tc.link_to, tc.column_type, " \
+                "(SELECT name FROM tables WHERE identifier = tc.link_to) AS link_to_table_name " \
+            "FROM tables_columns tc " \
+            "JOIN tables t ON t.identifier = tc.id_table " \
+            "WHERE " \
+                "t.identifier = ? "
+            "ORDER BY tc.position ASC"
         );
+        read_columns->AddParameter_("table-identifier", table_identifier_param->get()->ToString_(), false);
 
-        // Add Cookies
-        client.AddCookie_("structbx-sid", system_user.session_id);
-        client.AddCookie_("structbx-database", database_id->ToString_());
-
-        // Response handler
-        client.set_response_handler([&](std::stringstream& response, Net::HTTPRequest&, Net::HTTPResponse& http_response)
-        {
-            // An error from the internal endpoint is forwarded as it is, the
-            // filter below only applies to a successful columns listing
-            if(http_response.getStatus() != Net::HTTPResponse::HTTP_OK)
-            {
-                self.CustomResponse_(StatusFromResponse_(http_response), response.str(), "application/json");
-                return;
-            }
-
-            // Only the fields required to render the form are exposed, any other
-            // value returned by /api/tables/columns/read stays on the server
-            static const std::vector<std::string> kPublicFields =
-            {
-                "identifier", "name", "required", "default_value", "description",
-                "link_to", "link_to_table_name", "column_type"
-            };
-
-            std::string filtered_response = response.str();
-            try
-            {
-                JSON::Parser parser;
-                JSON::Object::Ptr result = parser.parse(filtered_response).extract<JSON::Object::Ptr>();
-                if(result.get() != nullptr && result->has("data"))
-                {
-                    JSON::Array::Ptr data = result->getArray("data");
-                    if(data.get() != nullptr)
-                    {
-                        for(auto& row_value : *data)
-                        {
-                            JSON::Object::Ptr row = row_value.extract<JSON::Object::Ptr>();
-                            if(row.get() == nullptr)
-                                continue;
-
-                            std::vector<std::string> row_keys;
-                            row->getNames(row_keys);
-                            for(auto& key : row_keys)
-                            {
-                                if(std::find(kPublicFields.begin(), kPublicFields.end(), key) == kPublicFields.end())
-                                    row->remove(key);
-                            }
-                        }
-
-                        std::ostringstream filtered;
-                        result->stringify(filtered);
-                        filtered_response = filtered.str();
-                    }
-                }
-            }
-            catch(std::exception& error)
-            {
-                Tools::OutputLogger::Error_("Error filtering the columns response on forms.cpp on ReadColumns: " + std::string(error.what()));
-                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-                return;
-            }
-
-            self.CustomResponse_(HTTP::Status::kHTTP_OK, filtered_response, "application/json");
-        });
-
-        // Send
-        try
-        {
-            client.SendHTTPSRequest_();
-        }
-        catch(std::exception& error)
-        {
-            // The temporary user and its session are always released, an
-            // exception on the internal request must not leak them
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: " + std::string(error.what()));
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Only the response handler sends the answer, so a request that never
-        // reached it must not reply with an empty body
-        if(!client.get_handler_executed())
-        {
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: the response handler was not executed");
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_GATEWAY, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Delete system user
-        system_user.DeleteSystemUser();
+        SendActionResult_(self, read_columns);
     });
 
     get_functions()->push_back(function);
@@ -579,8 +312,7 @@ Forms::ReadDatabaseUsers::ReadDatabaseUsers(Tools::FunctionData& function_data) 
     struct_verify_public_form_enabled.CheckPublicFormEnabled(pfv);
 
     // Setup custom process
-    auto database_id = get_database_id();
-    function->SetupCustomProcess_([database_id, pfv](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([pfv](StructBX::Functions::Function& self)
     {
         // Get table id
         auto table_identifier_param = self.GetParameter_("table-identifier");
@@ -605,7 +337,7 @@ Forms::ReadDatabaseUsers::ReadDatabaseUsers(Tools::FunctionData& function_data) 
             self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, ERR_FORM_NOT_FOUND);
             return;
         }
-        
+
         // Get Database ID
         auto database_id = pfv->get_results()->ExtractField_(0, 1);
         if(database_id->IsNull_())
@@ -613,59 +345,19 @@ Forms::ReadDatabaseUsers::ReadDatabaseUsers(Tools::FunctionData& function_data) 
             self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, ERR_FORM_NOT_FOUND);
             return;
         }
-        
-        // Create system user
-        CreateSystemUser system_user;
-        if(system_user.error)
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
 
-        // HTTP Request to /api/databases/users/read
-        HTTP::Client client
-        (
-            "https://127.0.0.1:" + Tools::SettingsManager::GetSetting_("port", "3001") + "/api/databases/users/read?identifier=" + database_id->ToString_()
-            ,HTTP::HTTP_GET
+        // The users of the database of the form are the only ones available to
+        // the user columns, the query is the same one of the private endpoint
+        auto read_users = std::make_shared<StructBX::Functions::Action>("read_database_users");
+        read_users->set_sql_code(
+            "SELECT nu.identifier, nu.username, sp.created_at " \
+            "FROM users nu " \
+            "JOIN databases_users sp ON sp.id_user = nu.identifier " \
+            "WHERE sp.id_database = ? AND nu.type = 'default'"
         );
-        
-        // Add Cookies
-        client.AddCookie_("structbx-sid", system_user.session_id);
-        client.AddCookie_("structbx-database", database_id->ToString_());
+        read_users->AddParameter_("identifier", database_id->ToString_(), false);
 
-        // Response handler
-        client.set_response_handler([&](std::stringstream& response, Net::HTTPRequest&, Net::HTTPResponse& http_response)
-        {
-            self.CustomResponse_(StatusFromResponse_(http_response), response.str(), "application/json");
-        });
-
-        // Send
-        try
-        {
-            client.SendHTTPSRequest_();
-        }
-        catch(std::exception& error)
-        {
-            // The temporary user and its session are always released, an
-            // exception on the internal request must not leak them
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: " + std::string(error.what()));
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Only the response handler sends the answer, so a request that never
-        // reached it must not reply with an empty body
-        if(!client.get_handler_executed())
-        {
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: the response handler was not executed");
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_GATEWAY, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Delete system user
-        system_user.DeleteSystemUser();
+        SendActionResult_(self, read_users);
     });
 
     get_functions()->push_back(function);
@@ -685,8 +377,7 @@ Forms::AddData::AddData(Tools::FunctionData& function_data) : Tools::FunctionDat
     struct_verify_public_form_enabled.CheckPublicFormEnabled(pfv);
 
     // Setup custom process
-    auto database_id = get_database_id();
-    function->SetupCustomProcess_([database_id, pfv](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([pfv](StructBX::Functions::Function& self)
     {
         // Get table id
         auto table_identifier_param = self.GetParameter_("table-identifier");
@@ -719,65 +410,18 @@ Forms::AddData::AddData(Tools::FunctionData& function_data) : Tools::FunctionDat
             self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, ERR_FORM_NOT_FOUND);
             return;
         }
-        
-        // Create system user
-        CreateSystemUser system_user;
-        if(system_user.error)
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
 
-        // HTTP Request to /api/tables/data/add
-        HTTP::Client client
-        (
-            "https://127.0.0.1:" + Tools::SettingsManager::GetSetting_("port", "3001") + "/api/tables/data/add"
-            ,HTTP::HTTP_POST
-        );
+        // The visitor has no account, so the row is stored with an anonymous
+        // identifier and no user is created in the database. The owner column
+        // and the current-user columns receive this value, exactly like the
+        // random identifier the old temporary system user provided
+        Security::User anonymous_user;
+        anonymous_user.set_id(Tools::RandomGenerator().GenerateAlphanumericID_(20));
+        self.set_current_user(anonymous_user);
 
-        // Add Cookies
-        client.AddCookie_("structbx-sid", system_user.session_id);
-        client.AddCookie_("structbx-database", database_id->ToString_());
-
-        // Response handler
-        client.set_response_handler([&](std::stringstream& response, Net::HTTPRequest&, Net::HTTPResponse& http_response)
-        {
-            self.CustomResponse_(StatusFromResponse_(http_response), response.str(), "application/json");
-        });
-
-        // Add form parameters
-        for(auto& param : self.get_parameters())
-        {
-            client.get_form().add(param->get_name(), param->ToString_());
-        }
-
-        // Send
-        try
-        {
-            client.SendHTTPSRequest_();
-        }
-        catch(std::exception& error)
-        {
-            // The temporary user and its session are always released, an
-            // exception on the internal request must not leak them
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: " + std::string(error.what()));
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Only the response handler sends the answer, so a request that never
-        // reached it must not reply with an empty body
-        if(!client.get_handler_executed())
-        {
-            system_user.DeleteSystemUser();
-            Tools::OutputLogger::Error_("Error on forms.cpp on the internal request: the response handler was not executed");
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_GATEWAY, "The form could not be processed.", ERR_FORM_REQUEST_FAILED);
-            return;
-        }
-
-        // Delete system user
-        system_user.DeleteSystemUser();
+        // The insertion is shared with the private endpoint, it runs in process
+        // without the permission action: the pfv gate above already allowed it
+        Tables::Data::AddRow_(self, database_id->ToString_(), nullptr);
     });
 
     get_functions()->push_back(function);

@@ -4,10 +4,7 @@
 
 #include "tools/base_action.h"
 #include "tools/function_data.h"
-#include "sessions/sessions_manager.h"
-#include "http/client.h"
 #include "http/methods.h"
-#include "tools/credentials.h"
 
 
 namespace StructBX
@@ -42,16 +39,6 @@ class StructBX::Controllers::Forms::Forms : public Tools::FunctionData
 
             void CheckLinkedTableReadable(StructBX::Functions::Action::Ptr action);
         };
-        struct CreateSystemUser 
-        {
-            CreateSystemUser();
-            void DeleteSystemUser();
-
-            std::string user_id;
-            std::string  session_id;
-            bool error;
-        };
-        
         struct ReadTableSpecific : public Tools::FunctionData
         {
             ReadTableSpecific(Tools::FunctionData& function_data);

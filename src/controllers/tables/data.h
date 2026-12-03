@@ -33,6 +33,22 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
     public:
         Data(FunctionData& function_data);
 
+        // Shared with the public form controller, so the table read and the row
+        // insertion only exist once. The permission actions are optional: an
+        // empty pointer skips the verification, which is what the public form
+        // needs, it has no session and its own gates already verified access.
+        static void ProcessTableRead_(
+            Functions::Function& self
+            ,const std::string& id_database
+            ,Functions::Action::Ptr read_permissions
+            ,Functions::Action::Ptr linked_read_permissions
+        );
+        static void AddRow_(
+            Functions::Function& self
+            ,const std::string& id_database
+            ,Functions::Action::Ptr add_permissions
+        );
+
     protected:
         struct ParameterConfiguration
         {
@@ -189,7 +205,7 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
             Read(Tools::FunctionData& function_data);
 
             void GetTableColumns(StructBX::Functions::Action::Ptr action);
-            void LinkToAction(StructBX::Functions::Action::Ptr action);
+            static void LinkToAction(StructBX::Functions::Action::Ptr action);
         };
         struct ReadChangeInt : public Tools::FunctionData
         {
@@ -205,8 +221,8 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
         {
             Add(Tools::FunctionData& function_data);
 
-            void GetTableInfo(StructBX::Functions::Action::Ptr action);
-            void GetTableColumnsInfo(StructBX::Functions::Action::Ptr action);
+            static void GetTableInfo(StructBX::Functions::Action::Ptr action);
+            static void GetTableColumnsInfo(StructBX::Functions::Action::Ptr action);
         };
         struct Import : public Tools::FunctionData
         {

@@ -825,13 +825,6 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
-    // Action: Get table columns info
-    auto table_columns = function->AddAction_("table_columns");
-
-    // Action: Link to table info
-    auto link_to_action = function->AddAction_("link_to_action");
-    LinkToAction(link_to_action);
-
     // Table permissions verifications
     auto fpv = function->AddAction_("fpv");
     VerifyPermissionsRead(function_data).CheckReadPermission(fpv);
@@ -841,405 +834,422 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
 
     // Setup Custom Process
     auto id_database = get_database_id();
-    function->SetupCustomProcess_([id_database, link_to_action, table_columns, fpv, fpv2](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([id_database, fpv, fpv2](StructBX::Functions::Function& self)
     {
-        // Get table IDENTIFIER
-        auto table_identifier = self.GetParameter_("table-identifier");
-        if(table_identifier == self.get_parameters().end())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
-            return;
-        }
-
-        // Get View Identifier — optional: if not provided, skip view dependency
-        auto view_identifier = self.GetParameter_("view-identifier");
-        bool has_view = (view_identifier != self.get_parameters().end());
-
-        // Configure columns query based on view availability
-        if(has_view)
-        {
-            table_columns->set_sql_code(
-                "SELECT " \
-                    "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
-                    ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
-                    ",COALESCE(vc.visible, 1) AS visible " \
-                    ",COALESCE(vc.position, fc.position) AS final_position " \
-                "FROM tables_columns fc " \
-                "JOIN tables f ON f.identifier = fc.id_table " \
-                "LEFT JOIN views_columns vc ON vc.id_column = fc.identifier AND vc.id_view = ? " \
-                "WHERE f.identifier = ? " \
-                "ORDER BY COALESCE(vc.position, fc.position) ASC "
-            );
-            table_columns->set_final(false);
-            table_columns->AddParameter_("view-identifier", view_identifier->get()->ToString_(), true);
-            table_columns->AddParameter_("table-identifier", table_identifier->get()->ToString_(), true);
-        }
-        else
-        {
-            table_columns->set_sql_code(
-                "SELECT " \
-                    "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
-                    ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
-                    ",1 AS visible " \
-                    ",fc.position AS final_position " \
-                "FROM tables_columns fc " \
-                "JOIN tables f ON f.identifier = fc.id_table " \
-                "WHERE f.identifier = ? " \
-                "ORDER BY fc.position ASC "
-            );
-            table_columns->set_final(false);
-            table_columns->AddParameter_("table-identifier", table_identifier->get()->ToString_(), true);
-        }
-
-        if(!table_columns->Work_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, table_columns->get_custom_error(), table_columns->get_custom_error_code());
-            return;
-        }
-
-        // Get from/link parameter
-        auto from = self.GetParameter_("from");
-        bool from_link = false;
-
-        // Verify permissions
-        if(from != self.get_parameters().end() && from->get()->ToString_() == "link")
-        {
-            from_link = true;
-            if(!fpv2->Work_() && self.get_current_user().get_type() != "system")
-            {
-                self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, fpv2->get_custom_error(), fpv2->get_custom_error_code());
-                return;
-            }
-        }
-        else if(!fpv->Work_() && self.get_current_user().get_type() != "system")
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, fpv->get_custom_error(), fpv->get_custom_error_code());
-            return;
-        }
-
-        // Export param
-        auto export_param = self.GetParameter_("export");
-        bool export_data = false;
-        if(export_param != self.get_parameters().end() && export_param->get()->ToString_() == "true")
-            export_data = true;
-
-        // Check if record identifier is specified
-        auto record_identifier = self.GetParameter_("identifier");
-        bool has_record_identifier = (record_identifier != self.get_parameters().end()
-                                      && record_identifier->get()->ToString_() != "");
-
-        // Get columns
-        std::string columns = "";
-        std::string joins = "";
-
-        // Resolve display column for from_link requests
-        std::string display_column_id = "";
-        if(from_link) {
-            auto display_action = self.AddAction_("resolve_display_col");
-            display_action->set_suppress_debug(true);
-            display_action->set_sql_code(
-                "SELECT COALESCE(tc.identifier, "
-                "  (SELECT identifier FROM tables_columns WHERE id_table = t.identifier LIMIT 1)) AS identifier "
-                "FROM tables t "
-                "LEFT JOIN tables_columns tc ON tc.identifier = t.id_column_display "
-                "WHERE t.identifier = ?"
-            );
-            display_action->AddParameter_("table-identifier", table_identifier->get()->ToString_(), false);
-            if(display_action->Work_() && display_action->get_results()->size() > 0) {
-                auto disp_field = display_action->get_results()->begin()->get()->ExtractField_("identifier");
-                if(!disp_field->IsNull_())
-                    display_column_id = disp_field->ToString_();
-            }
-        }
-
-        int count = 0;
-        for(auto it : *table_columns->get_results())
-        {
-
-            Query::Field::Ptr identifier = it.get()->ExtractField_("identifier");
-            Query::Field::Ptr name = it.get()->ExtractField_("name");
-            Query::Field::Ptr link_to = it.get()->ExtractField_("link_to");
-            Query::Field::Ptr visible = it.get()->ExtractField_("visible");
-            Query::Field::Ptr column_type = it.get()->ExtractField_("column_type");
-            if(identifier->IsNull_() || name->IsNull_())
-                continue;
-
-            // Hide column just if the request is not from link (link_to column)
-            if(visible->Int_() == 0 && !from_link)
-                continue;
-
-            // When from_link, skip columns until we find the display column
-            if(from_link && !display_column_id.empty() && identifier->ToString_() != display_column_id)
-                continue;
-
-            std::string column = "_" + table_identifier->get()->ToString_() + "." + identifier->ToString_() + " AS '" + name->ToString_() + "'";
-
-            // Get LINK TO column (recursive display column resolution)
-            if(!link_to->IsNull_())
-            {
-                const int kMaxDisplayDepth = 5;
-
-                std::string current_table = link_to->ToString_();
-                std::string current_alias = "_" + current_table + "_" + identifier->ToString_();
-                std::string prev_alias = "_" + table_identifier->get()->ToString_();
-
-                // Build first level join
-                std::string accumulated_joins = " LEFT JOIN " + id_database + "." + current_table +
-                    " AS " + current_alias + " ON " + current_alias + ".identifier = " +
-                    prev_alias + "." + identifier->ToString_();
-
-                // Get display column of the first linked table (reuse link_to_action)
-                link_to_action->get_results()->clear();
-                link_to_action->SetValueToParamater_(Tools::DValue::Ptr(new Tools::DValue(current_table)), "link_to");
-                if(!link_to_action->Work_())
-                {
-                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Action failed.", ERR_ACTION_FAILED);
-                    return;
-                }
-                if(link_to_action->get_results()->size() < 1)
-                {
-                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The requested table does not exist.", ERR_TBL_NOT_FOUND);
-                    return;
-                }
-                auto display_value = link_to_action->get_results()->begin()->get()->ExtractField_("identifier");
-                if(display_value->IsNull_())
-                {
-                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The requested table does not exist.", ERR_TBL_NOT_FOUND);
-                    return;
-                }
-
-                std::string current_display_col = display_value->ToString_();
-                std::string final_column_expr;
-
-                auto create_action = [&self](const std::string& name) -> Functions::Action::Ptr {
-                    return self.AddAction_(name);
-                };
-                Data::ResolveDisplayChain(
-                    create_action, id_database, identifier->ToString_(),
-                    current_table, current_alias, current_display_col,
-                    accumulated_joins, kMaxDisplayDepth, final_column_expr
-                );
-
-                // Setup column expression
-                column = final_column_expr + " AS '" + name->ToString_() + "'";
-                if(!export_data)
-                    column += ", " + current_alias + "._structbx_column_colorHeader AS '_structbx_column_" + identifier->ToString_() + "_colorHeader'";
-
-                joins += accumulated_joins;
-            }
-            else if(!column_type->IsNull_() && (column_type->ToString_() == ColumnType::User || column_type->ToString_() == ColumnType::CurrentUser))
-            {
-                if(has_record_identifier)
-                {
-                    column = "_" + table_identifier->get()->ToString_() + "." + identifier->ToString_() + " AS '" + name->ToString_() + "'";
-                }
-                else
-                {
-                    std::string user_alias = "_users_" + identifier->ToString_();
-                    column = user_alias + ".username AS '" + name->ToString_() + "'";
-                    joins += " LEFT JOIN users AS " + user_alias + " ON " + user_alias + ".identifier = _" +
-                        table_identifier->get()->ToString_() + "." + identifier->ToString_();
-                }
-            }
-
-            if(count == 0)
-                columns += column;
-            else
-                columns += ", " + column;
-
-            count++;
-
-            // When from_link, break after including the display column
-            if(from_link && count > 0)
-                break;
-        }
-
-        // Verify if columns is empty
-        if(columns == "")
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "There are no columns in this table.", ERR_ACTION_FAILED);
-            return;
-        }
-
-        // Filters and Sorts (only from view when view is provided)
-        std::string filters_query = "";
-        std::string sorts_query = "";
-        if(has_view)
-        {
-            filters_query = GetFilters().Get(self, view_identifier->get()->ToString_());
-            sorts_query = GetSorts().Get(self, view_identifier->get()->ToString_());
-        }
-
-        // Dynamic filters from query parameters
-        {
-            static const std::unordered_set<std::string> kReservedParams = {
-                "table-identifier", "view-identifier", "from", "export",
-                "page", "limit", "identifier"
-            };
-
-            std::unordered_set<std::string> valid_columns;
-            for (auto& row : *table_columns->get_results())
-            {
-                auto col_id = row->ExtractField_("identifier");
-                if (!col_id->IsNull_())
-                    valid_columns.insert(col_id->ToString_());
-            }
-
-            for (auto& param : self.get_parameters())
-            {
-                if (kReservedParams.find(param->get_name()) != kReservedParams.end())
-                    continue;
-                if (param->get_parameter_type() != Query::ParameterType::kField)
-                    continue;
-                if (valid_columns.find(param->get_name()) == valid_columns.end())
-                    continue;
-
-                auto param_value = param->get_value()->ToString_();
-                if (param_value.empty())
-                    continue;
-
-                std::string escaped_value;
-                escaped_value.reserve(param_value.size());
-                for (char ch : param_value)
-                {
-                    if (ch == '\'')
-                        escaped_value += "''";
-                    else
-                        escaped_value += ch;
-                }
-
-                std::string condition = "_" + table_identifier->get()->ToString_() + "."
-                                      + param->get_name() + " = '" + escaped_value + "'";
-
-                if (filters_query.empty())
-                    filters_query = " WHERE " + condition;
-                else
-                    filters_query += " AND " + condition;
-            }
-        }
-        
-        // Evaluate row-level security policies
-        {
-            RowPolicyEvaluator rpe;
-            rpe.SetValidColumns(table_columns->get_results());
-            if(!rpe.LoadPolicies(self, table_identifier->get()->ToString_()))
-            {
-                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to load row policies.", ERR_SRV_INTERNAL);
-                return;
-            }
-            if(!rpe.HasBypass(self, self.get_current_user().get_id()))
-            {
-                std::string policy_condition = rpe.BuildCondition(
-                    self, "_" + table_identifier->get()->ToString_(), self.get_current_user().get_id(), id_database, table_identifier->get()->ToString_());
-                if(!policy_condition.empty())
-                {
-                    if(filters_query == "")
-                        filters_query = " WHERE " + policy_condition;
-                    else
-                        filters_query += " AND " + policy_condition;
-                }
-            }
-        }
-
-        // Setup color header
-        if(!export_data)
-            columns += ",_" + table_identifier->get()->ToString_() + "._structbx_column_colorHeader AS _structbx_column_colorHeader"; 
-
-        // Get page
-        // The linked column reader cannot paginate, so it receives a larger page
-        // to fill the whole selection with the available options
-        auto page = self.GetParameter_("page");
-        int page_size = from_link ? 500 : 20;
-        int offset = 0;
-        std::string limit_query = " LIMIT " + std::to_string(page_size) + " ";
-        if(page != self.get_parameters().end())
-        {
-            try
-            {
-                // LIMIT M, N
-                offset = std::stoi(page->get()->ToString_()) * page_size;
-                limit_query = " LIMIT " + std::to_string(offset) + ", " + std::to_string(page_size);
-            }
-            catch(std::exception&){StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/data.cpp: Page parameter is not an integer");}
-        }
-
-        // Action: Table data
-        auto table_data = self.AddAction_("table_data");
-
-        // Set record identifier condition
-        if(has_record_identifier)
-        {
-            std::string record_identifier_condition = "_"+ table_identifier->get()->ToString_() + ".identifier = ?";
-            if(filters_query == "")
-                filters_query = " WHERE " + record_identifier_condition;
-            else
-                filters_query += " AND " + record_identifier_condition;
-
-            table_data->AddParameter_("identifier", record_identifier->get()->ToString_(), false);
-        }
-
-        // Add identifier
-        std::string add_identifier =  "_" + table_identifier->get()->ToString_() + ".identifier, ";
-        if(export_data)
-            add_identifier = "";
-
-        // Final SQL Code
-        std::string sql_code = 
-            "SELECT " + add_identifier + columns + " " \
-            "FROM " + id_database + "." + table_identifier->get()->ToString_() + 
-                " AS _" + table_identifier->get()->ToString_()
-        ;
-
-        // Prepare JOIN if there are links or user joins
-        if(!joins.empty())
-            sql_code += joins;
-
-        // Filters and sorts
-        sql_code += filters_query;
-        sql_code += sorts_query;
-
-        // Limit
-        if(!export_data)
-        {
-            sql_code += limit_query;
-        }
-
-        // Execute
-        table_data->set_sql_code(sql_code);
-        if(!table_data->Work_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "An internal error occurred.", ERR_SRV_INTERNAL);
-            return;
-        }
-
-        // Send results lambda function
-        auto send = [table_columns, table_data](StructBX::Functions::Function& self)
-        {
-            // Results
-            auto json_result1 = table_columns->get_json_result();
-            auto json_result2 = table_data->get_json_result();
-            json_result2->set("status", table_data->get_status());
-            json_result2->set("message", table_data->get_message());
-            json_result2->set("columns_meta", json_result1);
-
-            // Send JSON results
-            self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_result2);
-        };
-
-        // Get export
-        if(export_data)
-        {
-            Export _export;
-            if(!_export.Start(self, table_data))
-                send(self);
-        }
-        else
-        {
-            send(self);
-        }
+        ProcessTableRead_(self, id_database, fpv, fpv2);
     });
 
     get_functions()->push_back(function);
+}
+
+void Tables::Data::ProcessTableRead_(
+    Functions::Function& self
+    ,const std::string& id_database
+    ,Functions::Action::Ptr read_permissions
+    ,Functions::Action::Ptr linked_read_permissions)
+{
+    // Action: Get table columns info
+    auto table_columns = self.AddAction_("table_columns");
+
+    // Action: Link to table info
+    auto link_to_action = self.AddAction_("link_to_action");
+    Read::LinkToAction(link_to_action);
+
+    // Get table IDENTIFIER
+    auto table_identifier = self.GetParameter_("table-identifier");
+    if(table_identifier == self.get_parameters().end())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
+        return;
+    }
+
+    // Get View Identifier — optional: if not provided, skip view dependency
+    auto view_identifier = self.GetParameter_("view-identifier");
+    bool has_view = (view_identifier != self.get_parameters().end());
+
+    // Configure columns query based on view availability
+    if(has_view)
+    {
+        table_columns->set_sql_code(
+            "SELECT " \
+                "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
+                ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
+                ",COALESCE(vc.visible, 1) AS visible " \
+                ",COALESCE(vc.position, fc.position) AS final_position " \
+            "FROM tables_columns fc " \
+            "JOIN tables f ON f.identifier = fc.id_table " \
+            "LEFT JOIN views_columns vc ON vc.id_column = fc.identifier AND vc.id_view = ? " \
+            "WHERE f.identifier = ? " \
+            "ORDER BY COALESCE(vc.position, fc.position) ASC "
+        );
+        table_columns->set_final(false);
+        table_columns->AddParameter_("view-identifier", view_identifier->get()->ToString_(), true);
+        table_columns->AddParameter_("table-identifier", table_identifier->get()->ToString_(), true);
+    }
+    else
+    {
+        table_columns->set_sql_code(
+            "SELECT " \
+                "fc.identifier, fc.name, fc.column_type, fc.required, fc.default_value, fc.description, link_to " \
+                ",(SELECT name FROM tables WHERE identifier = fc.link_to) AS link_to_table_name " \
+                ",1 AS visible " \
+                ",fc.position AS final_position " \
+            "FROM tables_columns fc " \
+            "JOIN tables f ON f.identifier = fc.id_table " \
+            "WHERE f.identifier = ? " \
+            "ORDER BY fc.position ASC "
+        );
+        table_columns->set_final(false);
+        table_columns->AddParameter_("table-identifier", table_identifier->get()->ToString_(), true);
+    }
+
+    if(!table_columns->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, table_columns->get_custom_error(), table_columns->get_custom_error_code());
+        return;
+    }
+
+    // Get from/link parameter
+    auto from = self.GetParameter_("from");
+    const bool from_link = (from != self.get_parameters().end() && from->get()->ToString_() == "link");
+
+    // Verify permissions
+    // The public form reaches this point without a permission action: it has
+    // no session and its own verification already allowed the read
+    if(from_link)
+    {
+        if(linked_read_permissions != nullptr && !linked_read_permissions->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, linked_read_permissions->get_custom_error(), linked_read_permissions->get_custom_error_code());
+            return;
+        }
+    }
+    else if(read_permissions != nullptr && !read_permissions->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, read_permissions->get_custom_error(), read_permissions->get_custom_error_code());
+        return;
+    }
+
+    // Export param
+    auto export_param = self.GetParameter_("export");
+    bool export_data = false;
+    if(export_param != self.get_parameters().end() && export_param->get()->ToString_() == "true")
+        export_data = true;
+
+    // Check if record identifier is specified
+    auto record_identifier = self.GetParameter_("identifier");
+    bool has_record_identifier = (record_identifier != self.get_parameters().end()
+                                  && record_identifier->get()->ToString_() != "");
+
+    // Get columns
+    std::string columns = "";
+    std::string joins = "";
+
+    // Resolve display column for from_link requests
+    std::string display_column_id = "";
+    if(from_link) {
+        auto display_action = self.AddAction_("resolve_display_col");
+        display_action->set_suppress_debug(true);
+        display_action->set_sql_code(
+            "SELECT COALESCE(tc.identifier, "
+            "  (SELECT identifier FROM tables_columns WHERE id_table = t.identifier LIMIT 1)) AS identifier "
+            "FROM tables t "
+            "LEFT JOIN tables_columns tc ON tc.identifier = t.id_column_display "
+            "WHERE t.identifier = ?"
+        );
+        display_action->AddParameter_("table-identifier", table_identifier->get()->ToString_(), false);
+        if(display_action->Work_() && display_action->get_results()->size() > 0) {
+            auto disp_field = display_action->get_results()->begin()->get()->ExtractField_("identifier");
+            if(!disp_field->IsNull_())
+                display_column_id = disp_field->ToString_();
+        }
+    }
+
+    int count = 0;
+    for(auto it : *table_columns->get_results())
+    {
+
+        Query::Field::Ptr identifier = it.get()->ExtractField_("identifier");
+        Query::Field::Ptr name = it.get()->ExtractField_("name");
+        Query::Field::Ptr link_to = it.get()->ExtractField_("link_to");
+        Query::Field::Ptr visible = it.get()->ExtractField_("visible");
+        Query::Field::Ptr column_type = it.get()->ExtractField_("column_type");
+        if(identifier->IsNull_() || name->IsNull_())
+            continue;
+
+        // Hide column just if the request is not from link (link_to column)
+        if(visible->Int_() == 0 && !from_link)
+            continue;
+
+        // When from_link, skip columns until we find the display column
+        if(from_link && !display_column_id.empty() && identifier->ToString_() != display_column_id)
+            continue;
+
+        std::string column = "_" + table_identifier->get()->ToString_() + "." + identifier->ToString_() + " AS '" + name->ToString_() + "'";
+
+        // Get LINK TO column (recursive display column resolution)
+        if(!link_to->IsNull_())
+        {
+            const int kMaxDisplayDepth = 5;
+
+            std::string current_table = link_to->ToString_();
+            std::string current_alias = "_" + current_table + "_" + identifier->ToString_();
+            std::string prev_alias = "_" + table_identifier->get()->ToString_();
+
+            // Build first level join
+            std::string accumulated_joins = " LEFT JOIN " + id_database + "." + current_table +
+                " AS " + current_alias + " ON " + current_alias + ".identifier = " +
+                prev_alias + "." + identifier->ToString_();
+
+            // Get display column of the first linked table (reuse link_to_action)
+            link_to_action->get_results()->clear();
+            link_to_action->SetValueToParamater_(Tools::DValue::Ptr(new Tools::DValue(current_table)), "link_to");
+            if(!link_to_action->Work_())
+            {
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Action failed.", ERR_ACTION_FAILED);
+                return;
+            }
+            if(link_to_action->get_results()->size() < 1)
+            {
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The requested table does not exist.", ERR_TBL_NOT_FOUND);
+                return;
+            }
+            auto display_value = link_to_action->get_results()->begin()->get()->ExtractField_("identifier");
+            if(display_value->IsNull_())
+            {
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The requested table does not exist.", ERR_TBL_NOT_FOUND);
+                return;
+            }
+
+            std::string current_display_col = display_value->ToString_();
+            std::string final_column_expr;
+
+            auto create_action = [&self](const std::string& name) -> Functions::Action::Ptr {
+                return self.AddAction_(name);
+            };
+            Data::ResolveDisplayChain(
+                create_action, id_database, identifier->ToString_(),
+                current_table, current_alias, current_display_col,
+                accumulated_joins, kMaxDisplayDepth, final_column_expr
+            );
+
+            // Setup column expression
+            column = final_column_expr + " AS '" + name->ToString_() + "'";
+            if(!export_data)
+                column += ", " + current_alias + "._structbx_column_colorHeader AS '_structbx_column_" + identifier->ToString_() + "_colorHeader'";
+
+            joins += accumulated_joins;
+        }
+        else if(!column_type->IsNull_() && (column_type->ToString_() == ColumnType::User || column_type->ToString_() == ColumnType::CurrentUser))
+        {
+            if(has_record_identifier)
+            {
+                column = "_" + table_identifier->get()->ToString_() + "." + identifier->ToString_() + " AS '" + name->ToString_() + "'";
+            }
+            else
+            {
+                std::string user_alias = "_users_" + identifier->ToString_();
+                column = user_alias + ".username AS '" + name->ToString_() + "'";
+                joins += " LEFT JOIN users AS " + user_alias + " ON " + user_alias + ".identifier = _" +
+                    table_identifier->get()->ToString_() + "." + identifier->ToString_();
+            }
+        }
+
+        if(count == 0)
+            columns += column;
+        else
+            columns += ", " + column;
+
+        count++;
+
+        // When from_link, break after including the display column
+        if(from_link && count > 0)
+            break;
+    }
+
+    // Verify if columns is empty
+    if(columns == "")
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "There are no columns in this table.", ERR_ACTION_FAILED);
+        return;
+    }
+
+    // Filters and Sorts (only from view when view is provided)
+    std::string filters_query = "";
+    std::string sorts_query = "";
+    if(has_view)
+    {
+        filters_query = Read::GetFilters().Get(self, view_identifier->get()->ToString_());
+        sorts_query = Read::GetSorts().Get(self, view_identifier->get()->ToString_());
+    }
+
+    // Dynamic filters from query parameters
+    {
+        static const std::unordered_set<std::string> kReservedParams = {
+            "table-identifier", "view-identifier", "from", "export",
+            "page", "limit", "identifier"
+        };
+
+        std::unordered_set<std::string> valid_columns;
+        for (auto& row : *table_columns->get_results())
+        {
+            auto col_id = row->ExtractField_("identifier");
+            if (!col_id->IsNull_())
+                valid_columns.insert(col_id->ToString_());
+        }
+
+        for (auto& param : self.get_parameters())
+        {
+            if (kReservedParams.find(param->get_name()) != kReservedParams.end())
+                continue;
+            if (param->get_parameter_type() != Query::ParameterType::kField)
+                continue;
+            if (valid_columns.find(param->get_name()) == valid_columns.end())
+                continue;
+
+            auto param_value = param->get_value()->ToString_();
+            if (param_value.empty())
+                continue;
+
+            std::string escaped_value;
+            escaped_value.reserve(param_value.size());
+            for (char ch : param_value)
+            {
+                if (ch == '\'')
+                    escaped_value += "''";
+                else
+                    escaped_value += ch;
+            }
+
+            std::string condition = "_" + table_identifier->get()->ToString_() + "."
+                                  + param->get_name() + " = '" + escaped_value + "'";
+
+            if (filters_query.empty())
+                filters_query = " WHERE " + condition;
+            else
+                filters_query += " AND " + condition;
+        }
+    }
+    
+    // Evaluate row-level security policies
+    {
+        RowPolicyEvaluator rpe;
+        rpe.SetValidColumns(table_columns->get_results());
+        if(!rpe.LoadPolicies(self, table_identifier->get()->ToString_()))
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to load row policies.", ERR_SRV_INTERNAL);
+            return;
+        }
+        if(!rpe.HasBypass(self, self.get_current_user().get_id()))
+        {
+            std::string policy_condition = rpe.BuildCondition(
+                self, "_" + table_identifier->get()->ToString_(), self.get_current_user().get_id(), id_database, table_identifier->get()->ToString_());
+            if(!policy_condition.empty())
+            {
+                if(filters_query == "")
+                    filters_query = " WHERE " + policy_condition;
+                else
+                    filters_query += " AND " + policy_condition;
+            }
+        }
+    }
+
+    // Setup color header
+    if(!export_data)
+        columns += ",_" + table_identifier->get()->ToString_() + "._structbx_column_colorHeader AS _structbx_column_colorHeader"; 
+
+    // Get page
+    // The linked column reader cannot paginate, so it receives a larger page
+    // to fill the whole selection with the available options
+    auto page = self.GetParameter_("page");
+    int page_size = from_link ? 500 : 20;
+    int offset = 0;
+    std::string limit_query = " LIMIT " + std::to_string(page_size) + " ";
+    if(page != self.get_parameters().end())
+    {
+        try
+        {
+            // LIMIT M, N
+            offset = std::stoi(page->get()->ToString_()) * page_size;
+            limit_query = " LIMIT " + std::to_string(offset) + ", " + std::to_string(page_size);
+        }
+        catch(std::exception&){StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/data.cpp: Page parameter is not an integer");}
+    }
+
+    // Action: Table data
+    auto table_data = self.AddAction_("table_data");
+
+    // Set record identifier condition
+    if(has_record_identifier)
+    {
+        std::string record_identifier_condition = "_"+ table_identifier->get()->ToString_() + ".identifier = ?";
+        if(filters_query == "")
+            filters_query = " WHERE " + record_identifier_condition;
+        else
+            filters_query += " AND " + record_identifier_condition;
+
+        table_data->AddParameter_("identifier", record_identifier->get()->ToString_(), false);
+    }
+
+    // Add identifier
+    std::string add_identifier =  "_" + table_identifier->get()->ToString_() + ".identifier, ";
+    if(export_data)
+        add_identifier = "";
+
+    // Final SQL Code
+    std::string sql_code = 
+        "SELECT " + add_identifier + columns + " " \
+        "FROM " + id_database + "." + table_identifier->get()->ToString_() + 
+            " AS _" + table_identifier->get()->ToString_()
+    ;
+
+    // Prepare JOIN if there are links or user joins
+    if(!joins.empty())
+        sql_code += joins;
+
+    // Filters and sorts
+    sql_code += filters_query;
+    sql_code += sorts_query;
+
+    // Limit
+    if(!export_data)
+    {
+        sql_code += limit_query;
+    }
+
+    // Execute
+    table_data->set_sql_code(sql_code);
+    if(!table_data->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "An internal error occurred.", ERR_SRV_INTERNAL);
+        return;
+    }
+
+    // Send results lambda function
+    auto send = [table_columns, table_data](StructBX::Functions::Function& self)
+    {
+        // Results
+        auto json_result1 = table_columns->get_json_result();
+        auto json_result2 = table_data->get_json_result();
+        json_result2->set("status", table_data->get_status());
+        json_result2->set("message", table_data->get_message());
+        json_result2->set("columns_meta", json_result1);
+
+        // Send JSON results
+        self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_result2);
+    };
+
+    // Get export
+    if(export_data)
+    {
+        Read::Export _export;
+        if(!_export.Start(self, table_data))
+            send(self);
+    }
+    else
+    {
+        send(self);
+    }
 }
 
 void Tables::Data::Read::GetTableColumns(StructBX::Functions::Action::Ptr action)
@@ -1465,128 +1475,143 @@ Tables::Data::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
-    // Action: Get Table info
-    auto table_info = function->AddAction_("table_info");
-    GetTableInfo(table_info);
-
-    // Action: Get table columns
-    auto table_columns = function->AddAction_("table_columns");
-    GetTableColumnsInfo(table_columns);
-
-    // Action: Save new record
-    auto save_record = function->AddAction_("save_record");
-
     // Table permissions verifications
     auto fpv = function->AddAction_("fpv");
     VerifyPermissionsAdd(function_data).CheckAddPermission(fpv);
 
     // Setup Custom Process
     auto id_database = get_database_id();
-    function->SetupCustomProcess_([id_database, table_info, table_columns, save_record, fpv](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([id_database, fpv](StructBX::Functions::Function& self)
     {
-        // Execute actions
-        if(!table_info->Work_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
-            return;
-        }
-        if(!table_columns->Work_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
-            return;
-        }
-        if(!fpv->Work_() && self.get_current_user().get_type() != "system")
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, fpv->get_custom_error(), fpv->get_custom_error_code());
-            return;
-        }
-
-        // Get table IDENTIFIER
-        auto table_identifier = self.GetParameter_("table-identifier");
-        if(table_identifier == self.get_parameters().end())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
-            return;
-        }
-
-        // Configure parameters
-        std::string columns = "";
-        std::string values = "";
-        ParameterConfiguration pc(ParameterConfiguration::Type::kAdd, columns, values, id_database);
-        pc.Setup(self, table_columns->get_results(), table_identifier->get()->ToString_(), save_record);
-
-        // Auto-fill current-user columns with the authenticated user's ID
-        for(auto it : *table_columns->get_results())
-        {
-            auto col_type = it.get()->ExtractField_("column_type");
-            auto col_id = it.get()->ExtractField_("identifier");
-            if(col_type->IsNull_() || col_id->IsNull_())
-                continue;
-            if(col_type->ToString_() != ColumnType::CurrentUser)
-                continue;
-            if(columns == "")
-            {
-                columns = col_id->ToString_();
-                values = "?";
-            }
-            else
-            {
-                columns += ", " + col_id->ToString_();
-                values += ", ?";
-            }
-            save_record->AddParameter_(col_id->ToString_(), self.get_current_user().get_id(), false);
-        }
-
-        // Verify that columns is not empty
-        if(columns == "")
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "You must create columns to be able to save data.", ERR_ACTION_FAILED);
-            return;
-        }
-
-        // Set record identifier
-        auto identifier = Tools::RandomGenerator().GenerateAlphanumericID_(20);
-        save_record->AddParameter_("identifier", identifier, false);
-
-        // Get color header parameter
-        auto color_header_param = self.GetParameter_("_structbx_column_colorHeader");
-        std::string color_header = "";
-        if(color_header_param != self.get_parameters().end())
-        {
-            color_header = color_header_param->get()->ToString_();
-        }
-        save_record->AddParameter_("user_id", self.get_current_user().get_id(), false);
-        save_record->AddParameter_("color_header", color_header, false);
-
-        // Set SQL Code to action 3
-        save_record->set_sql_code(
-            "INSERT INTO " + id_database + "." + table_identifier->get()->ToString_() + " " \
-            "(" + columns + ", identifier, _structbx_column_user_owner, _structbx_column_colorHeader) " \
-            " VALUES (" + values + ", ?, ?, ?) "
-        );
-
-        // Execute action 3
-        self.IdentifyParameters_(save_record);
-
-        // Resolve selection column display values to identifiers
-        SelectionResolver resolver(table_columns->get_results(), id_database);
-        resolver.ResolveActionParams(save_record);
-
-        if(!save_record->Work_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to save the record. " + save_record->get_custom_error(), ERR_ACTION_FAILED);
-            return;
-        }
-
-        // ChangeInt
-        auto changeInt = ChangeInt();
-        changeInt.Change(identifier, "insert",table_identifier->get()->ToString_());
-
-        // Send results
-        self.JSONResponse_(HTTP::Status::kHTTP_OK, identifier);
+        AddRow_(self, id_database, fpv);
     });
 
     get_functions()->push_back(function);
+}
+
+void Tables::Data::AddRow_(
+    Functions::Function& self
+    ,const std::string& id_database
+    ,Functions::Action::Ptr add_permissions)
+{
+    // Action: Get Table info
+    auto table_info = self.AddAction_("table_info");
+    Add::GetTableInfo(table_info);
+
+    // Action: Get table columns
+    auto table_columns = self.AddAction_("table_columns");
+    Add::GetTableColumnsInfo(table_columns);
+
+    // Action: Save new record
+    auto save_record = self.AddAction_("save_record");
+
+    // The actions are created in process, so their editable parameters are
+    // copied from the function by hand before executing them
+    self.IdentifyParameters_(table_info);
+    self.IdentifyParameters_(table_columns);
+
+    // Execute actions
+    if(!table_info->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
+        return;
+    }
+    if(!table_columns->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
+        return;
+    }
+    // The public form reaches this point without a permission action: it has
+    // no session and its own verification already allowed the insertion
+    if(add_permissions != nullptr && !add_permissions->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, add_permissions->get_custom_error(), add_permissions->get_custom_error_code());
+        return;
+    }
+
+    // Get table IDENTIFIER
+    auto table_identifier = self.GetParameter_("table-identifier");
+    if(table_identifier == self.get_parameters().end())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
+        return;
+    }
+
+    // Configure parameters
+    std::string columns = "";
+    std::string values = "";
+    ParameterConfiguration pc(ParameterConfiguration::Type::kAdd, columns, values, id_database);
+    pc.Setup(self, table_columns->get_results(), table_identifier->get()->ToString_(), save_record);
+
+    // Auto-fill current-user columns with the authenticated user's ID
+    for(auto it : *table_columns->get_results())
+    {
+        auto col_type = it.get()->ExtractField_("column_type");
+        auto col_id = it.get()->ExtractField_("identifier");
+        if(col_type->IsNull_() || col_id->IsNull_())
+            continue;
+        if(col_type->ToString_() != ColumnType::CurrentUser)
+            continue;
+        if(columns == "")
+        {
+            columns = col_id->ToString_();
+            values = "?";
+        }
+        else
+        {
+            columns += ", " + col_id->ToString_();
+            values += ", ?";
+        }
+        save_record->AddParameter_(col_id->ToString_(), self.get_current_user().get_id(), false);
+    }
+
+    // Verify that columns is not empty
+    if(columns == "")
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "You must create columns to be able to save data.", ERR_ACTION_FAILED);
+        return;
+    }
+
+    // Set record identifier
+    auto identifier = Tools::RandomGenerator().GenerateAlphanumericID_(20);
+    save_record->AddParameter_("identifier", identifier, false);
+
+    // Get color header parameter
+    auto color_header_param = self.GetParameter_("_structbx_column_colorHeader");
+    std::string color_header = "";
+    if(color_header_param != self.get_parameters().end())
+    {
+        color_header = color_header_param->get()->ToString_();
+    }
+    save_record->AddParameter_("user_id", self.get_current_user().get_id(), false);
+    save_record->AddParameter_("color_header", color_header, false);
+
+    // Set SQL Code to action 3
+    save_record->set_sql_code(
+        "INSERT INTO " + id_database + "." + table_identifier->get()->ToString_() + " " \
+        "(" + columns + ", identifier, _structbx_column_user_owner, _structbx_column_colorHeader) " \
+        " VALUES (" + values + ", ?, ?, ?) "
+    );
+
+    // Execute action 3
+    self.IdentifyParameters_(save_record);
+
+    // Resolve selection column display values to identifiers
+    SelectionResolver resolver(table_columns->get_results(), id_database);
+    resolver.ResolveActionParams(save_record);
+
+    if(!save_record->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to save the record. " + save_record->get_custom_error(), ERR_ACTION_FAILED);
+        return;
+    }
+
+    // ChangeInt
+    auto changeInt = ChangeInt();
+    changeInt.Change(identifier, "insert",table_identifier->get()->ToString_());
+
+    // Send results
+    self.JSONResponse_(HTTP::Status::kHTTP_OK, identifier);
 }
 
 void Tables::Data::Add::GetTableInfo(StructBX::Functions::Action::Ptr action)

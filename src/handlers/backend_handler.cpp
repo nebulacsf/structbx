@@ -139,10 +139,6 @@ void BackendHandler::SetupFunctionData_()
     // The cookie is only refreshed when a new database id is resolved, an empty value is never sent
     add_database_id_cookie_ = false;
 
-    // Verify if is system user
-    if(get_users_manager().get_current_user().get_type() == "system")
-        return;
-
     if(!database_id_from_cookie)
     {
         // Get Database IDENTIFIER Cookie if not exists in Cookies
