@@ -739,6 +739,19 @@ export class ColumnsController extends BaseController{
             return false;
         };
 
+        // The button of this modal has a single owner: the wait animation created
+        // at the top of modify(). Building a second ElementState on the same
+        // button would capture the spinner and the disabled attribute as the
+        // "original" state, and its Off_() would restore the spinner forever.
+        const startWait = () => {
+            if(!wait.active)
+                wait = new ElementState('#component_columns_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
+        };
+
+        // Turned off as soon as the answer arrives, before the confirmations, so
+        // cancelling a dialog never leaves the button blocked.
+        const stopWait = () => wait.Off_();
+
         // Sends the modify request. The linked table travels as an identifier, so
         // a table created from this modal is used on the first attempt.
         const sendModify = (link_identifier) => {
@@ -766,10 +779,10 @@ export class ColumnsController extends BaseController{
             if(confirmed.create)
                 data.append("confirm_create_records", "1");
 
-            let new_wait = new ElementState('#component_columns_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
+            startWait();
 
             new Request("/api/tables/columns/modify", "PUT", data, false).Exec_().then((response_data2) => {
-                new_wait.Off_();
+                stopWait();
 
                 if(handleConfirmation(response_data2, () => sendModify(link_identifier)))
                     return;
