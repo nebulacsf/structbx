@@ -36,6 +36,22 @@ function isAutoManagedType(column_type)
     return AUTO_MANAGED_TYPES.includes(column_type);
 }
 
+// The date types read the stored text with the date_input_format the user
+// declares, so only they offer a format to choose.
+const DATE_INPUT_FORMATS = [
+    "yyyy-mm-dd",
+    "dd/mm/yyyy",
+    "dd-mm-yyyy",
+    "mm/dd/yyyy",
+    "dd.mm.yyyy",
+    "yyyy/mm/dd"
+];
+
+function isDateInputType(column_type)
+{
+    return [ColumnType.Date, ColumnType.Timestamp, ColumnType.CreatedDate, ColumnType.UpdatedDate].includes(column_type);
+}
+
 export class ColumnsController extends BaseController{
     constructor(onChangedCallback = () => {}) {
         super();
@@ -72,6 +88,7 @@ export class ColumnsController extends BaseController{
             new OptionValue(ColumnType.DecimalNumber, window.structbxI18n ? window.structbxI18n.t('columns.type_decimal') : 'Decimal', false),
             new OptionValue(ColumnType.Date, window.structbxI18n ? window.structbxI18n.t('columns.type_date') : 'Date', false),
             new OptionValue(ColumnType.Time, window.structbxI18n ? window.structbxI18n.t('columns.type_time') : 'Time', false),
+            new OptionValue(ColumnType.Timestamp, window.structbxI18n ? window.structbxI18n.t('columns.type_timestamp') : 'Date and time', false),
             new OptionValue(ColumnType.File, window.structbxI18n ? window.structbxI18n.t('columns.type_file') : 'File', false),
             new OptionValue(ColumnType.Image, window.structbxI18n ? window.structbxI18n.t('columns.type_image') : 'Image', false),
             new OptionValue(ColumnType.Selection, window.structbxI18n ? window.structbxI18n.t('columns.type_select') : 'Selection', false),
@@ -183,6 +200,7 @@ export class ColumnsController extends BaseController{
             }
             toggle_new_table_row(target, dom.value(`${target} select[name=link_to]`) === NEW_TABLE_VALUE);
             toggle_create_records_row(target, dom.value(`${target} select[name=column_type]`) == ColumnType.Selection);
+            toggle_date_format_row(target, isDateInputType(dom.value(`${target} select[name=column_type]`)));
 
             this.syncAutoManagedRows(target);
         }
@@ -199,6 +217,14 @@ export class ColumnsController extends BaseController{
         // column, because it writes rows in the linked table.
         const toggle_create_records_row = (target, show) => {
             const row = dom.qs(`${target} .create_records_tr`);
+            if(!row) return;
+            row.classList.toggle('d-none', !show);
+        }
+
+        // The row that declares the format of the stored dates only exists for
+        // the date types, which are the ones that read it.
+        const toggle_date_format_row = (target, show) => {
+            const row = dom.qs(`${target} .date_format_tr`);
             if(!row) return;
             row.classList.toggle('d-none', !show);
         }
@@ -557,6 +583,12 @@ export class ColumnsController extends BaseController{
             if(create_records_check)
                 create_records_check.checked = false;
 
+            // The format of the stored dates describes this migration only, so a
+            // previous attempt never decides how the values are read.
+            const date_format_select = dom.qs('#component_columns_modify select[name="date_input_format"]');
+            if(date_format_select)
+                date_format_select.value = DATE_INPUT_FORMATS[0];
+
             wait.Off_();
             dom.removeClass('#component_columns_modify form', 'was-validated');
             showModal('#component_columns_modify');
@@ -725,6 +757,10 @@ export class ColumnsController extends BaseController{
             // so an untouched checkbox never writes rows in the linked table.
             if(is_create_records && !is_simple_selection)
                 data.append("create_records", "1");
+            // The format only describes the text of a date column, so it travels
+            // with the migration of those types and never becomes metadata.
+            if(isDateInputType(column_type))
+                data.append("date_input_format", dom.value('#component_columns_modify select[name="date_input_format"]') || DATE_INPUT_FORMATS[0]);
             if(confirmed.loss)
                 data.append("confirm_data_loss", "1");
             if(confirmed.create)

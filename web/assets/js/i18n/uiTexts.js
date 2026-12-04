@@ -860,6 +860,7 @@ export const uiTexts = {
     "columns.type_decimal": { en: "Decimal", es: "Número decimal" },
     "columns.type_date": { en: "Date", es: "Fecha" },
     "columns.type_time": { en: "Time", es: "Hora" },
+    "columns.type_timestamp": { en: "Date and time", es: "Fecha y hora" },
     "columns.type_file": { en: "File", es: "Archivo" },
     "columns.type_image": { en: "Image", es: "Imagen" },
     "columns.type_select": { en: "Selection", es: "Selección" },
@@ -937,6 +938,20 @@ export const uiTexts = {
         en: "Values that do not match a record of the linked table will be created there.",
         es: "Los valores que no coincidan con un registro de la tabla enlazada se crearán en ella."
     },
+    "columns.date_input_format": {
+        en: "Format of the stored dates",
+        es: "Formato de las fechas almacenadas"
+    },
+    "columns.date_input_format_hint": {
+        en: "How the current values are written. Values with a time, ISO 8601 with T and Z, fractional seconds and Unix epochs are also accepted; anything in another shape is cleared.",
+        es: "Cómo están escritos los valores actuales. También se aceptan valores con hora, ISO 8601 con T y Z, fracciones de segundo y epoch de Unix; cualquier otra forma se borra."
+    },
+    "columns.date_input_format_iso": { en: "YYYY-MM-DD", es: "YYYY-MM-DD" },
+    "columns.date_input_format_dmy_slash": { en: "DD/MM/YYYY", es: "DD/MM/YYYY" },
+    "columns.date_input_format_dmy_dash": { en: "DD-MM-YYYY", es: "DD-MM-YYYY" },
+    "columns.date_input_format_mdy_slash": { en: "MM/DD/YYYY", es: "MM/DD/YYYY" },
+    "columns.date_input_format_dmy_dot": { en: "DD.MM.YYYY", es: "DD.MM.YYYY" },
+    "columns.date_input_format_ymd_slash": { en: "YYYY/MM/DD", es: "YYYY/MM/DD" },
     "columns.type_change_filters_warning": {
         en: "Some filters on this column may have been deactivated due to the type change.",
         es: "Algunos filtros en esta columna pueden haber sido desactivados debido al cambio de tipo."

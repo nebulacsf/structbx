@@ -233,6 +233,10 @@ export const errorCodes = {
         en: "The records needed by the linked column could not be created. Nothing was changed.",
         es: "No se pudieron crear los registros necesarios para la columna enlazada. No se cambió nada."
     },
+    "columns.cpp:modifyColumn:validate_type_change:date_format_invalid": {
+        en: "The format of the stored dates is not supported. The accepted formats are YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, MM/DD/YYYY, DD.MM.YYYY and YYYY/MM/DD.",
+        es: "El formato de las fechas almacenadas no es compatible. Los formatos aceptados son YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY, MM/DD/YYYY, DD.MM.YYYY y YYYY/MM/DD."
+    },
     "columns.cpp:modifyColumn:validate_default:incompatible_with_type": {
         en: "The default value is not compatible with the column type.",
         es: "El valor por defecto no es compatible con el tipo de columna."

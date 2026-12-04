@@ -32,6 +32,7 @@ namespace StructBX
                 {"decimal-number",    {"=", "!=", ">", "<", ">=", "<=", "IN", "NOT IN", "IS NULL", "IS NOT NULL"}},
                 {"date",              {"=", "!=", ">", "<", ">=", "<=", "IN", "NOT IN", "IS NULL", "IS NOT NULL"}},
                 {"time",              {"=", "!=", ">", "<", ">=", "<=", "IN", "NOT IN", "IS NULL", "IS NOT NULL"}},
+                {"timestamp",         {"=", "!=", ">", "<", ">=", "<=", "IN", "NOT IN", "IS NULL", "IS NOT NULL"}},
                 {"created-date",      {"=", "!=", ">", "<", ">=", "<=", "IN", "NOT IN", "IS NULL", "IS NOT NULL"}},
                 {"updated-date",      {"=", "!=", ">", "<", ">=", "<=", "IN", "NOT IN", "IS NULL", "IS NOT NULL"}},
                 {"selection",         {"=", "!=", "IN", "NOT IN", "IS NULL", "IS NOT NULL"}},

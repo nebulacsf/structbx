@@ -120,6 +120,7 @@
 #define ERR_COL_LINK_NO_DISPLAY ERR_CODE("columns.cpp", "modifyColumn", "validate_link", "linked_table_without_display")
 #define ERR_COL_CREATE_RECORDS_CONFIRM ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "create_records_confirm")
 #define ERR_COL_CREATE_RECORDS_FAIL ERR_CODE("columns.cpp", "modifyColumn", "execute_type_change", "create_records_failed")
+#define ERR_COL_DATE_FORMAT_INVALID ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "date_format_invalid")
 
 // Views controller
 #define ERR_VIEW_TABLE_ID_EMPTY ERR_CODE("views.cpp", "readViews", "validate_input", "table_id_empty")

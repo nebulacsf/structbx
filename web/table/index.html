@@ -467,6 +467,21 @@
                                                         </select>
                                                     </td>
                                                 </tr>
+                                                <!-- Shape of the dates a DATE column already holds -->
+                                                <tr class="date_format_tr d-none">
+                                                    <th scope="row" data-i18n="columns.date_input_format">Format of the stored dates</th>
+                                                    <td>
+                                                        <select class="form-select" name="date_input_format">
+                                                            <option value="yyyy-mm-dd" data-i18n="columns.date_input_format_iso">YYYY-MM-DD</option>
+                                                            <option value="dd/mm/yyyy" data-i18n="columns.date_input_format_dmy_slash">DD/MM/YYYY</option>
+                                                            <option value="dd-mm-yyyy" data-i18n="columns.date_input_format_dmy_dash">DD-MM-YYYY</option>
+                                                            <option value="mm/dd/yyyy" data-i18n="columns.date_input_format_mdy_slash">MM/DD/YYYY</option>
+                                                            <option value="dd.mm.yyyy" data-i18n="columns.date_input_format_dmy_dot">DD.MM.YYYY</option>
+                                                            <option value="yyyy/mm/dd" data-i18n="columns.date_input_format_ymd_slash">YYYY/MM/DD</option>
+                                                        </select>
+                                                        <small class="text-muted" data-i18n="columns.date_input_format_hint">How the current values are written. They are converted and stored as YYYY-MM-DD, and values in another shape are cleared.</small>
+                                                    </td>
+                                                </tr>
                                                 <tr class="link_to_tr d-none">
                                                     <th scope="row" data-i18n="table.modal_column_link">Link to</th>
                                                     <td>

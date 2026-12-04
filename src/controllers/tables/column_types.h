@@ -12,6 +12,7 @@ namespace StructBX::Controllers::Tables::ColumnType
     inline constexpr std::string_view DecimalNumber = "decimal-number";
     inline constexpr std::string_view Date = "date";
     inline constexpr std::string_view Time = "time";
+    inline constexpr std::string_view Timestamp = "timestamp";
     inline constexpr std::string_view File = "file";
     inline constexpr std::string_view Image = "image";
     inline constexpr std::string_view Selection = "selection";

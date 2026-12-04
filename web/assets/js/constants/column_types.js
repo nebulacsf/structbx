@@ -5,6 +5,7 @@ export const ColumnType = Object.freeze({
     DecimalNumber: "decimal-number",
     Date: "date",
     Time: "time",
+    Timestamp: "timestamp",
     File: "file",
     Image: "image",
     Selection: "selection",

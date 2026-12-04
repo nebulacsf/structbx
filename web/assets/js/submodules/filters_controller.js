@@ -28,6 +28,7 @@ const OPERATORS_BY_TYPE = {
     [ColumnType.DecimalNumber]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
     [ColumnType.Date]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
     [ColumnType.Time]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
+    [ColumnType.Timestamp]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
     [ColumnType.CreatedDate]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
     [ColumnType.UpdatedDate]: ['=', '!=', '>', '<', '>=', '<=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
     [ColumnType.Selection]: ['=', '!=', 'IN', 'NOT IN', 'IS NULL', 'IS NOT NULL'],
@@ -324,7 +325,7 @@ export class FiltersController extends BaseController{
         else if(columnType === ColumnType.Time){
             newInput = dom.createFromHTML(`<input type="time" class="form-control" name="value" required/>`);
         }
-        else if(columnType === ColumnType.CreatedDate || columnType === ColumnType.UpdatedDate){
+        else if(columnType === ColumnType.CreatedDate || columnType === ColumnType.UpdatedDate || columnType === ColumnType.Timestamp){
             newInput = dom.createFromHTML(`<input type="datetime-local" class="form-control" name="value" required/>`);
         }
         else {

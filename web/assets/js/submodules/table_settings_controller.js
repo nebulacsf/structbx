@@ -374,6 +374,8 @@ export class TableSettingsController extends BaseController{
                 return '2024-05-31';
             case ColumnType.Time:
                 return '12:00';
+            case ColumnType.Timestamp:
+                return '2024-05-31 13:45:00';
             case ColumnType.Selection:
             case ColumnType.User:
                 return 'RECORD_IDENTIFIER';

@@ -79,6 +79,16 @@ export class TableElements
                 );
                 break;
             }
+            case ColumnType.Timestamp:
+            {
+                return_element = this.Timestamp_
+                (
+                    ifUndefined(this.data.identifier, "")
+                    ,ifUndefined(this.data.required, "")
+                    ,ifUndefined(this.data.value, "")
+                );
+                break;
+            }
             case ColumnType.File:
             {
                 return_element = this.File_
@@ -199,6 +209,11 @@ export class TableElements
             case ColumnType.Time:
             {
                 return_element = '<i class="bi bi-clock';
+                break;
+            }
+            case ColumnType.Timestamp:
+            {
+                return_element = '<i class="bi bi-calendar-week';
                 break;
             }
             case ColumnType.File:
@@ -339,6 +354,35 @@ export class TableElements
         return `
             <td scope="row">
                 <input class="form-control" type="time" name="${identifier}" 
+                ${required == '1' ? 'required' : ''} value="${value}"/>
+            </td>
+        `;
+    }
+    Timestamp_(identifier, required, value)
+    {
+        // The input[type=datetime-local] wants "YYYY-MM-DDTHH:MM:SS" without a
+        // zone. The digits are read from the stored text instead of through a
+        // Date object: a "Z" suffix would be read as UTC and shift the displayed
+        // hour to the local zone, and a fractional second is not part of the
+        // shape the input accepts. Anything unusable becomes an empty value
+        // instead of the literal "NaN-NaN-NaN".
+        const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(
+            typeof value === 'string' ? value : ''
+        );
+        if(match)
+        {
+            const pad = (number) => ("0" + number).slice(-2);
+            value = match[1] + "-" + match[2] + "-" + match[3]
+                + "T" + pad(match[4]) + ":" + match[5] + ":" + pad(match[6] || 0);
+        }
+        else
+        {
+            value = "";
+        }
+
+        return `
+            <td scope="row">
+                <input class="form-control" type="datetime-local" step="1" name="${identifier}" 
                 ${required == '1' ? 'required' : ''} value="${value}"/>
             </td>
         `;

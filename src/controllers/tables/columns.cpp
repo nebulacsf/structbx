@@ -1,5 +1,6 @@
 
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -184,6 +185,11 @@ namespace
         // plain CHANGE COLUMN would keep the old text.
         bool resolves_reference = false;
 
+        // The values are read with a format declared by the request instead of
+        // the one the engine assumes, so a plain CHANGE COLUMN would let MySQL
+        // parse the text its own way and ignore the chosen format.
+        bool needs_explicit_copy = false;
+
         // Display column of the linked table. It is where a plain text value is
         // stored when the migration has to create the missing records.
         std::string display_column = "";
@@ -227,13 +233,210 @@ namespace
         return identifier->ToString_();
     }
 
+    // Format of the stored text of a date column, as the user writes it. It is an
+    // intent of the migration and not a property of the column, so it travels as
+    // a request parameter instead of being stored as metadata. The engine writes
+    // the result as YYYY-MM-DD whatever the chosen format is.
+    const std::string kDateInputFormatIso = "yyyy-mm-dd";
+
+    // One shape in which a stored value can be written: the structural pattern
+    // that tells whether the value looks like that shape, and the format MySQL
+    // needs to read it. Both are always used together, so a value is never parsed
+    // with a format its pattern does not describe. A shape whose value cannot be
+    // read with STR_TO_DATE, like a Unix epoch, declares its own expression over
+    // the placeholder {value} instead of a format.
+    struct DateParsingBranch_
+    {
+        std::string pattern = "";
+        std::string format = "";
+        std::string expression = "";
+    };
+
+    // Shapes a stored value may have for one chosen format, in the order the
+    // migration tries them. The order is the tie breaker of the ambiguous
+    // day/month pairs: the chosen format always wins over the ISO fallback, so
+    // "05/03/2024" is read the way the user declared it. An empty list means the
+    // format identifier is not supported.
+    std::vector<DateParsingBranch_> BuildDateParsingBranches_(const std::string& date_input_format)
+    {
+        std::vector<DateParsingBranch_> branches;
+
+        // Adds the three shapes of one day pattern: the day alone, the day with a
+        // time and the day with a time and seconds. Every shape carries the format
+        // that describes it exactly, because a value with fewer parts than the
+        // format declares is only read by the servers that choose to be lenient.
+        auto add_time_shapes = [&branches](const std::string& day_pattern, const std::string& day_format)
+        {
+            branches.push_back({day_pattern + "$", day_format});
+            branches.push_back({day_pattern + " [0-9]{1,2}:[0-9]{2}$", day_format + " %H:%i"});
+            branches.push_back({day_pattern + " [0-9]{1,2}:[0-9]{2}:[0-9]{2}$", day_format + " %H:%i:%s"});
+        };
+
+        // The chosen format, with a four digit and with a two digit year. A two
+        // digit year can only mean the MySQL window 1970-2069 (%y). Every shape is
+        // also accepted with a time, because a column that is being migrated to a
+        // date or to a timestamp usually mixes both: a DATE target keeps the day
+        // and a timestamp target keeps the time.
+        if(date_input_format == "dd/mm/yyyy")
+        {
+            add_time_shapes("^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}", "%d/%m/%Y");
+            add_time_shapes("^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}", "%d/%m/%y");
+        }
+        else if(date_input_format == "dd-mm-yyyy")
+        {
+            add_time_shapes("^[0-9]{1,2}-[0-9]{1,2}-[0-9]{4}", "%d-%m-%Y");
+            add_time_shapes("^[0-9]{1,2}-[0-9]{1,2}-[0-9]{2}", "%d-%m-%y");
+        }
+        else if(date_input_format == "mm/dd/yyyy")
+        {
+            add_time_shapes("^[0-9]{1,2}/[0-9]{1,2}/[0-9]{4}", "%m/%d/%Y");
+            add_time_shapes("^[0-9]{1,2}/[0-9]{1,2}/[0-9]{2}", "%m/%d/%y");
+        }
+        else if(date_input_format == "dd.mm.yyyy")
+        {
+            add_time_shapes("^[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{4}", "%d.%m.%Y");
+            add_time_shapes("^[0-9]{1,2}[.][0-9]{1,2}[.][0-9]{2}", "%d.%m.%y");
+        }
+        else if(date_input_format == "yyyy/mm/dd")
+        {
+            add_time_shapes("^[0-9]{4}/[0-9]{1,2}/[0-9]{1,2}", "%Y/%m/%d");
+            add_time_shapes("^[0-9]{2}/[0-9]{1,2}/[0-9]{1,2}", "%y/%m/%d");
+        }
+
+        if(branches.empty() && date_input_format != kDateInputFormatIso)
+            return branches;
+
+        // The ISO shape is always accepted, because it is what the column holds
+        // today: a row already written as YYYY-MM-DD is never a casualty of a
+        // migration that chose another format. The ISO 8601 variants (a "T"
+        // separator and a final "Z") are the shape many exports produce, so they
+        // are accepted whatever the chosen format is.
+        branches.push_back({"^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "%Y-%m-%d"});
+        branches.push_back({"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}$", "%Y-%m-%d %H:%i"});
+        branches.push_back({"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}:[0-9]{2}$", "%Y-%m-%d %H:%i:%s"});
+
+        // A trailing "Z" marks a UTC value. The stored DATETIME has no zone, so the
+        // marker is only stripped: the digits are read exactly like the same value
+        // without it.
+        branches.push_back({"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}[Zz]$", "%Y-%m-%d %H:%i"});
+        branches.push_back({"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}:[0-9]{2}[Zz]$", "%Y-%m-%d %H:%i:%s"});
+
+        // A fractional second is truncated: DATETIME keeps whole seconds and the
+        // date itself is not affected.
+        branches.push_back({"^[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}:[0-9]{2}[.][0-9]{1,6}$", "%Y-%m-%d %H:%i:%s"});
+
+        // A Unix epoch cannot be read with STR_TO_DATE, so the branch declares the
+        // expression that converts it. Ten digits are seconds and thirteen are
+        // milliseconds; the patterns do not overlap, so a value only ever matches
+        // one of them.
+        branches.push_back({"^[0-9]{10}$", "", "FROM_UNIXTIME({value})"});
+        branches.push_back({"^[0-9]{13}$", "", "FROM_UNIXTIME({value} DIV 1000)"});
+
+        // A two digit ISO year only makes sense when ISO is the chosen format,
+        // because another format already spent its two digit branch.
+        if(date_input_format == kDateInputFormatIso)
+        {
+            branches.push_back({"^[0-9]{2}-[0-9]{2}-[0-9]{2}$", "%y-%m-%d"});
+            branches.push_back({"^[0-9]{2}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}$", "%y-%m-%d %H:%i"});
+            branches.push_back({"^[0-9]{2}-[0-9]{2}-[0-9]{2}[ T][0-9]{1,2}:[0-9]{2}:[0-9]{2}$", "%y-%m-%d %H:%i:%s"});
+        }
+
+        return branches;
+    }
+
+    // Guard of a date migration: every branch contributes its pattern and the
+    // check that the pattern is a real date. A value that matches no branch, or
+    // that matches one but is an impossible date like 31/02/2024, cannot become a
+    // DATE and is cleared instead of being silently zeroed.
+    std::string BuildDateGuard_(
+        const std::string& as_text,
+        const std::vector<DateParsingBranch_>& branches
+    )
+    {
+        std::string guard = "";
+
+        for(const auto& branch : branches)
+        {
+            if(!guard.empty())
+                guard += " OR ";
+
+            // A branch that declares its own expression is validated with it,
+            // because the value it reads cannot be parsed by STR_TO_DATE.
+            std::string value = "";
+            if(!branch.expression.empty())
+            {
+                value = branch.expression;
+                const std::string placeholder = "{value}";
+                auto position = value.find(placeholder);
+                while(position != std::string::npos)
+                {
+                    value.replace(position, placeholder.size(), as_text);
+                    position = value.find(placeholder, position + as_text.size());
+                }
+            }
+            else
+            {
+                value = "STR_TO_DATE(" + as_text + ", '" + branch.format + "')";
+            }
+
+            guard += "(" + as_text + " REGEXP '" + branch.pattern + "' AND " + value + " IS NOT NULL)";
+        }
+
+        return guard.empty() ? "0" : "(" + guard + ")";
+    }
+
+    // Value of a date migration: the first branch whose pattern matches produces
+    // it, in the same order the guard uses, so the guard can never accept a row
+    // that the value leaves empty. A DATE target keeps only the date part, which
+    // is the most it can hold.
+    std::string BuildDateValue_(
+        const std::string& as_text,
+        const std::vector<DateParsingBranch_>& branches,
+        bool date_only
+    )
+    {
+        std::string value = "COALESCE(";
+
+        for(const auto& branch : branches)
+        {
+            // The expression of the branch wins over its format, so a branch that
+            // reads an epoch produces the same value the guard validated.
+            std::string branch_value = "";
+            if(!branch.expression.empty())
+            {
+                branch_value = branch.expression;
+                const std::string placeholder = "{value}";
+                auto position = branch_value.find(placeholder);
+                while(position != std::string::npos)
+                {
+                    branch_value.replace(position, placeholder.size(), as_text);
+                    position = branch_value.find(placeholder, position + as_text.size());
+                }
+            }
+            else
+            {
+                branch_value = "STR_TO_DATE(" + as_text + ", '" + branch.format + "')";
+            }
+
+            value += "CASE WHEN " + as_text + " REGEXP '" + branch.pattern + "' THEN ";
+            value += date_only ? "DATE(" + branch_value + ")" : branch_value;
+            value += " END, ";
+        }
+
+        // A value that matches no branch stays empty, exactly like the guard says.
+        value += "NULL)";
+
+        return value;
+    }
+
     ColumnConversion_ BuildColumnConversion_(
         const std::string& column,
         const std::string& new_type,
         const std::string& multiple,
         const std::vector<std::string>& options,
         const std::string& database_id,
-        const std::string& link_to
+        const std::string& link_to,
+        const std::string& date_input_format
     )
     {
         const std::string stored = "`" + column + "`";
@@ -286,21 +489,50 @@ namespace
         }
         else if(new_type == ColumnType::Date)
         {
-            // A stored datetime is accepted and keeps its date part, because that
-            // is the most a DATE can hold. Anything that is not a valid date is a
-            // casualty instead of a silently zeroed date.
-            conversion.guard = "(" + as_text + " REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}([ ][0-9]{2}:[0-9]{2}:[0-9]{2})?$') AND DATE(" + stored + ") IS NOT NULL";
-            conversion.value = "DATE(" + stored + ")";
+            // The stored text is read with the shapes of the chosen format, and a
+            // stored datetime keeps its date part because that is the most a DATE
+            // can hold. Anything that is not a valid date is a casualty instead of
+            // a silently zeroed date.
+            auto branches = BuildDateParsingBranches_(date_input_format);
+            if(branches.empty())
+            {
+                conversion.error = "The date format of the stored values is not supported.";
+                conversion.error_code = ERR_COL_DATE_FORMAT_INVALID;
+                return conversion;
+            }
+
+            conversion.guard = BuildDateGuard_(as_text, branches);
+            conversion.value = BuildDateValue_(as_text, branches, true);
+
+            // MySQL would read the stored text with its own format and ignore the
+            // chosen one, so every date target is copied through our expressions.
+            conversion.needs_explicit_copy = true;
         }
         else if(new_type == ColumnType::Time)
         {
             conversion.guard = "(" + as_text + " REGEXP '^[0-9]{1,3}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?$') AND TIME(" + stored + ") IS NOT NULL";
             conversion.value = "TIME(" + stored + ")";
         }
-        else if(new_type == ColumnType::CreatedDate || new_type == ColumnType::UpdatedDate)
+        else if(new_type == ColumnType::Timestamp || new_type == ColumnType::CreatedDate || new_type == ColumnType::UpdatedDate)
         {
-            conversion.guard = "(" + as_text + " REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}([ ][0-9]{2}:[0-9]{2}:[0-9]{2})?$') AND CAST(" + stored + " AS DATETIME) IS NOT NULL";
-            conversion.value = "CAST(" + stored + " AS DATETIME)";
+            // These types hold a date and a time, so the same shapes are read but
+            // the time part is kept instead of being dropped. A timestamp column is
+            // the editable counterpart of the created-date and updated-date ones:
+            // only those two are filled by the engine.
+            auto branches = BuildDateParsingBranches_(date_input_format);
+            if(branches.empty())
+            {
+                conversion.error = "The date format of the stored values is not supported.";
+                conversion.error_code = ERR_COL_DATE_FORMAT_INVALID;
+                return conversion;
+            }
+
+            conversion.guard = BuildDateGuard_(as_text, branches);
+            conversion.value = BuildDateValue_(as_text, branches, false);
+
+            // MySQL cannot read an epoch nor a "T" separator, so the copy is always
+            // done with our expressions instead of a plain CHANGE COLUMN.
+            conversion.needs_explicit_copy = true;
         }
         else if(new_type == ColumnType::Selection)
         {
@@ -779,6 +1011,31 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
             );
         }
 
+        // The format of the text a date column holds is an intent of the
+        // migration and not a property of the column, so it travels as a request
+        // parameter and it is never stored. It is validated here, before any DDL:
+        // a shape the migration cannot read would clear every date of the column.
+        std::string date_input_format = kDateInputFormatIso;
+        auto date_format_param = self.GetParameter_("date_input_format");
+        if(date_format_param != self.get_parameters().end())
+        {
+            std::string date_format_value = TrimColumnOption_(date_format_param->get()->ToString_());
+            for(auto& character : date_format_value)
+                character = static_cast<char>(std::tolower(static_cast<unsigned char>(character)));
+
+            if(!date_format_value.empty())
+                date_input_format = date_format_value;
+        }
+        if(BuildDateParsingBranches_(date_input_format).empty())
+        {
+            self.JSONResponse_(
+                HTTP::Status::kHTTP_BAD_REQUEST,
+                "The format of the stored dates is not supported.",
+                ERR_COL_DATE_FORMAT_INVALID
+            );
+            return;
+        }
+
         // A simple-selection column stores its own values, so it never links to
         // another table even when the request still carries a link.
         if(new_column_type->get()->ToString_() == ColumnType::SimpleSelection)
@@ -886,7 +1143,7 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                 const std::string stored = "`" + column + "`";
                 const std::string as_text = "CAST(" + stored + " AS CHAR)";
                 auto conversion = BuildColumnConversion_(
-                    column, new_type, new_multiple, options_variables.options, database_id, new_link
+                    column, new_type, new_multiple, options_variables.options, database_id, new_link, date_input_format
                 );
                 if(!conversion.error.empty())
                 {
@@ -1081,14 +1338,18 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                 // A reference column cannot be filled by a plain CHANGE COLUMN,
                 // because the stored text has to be resolved to an identifier. It
                 // always goes through the temporary column, even when every value
-                // already names a record.
-                const bool needs_migration = incompatible_rows > 0 || conversion.resolves_reference;
+                // already names a record. A date read with a declared format needs
+                // the same treatment, because MySQL would parse the text with its
+                // own format and ignore the chosen one.
+                const bool needs_migration =
+                    incompatible_rows > 0 || conversion.resolves_reference || conversion.needs_explicit_copy;
 
                 if(!needs_migration)
                 {
                     // Every stored value satisfies the guard, so the single atomic
                     // CHANGE COLUMN cannot hit a conversion error under strict mode
-                    // and it needs no confirmation at all.
+                    // and it needs no confirmation at all. This path is only reached
+                    // when the engine already reads the text the way it is stored.
                     auto action_alter_table = self.AddAction_("action_alter_table");
                     action_alter_table->set_sql_code(
                         "ALTER TABLE `" + database_id + "`.`" + table_id + "` " +
@@ -2077,6 +2338,23 @@ bool Columns::ColumnSetup::Setup(StructBX::Functions::Function& self, ColumnVari
                 return false;
             }
         }
+        else if(column_type_str == ColumnType::Timestamp && dv != "CURRENT_TIMESTAMP")
+        {
+            // A timestamp default is written as YYYY-MM-DD HH:MM or with seconds,
+            // so the day is validated like a date and the time must follow it.
+            if(dv.size() != 16 && dv.size() != 19)
+            {
+                return false;
+            }
+            if(dv[4] != '-' || dv[7] != '-' || dv[10] != ' ' || dv[13] != ':')
+            {
+                return false;
+            }
+            if(dv.size() == 19 && dv[16] != ':')
+            {
+                return false;
+            }
+        }
     }
 
     // Auto-managed column types. Their value is written by the database or by
@@ -2130,7 +2408,16 @@ bool Columns::ColumnSetup::Setup(StructBX::Functions::Function& self, ColumnVari
 
     // Default setup
     if(default_value->get()->ToString_() != "")
-        variables.default_value = "DEFAULT " + default_value->get()->ToString_();
+    {
+        // A timestamp default is a literal date and time, so it is quoted like
+        // any other literal instead of ending up in the DDL as an arithmetic
+        // expression. CURRENT_TIMESTAMP is an expression and stays bare.
+        const std::string default_text = default_value->get()->ToString_();
+        if(column_type_str == ColumnType::Timestamp && default_text != "CURRENT_TIMESTAMP")
+            variables.default_value = "DEFAULT '" + default_text + "'";
+        else
+            variables.default_value = "DEFAULT " + default_text;
+    }
     else
     {
         if(variables.required == "NULL")
@@ -2186,6 +2473,13 @@ bool Columns::ColumnTypeSetup::Setup(std::string column_type_str, std::string& c
     else if(column_type_str == ColumnType::Time)
     {
         column_type = "TIME";
+        return true;
+    }
+    else if(column_type_str == ColumnType::Timestamp)
+    {
+        // DATETIME instead of TIMESTAMP: the user data is not converted to UTC and
+        // it is not limited to the year 2038, like the created-date columns.
+        column_type = "DATETIME";
         return true;
     }
     else if(column_type_str == ColumnType::Selection)

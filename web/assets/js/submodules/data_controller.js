@@ -694,7 +694,7 @@ export class DataController extends BaseController{
                 // Determine the appropriate function to create the cell based on the column type.
                 if(column_meta.column_type == ColumnType.Date)
                     this.date_row(elements, row, column, colId, false);
-                else if(column_meta.column_type == ColumnType.CreatedDate || column_meta.column_type == ColumnType.UpdatedDate)
+                else if(column_meta.column_type == ColumnType.Timestamp || column_meta.column_type == ColumnType.CreatedDate || column_meta.column_type == ColumnType.UpdatedDate)
                     this.date_row(elements, row, column, colId, true);
                 else if(column_meta.column_type == ColumnType.Image)
                     this.image_row(elements, row, column, colId);
