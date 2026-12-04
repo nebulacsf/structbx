@@ -834,7 +834,7 @@
                         <!-- /Data: Batch Edit -->
 
                         <!-- Data: Import data -->
-                        <div id="component_data_import" class="modal right-side-modal fade" tabindex="-1" aria-labelledby="component_data_import_label" aria-hidden="true">
+                        <div id="component_data_import" class="modal fade" tabindex="-1" aria-labelledby="component_data_import_label" aria-hidden="true">
                             <div class="modal-dialog">
                                 <form class="modal-content">
                                     <div class="modal-header">
@@ -845,72 +845,112 @@
                                     </div>
                                     <div class="modal-body">
                                         <div class="notifications"></div>
-                                        <div class="row">
-                                            <div class="col-12 col-md-6">
-                                                <div class="card">
-                                                    <div class="card-header" data-i18n="table.import_data_source">Data source</div>
-                                                    <div class="p-4">
-                                                        <table class="table table-bordered">
-                                                            <tbody>
-                                                                <tr>
-                                                                    <th scope="row" data-i18n="table.import_source_file">Source file</th>
-                                                                    <td>
-                                                                        <input type="file" class="form-control" name="file">
-                                                                    </td>
-                                                                </tr>
-                                                                <tr>
-                                                                    <th scope="row" data-i18n="table.import_separator">Separator</th>
-                                                                    <td>
-                                                                        <select class="form-select" name="separator">
-                                                                            <option value="TAB" data-i18n="table.import_tab">TAB</option>
-                                                                            <option value=",">,</option>
-                                                                            <option value=" " data-i18n="table.import_space">Space</option>
-                                                                            <option value=";">;</option>
-                                                                        </select>
-                                                                    </td>
-                                                                </tr>
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div class="col-12 col-md-6">
-                                                <div class="card">
-                                                    <div class="card-header" data-i18n="table.import_map_columns">Map columns</div>
-                                                    <div class="p-4">
-                                                        <table class="table map table-bordered">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th data-i18n="table.import_source_col">Source column</th>
-                                                                    <th data-i18n="table.import_target_col">Target column</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                            </tbody>
-                                                        </table>
-                                                    </div>
+
+                                        <!-- Wizard progress -->
+                                        <ol class="import-steps" id="component_data_import_steps">
+                                            <li class="import-steps__item is-active" data-import-step-marker="1">
+                                                <span class="import-steps__num">1</span>
+                                                <span class="import-steps__label" data-i18n="import.step_source">File</span>
+                                            </li>
+                                            <li class="import-steps__item" data-import-step-marker="2">
+                                                <span class="import-steps__num">2</span>
+                                                <span class="import-steps__label" data-i18n="import.step_mapping">Mapping</span>
+                                            </li>
+                                            <li class="import-steps__item" data-import-step-marker="3">
+                                                <span class="import-steps__num">3</span>
+                                                <span class="import-steps__label" data-i18n="import.step_summary">Summary</span>
+                                            </li>
+                                        </ol>
+                                        <!-- /Wizard progress -->
+
+                                        <!-- Step 1: data source -->
+                                        <div class="import-step" data-import-step="1">
+                                            <div class="card">
+                                                <div class="card-header" data-i18n="table.import_data_source">Data source</div>
+                                                <div class="p-4">
+                                                    <table class="table table-bordered">
+                                                        <tbody>
+                                                            <tr>
+                                                                <th scope="row" data-i18n="table.import_source_file">Source file</th>
+                                                                <td>
+                                                                    <input type="file" class="form-control" name="file" accept=".csv,text/csv,text/plain">
+                                                                </td>
+                                                            </tr>
+                                                            <tr>
+                                                                <th scope="row" data-i18n="table.import_separator">Separator</th>
+                                                                <td>
+                                                                    <select class="form-select" name="separator">
+                                                                        <option value="TAB" data-i18n="table.import_tab">TAB</option>
+                                                                        <option value=",">,</option>
+                                                                        <option value=" " data-i18n="table.import_space">Space</option>
+                                                                        <option value=";">;</option>
+                                                                    </select>
+                                                                </td>
+                                                            </tr>
+                                                        </tbody>
+                                                    </table>
+                                                    <p class="import-hint" data-import-summary="file"></p>
                                                 </div>
                                             </div>
                                         </div>
-                                        <div class="card mt-4">
-                                            <div class="card-header" data-i18n="table.import_preview">Preview</div>
-                                            <div class="p-4">
-                                                <table class="table mt-4 previsualization">
-                                                    <thead>
-                                                        <tr>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                    </tbody>
-                                                </table>
+                                        <!-- /Step 1: data source -->
+
+                                        <!-- Step 2: column mapping -->
+                                        <div class="import-step d-none" data-import-step="2">
+                                            <div class="card">
+                                                <div class="card-header" data-i18n="table.import_map_columns">Map columns</div>
+                                                <div class="p-4">
+                                                    <table class="table map table-bordered">
+                                                        <thead>
+                                                            <tr>
+                                                                <th data-i18n="table.import_source_col">Source column</th>
+                                                                <th data-i18n="table.import_target_col">Target column</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                        </tbody>
+                                                    </table>
+                                                    <p class="import-hint" data-i18n="import.new_column_hint">The column is created as text, so every value of the file is accepted.</p>
+                                                </div>
+                                            </div>
+                                            <div class="card mt-4">
+                                                <div class="card-header" data-i18n="table.import_preview">Preview</div>
+                                                <div class="p-4 overflow-auto">
+                                                    <table class="table mt-4 previsualization">
+                                                        <thead>
+                                                            <tr>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
                                             </div>
                                         </div>
+                                        <!-- /Step 2: column mapping -->
+
+                                        <!-- Step 3: summary -->
+                                        <div class="import-step d-none" data-import-step="3">
+                                            <div class="card">
+                                                <div class="card-header" data-i18n="import.step_summary">Summary</div>
+                                                <div class="p-4">
+                                                    <dl class="import-summary" id="component_data_import_summary"></dl>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <!-- /Step 3: summary -->
                                     </div>
                                     <div class="modal-footer">
                                         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="table.cancel">
-                                            <i class="bi bi-arrow-left me-2"></i>Cancel
+                                            <i class="bi bi-x-lg me-2"></i>Cancel
                                         </button>
-                                        <button type="submit" class="btn btn-primary" data-i18n="table.import_import">
+                                        <button type="button" class="btn btn-secondary d-none" data-import-action="back">
+                                            <i class="bi bi-arrow-left me-2"></i><span data-i18n="import.back">Back</span>
+                                        </button>
+                                        <button type="button" class="btn btn-primary" data-import-action="next">
+                                            <span data-i18n="import.next">Next</span><i class="bi bi-arrow-right ms-2"></i>
+                                        </button>
+                                        <button type="submit" class="btn btn-primary d-none" data-import-action="import" data-i18n="table.import_import">
                                             <i class="bi bi-upload me-2"></i>Import data
                                         </button>
                                     </div>

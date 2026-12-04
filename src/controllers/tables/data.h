@@ -237,6 +237,41 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
 
             void VerifyTableExistsForImport(StructBX::Functions::Action::Ptr action);
             void GetColumnsForImport(StructBX::Functions::Action::Ptr action);
+            void VerifyColumnsAddPermission(StructBX::Functions::Action::Ptr action);
+
+            // An admin and the system user bypass every endpoint permission, so
+            // the import has to skip the same verifications the router skips
+            // (security_verification.cpp). Their user row has no group either,
+            // so a group based verification could never succeed for them.
+            static bool IsSuperuser_(const StructBX::Security::User& user);
+
+            // New columns asked by the import form. The CSV header is used as
+            // the key of every row value, so the identifier assigned here is
+            // needed to rename those values before the insert.
+            struct NewColumn
+            {
+                std::string header;
+                std::string name;
+                std::string identifier;
+            };
+
+            static bool ReadNewColumnsParameter_(
+                StructBX::Functions::Function& self
+                ,std::vector<NewColumn>& new_columns
+                ,std::string& error_message
+                ,std::string& error_code
+            );
+            static bool CreateColumnsFromRequest_(
+                const std::string& table_identifier
+                ,const std::string& id_database
+                ,Query::Results::Ptr existing_columns
+                ,std::vector<NewColumn>& new_columns
+                ,std::string& error_message
+                ,std::string& error_code
+            );
+            static std::unordered_map<std::string, std::string> BuildColumnRenameMap_(
+                const std::vector<NewColumn>& new_columns
+            );
         };
         struct Modify : public Tools::FunctionData
         {

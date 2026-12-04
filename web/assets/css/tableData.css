@@ -411,3 +411,121 @@
 #component_data_read .dynamic-table-wrapper::-webkit-scrollbar-thumb {
     background: var(--td-scrollbar-thumb);
 }
+
+/* ── Import wizard ───────────────────────────────────────────────────────
+   The import dialog is a three step flow (file → mapping → summary). The
+   progress bar below is the only navigation cue, so it is built with the
+   shared tokens and works on both themes. */
+#component_data_import .import-steps {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    list-style: none;
+    margin: 0 0 var(--space-4);
+    padding: 0;
+    counter-reset: import-step;
+}
+
+#component_data_import .import-steps__item {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    flex: 1 1 0;
+    min-width: 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+/* Connector between steps. */
+#component_data_import .import-steps__item:not(:last-child)::after {
+    content: "";
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--border-subtle);
+}
+
+#component_data_import .import-steps__num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 auto;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-input);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+}
+
+#component_data_import .import-steps__label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#component_data_import .import-steps__item.is-active {
+    color: var(--text-primary);
+}
+
+#component_data_import .import-steps__item.is-active .import-steps__num {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-contrast);
+}
+
+#component_data_import .import-steps__item.is-done .import-steps__num {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+/* Mapping: target column plus the optional name of a new column. */
+#component_data_import .import-target {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+#component_data_import .import-new-column {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+#component_data_import .import-new-column__type {
+    flex: 0 0 auto;
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--bg-input);
+    font-size: var(--text-2xs);
+    color: var(--text-secondary);
+    line-height: 1.6;
+    white-space: nowrap;
+}
+
+#component_data_import .import-hint {
+    margin: var(--space-3) 0 0;
+    font-size: var(--text-xs);
+    color: var(--text-muted);
+}
+
+/* Summary list of the third step. */
+#component_data_import .import-summary {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+#component_data_import .import-summary dt {
+    color: var(--text-muted);
+    font-weight: var(--weight-medium);
+}
+
+#component_data_import .import-summary dd {
+    margin: 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}

@@ -29,47 +29,81 @@ export class CSVReader
         }
 
         const file = input.files[0];
-    
         const separator = this.separator;
         const reader = new FileReader();
+
         reader.onload = function(event)
         {
             const csv = event.target.result;
-            const lines = csv.split('\n');
-            let headers;
-            if(separator == 'TAB')
-                headers = lines[0].split('\t');
-            else
-                headers = lines[0].split(separator);
+            const lines = String(csv).split(/\r?\n/);
+
+            // The header is trimmed and de-duplicated: the mapping of the import
+            // form is keyed by the header text, so two equal names would collide
+            // and a trailing space would never match a column of the table.
+            const raw_headers = String(lines[0] ?? '').split(separator == 'TAB' ? '\t' : separator);
+            const headers = [];
+            const used_headers = {};
+            for (let i = 0; i < raw_headers.length; i++)
+            {
+                let header = raw_headers[i].trim();
+                if (header === '')
+                    header = `column_${i + 1}`;
+
+                // Suffixes are checked against the names already taken, so a
+                // file with "a, a, a_1" still yields three distinct headers.
+                if (used_headers[header] !== undefined)
+                {
+                    let suffix = 1;
+                    while (used_headers[`${header}_${suffix}`] !== undefined)
+                        suffix++;
+
+                    header = `${header}_${suffix}`;
+                }
+
+                used_headers[header] = true;
+                headers.push(header);
+            }
 
             const data = [];
-    
+            let skipped_rows = 0;
+
             for (let i = 1; i < lines.length; i++)
             {
-                let currentLine;
-                if(separator == 'TAB')
-                    currentLine = lines[i].split('\t')
-                else
-                    currentLine = lines[i].split(separator)
+                // A trailing empty line is not a discarded row.
+                if (lines[i].trim() === '')
+                    continue;
 
-                if (currentLine.length === headers.length)
+                const currentLine = lines[i].split(separator == 'TAB' ? '\t' : separator);
+
+                if (currentLine.length !== headers.length)
                 {
-                    const obj = {};
-                    for (let j = 0; j < headers.length; j++)
-                    {
-                        obj[headers[j].trim()] = currentLine[j].trim();
-                    }
-                    data.push(obj);
+                    // Rows with a different number of cells are reported as a
+                    // warning instead of disappearing silently.
+                    skipped_rows++;
+                    continue;
                 }
+
+                const obj = {};
+                for (let j = 0; j < headers.length; j++)
+                    obj[headers[j]] = currentLine[j].trim();
+
+                data.push(obj);
             }
-            callback(new CSVReaderState().OK, data); // Call to the callback function
+
+            const meta = {
+                headers: headers,
+                file_name: file.name,
+                skipped_rows: skipped_rows
+            };
+
+            callback(new CSVReaderState().OK, data, meta);
         };
-    
+
         reader.onerror = function(event)
         {
-            callback(CSVReaderState().ERROR, window.structbxI18n ? window.structbxI18n.t('csv.read_error', {error: event.target.error}) : 'Error reading file: ' + event.target.error);
+            callback(new CSVReaderState().ERROR, window.structbxI18n ? window.structbxI18n.t('csv.read_error', {error: event.target.error}) : 'Error reading file: ' + event.target.error);
         };
-    
+
         reader.readAsText(file);
     }
 }

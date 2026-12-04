@@ -1,11 +1,15 @@
 
+#include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <sstream>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "controllers/tables/data.h"
 #include "controllers/tables/column_types.h"
+#include "controllers/tables/columns.h"
 #include "core/error_codes.h"
 
 using namespace StructBX::Controllers;
@@ -13,6 +17,26 @@ using namespace StructBX::Controllers::Tables;
 
 namespace
 {
+// Column names are compared without surrounding spaces and without case,
+// because the metadata allows two columns called "Name" and "name" and the
+// import mapping cannot tell them apart.
+std::string NormalizeColumnName_(const std::string& value)
+{
+    size_t start = value.find_first_not_of(" \t\r\n");
+    if(start == std::string::npos)
+        return "";
+
+    size_t end = value.find_last_not_of(" \t\r\n");
+    std::string result = value.substr(start, end - start + 1);
+
+    std::transform(result.begin(), result.end(), result.begin(), [](unsigned char character)
+    {
+        return static_cast<char>(std::tolower(character));
+    });
+
+    return result;
+}
+
 std::string BuildInClauseValues(const std::string& value)
 {
     std::string result;
@@ -1691,9 +1715,14 @@ Tables::Data::Import::Import(Tools::FunctionData& function_data) : Tools::Functi
     auto fpv = function->AddAction_("fpv");
     VerifyPermissionsAdd(function_data).CheckAddPermission(fpv);
 
+    // Columns permissions verification. Only executed when the request creates
+    // columns, because the import itself is already covered by fpv.
+    auto fpc = function->AddAction_("fpc");
+    VerifyColumnsAddPermission(fpc);
+
     // Setup Custom Process
     auto id_database = get_database_id();
-    function->SetupCustomProcess_([id_database, action1, action2, fpv](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([id_database, action1, action2, fpv, fpc](StructBX::Functions::Function& self)
     {
         // Execute actions
         if(!action1->Work_())
@@ -1719,9 +1748,65 @@ Tables::Data::Import::Import(Tools::FunctionData& function_data) : Tools::Functi
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
             return;
         }
+        auto table_id = table_identifier->get()->ToString_();
+
+        // Columns that the import form asks to create from the CSV headers
+        auto new_columns = std::vector<Import::NewColumn>();
+        auto error_message = std::string();
+        auto error_code = std::string();
+        if(!ReadNewColumnsParameter_(self, new_columns, error_message, error_code))
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message, error_code);
+            return;
+        }
+
+        auto columns_created = JSON::Array::Ptr(new JSON::Array());
+        if(!new_columns.empty())
+        {
+            // Adding a column changes the schema of the table, so the columns
+            // endpoint permission is required in addition to the import one.
+            // A superuser is exempt, exactly like in the router, so the action
+            // is not even executed for them.
+            if(!IsSuperuser_(self.get_current_user()))
+            {
+                fpc->SetValueToParamater_(
+                    Tools::DValue::Ptr(new Tools::DValue(self.get_current_user().get_id_group())), "id_group");
+                if(!fpc->Work_())
+                {
+                    self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, fpc->get_custom_error(), fpc->get_custom_error_code());
+                    return;
+                }
+            }
+
+            if(!CreateColumnsFromRequest_(table_id, id_database, action2->get_results(), new_columns, error_message, error_code))
+            {
+                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, error_message, error_code);
+                return;
+            }
+
+            // The insert statement only binds the columns known by action2, so
+            // the results have to be refreshed to include the new identifiers.
+            action2->get_results()->clear();
+            if(!action2->Work_())
+            {
+                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
+                return;
+            }
+
+            for(auto& column : new_columns)
+            {
+                auto created = JSON::Object::Ptr(new JSON::Object());
+                created->set("name", column.name);
+                created->set("header", column.header);
+                columns_created->set(columns_created->size(), created);
+            }
+        }
 
         // Pre-compute selection value maps
         SelectionResolver selection_resolver(action2->get_results(), id_database);
+
+        // CSV header -> identifier of the columns created on demand
+        auto rename_map = BuildColumnRenameMap_(new_columns);
 
         // Identify JSON Parameters
         int saved = 0;
@@ -1787,6 +1872,13 @@ Tables::Data::Import::Import(Tools::FunctionData& function_data) : Tools::Functi
                 }
                 auto value = parameter_object->get(name);
 
+                // A value that belongs to a column created by this request arrives
+                // keyed by the CSV header, so it is translated to the identifier
+                // before the parameter is built.
+                auto renamed = rename_map.find(name);
+                if(renamed != rename_map.end())
+                    name = renamed->second;
+
                 // Resolve selection display value to identifier
                 auto resolved = selection_resolver.ResolveValue(name, value.toString());
                 if(resolved != value.toString())
@@ -1830,6 +1922,7 @@ Tables::Data::Import::Import(Tools::FunctionData& function_data) : Tools::Functi
         json_result->set("saved", saved);
         json_result->set("errors", error_lines->size());
         json_result->set("error_lines", error_lines);
+        json_result->set("columns_created", columns_created);
         
         self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_result);
     });
@@ -1890,6 +1983,248 @@ void Tables::Data::Import::GetColumnsForImport(StructBX::Functions::Action::Ptr 
     });
 
     action->AddParameter_("id_database", get_database_id(), false);
+}
+
+bool Tables::Data::Import::IsSuperuser_(const StructBX::Security::User& user)
+{
+    // Replica of the router rule (security_verification.cpp): an admin and the
+    // system user skip every endpoint permission. Their user row usually has no
+    // group, so a group based verification could never succeed for them.
+    auto type = user.get_type();
+    return type == "admin" || type == "system";
+}
+
+void Tables::Data::Import::VerifyColumnsAddPermission(StructBX::Functions::Action::Ptr action)
+{
+    // The permission lives in the same table as every other endpoint one. The
+    // "Columns: Add" endpoint already exists in the seed, so no schema patch is
+    // needed; only the group of the current user is verified. The action is only
+    // executed when the user is not a superuser, because an admin can have an
+    // empty group and that is not a permission failure.
+    action->set_sql_code(
+        "SELECT p.id " \
+        "FROM permissions p " \
+        "WHERE p.endpoint = ? AND p.action = ? AND p.id_group = ?"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-columns-add-permission", Query::ConditionType::kError, [](StructBX::Functions::Action& action)
+    {
+        if(action.get_results()->size() < 1)
+        {
+            action.set_custom_error("You do not have the required permissions.");
+            action.set_custom_error_code(ERR_DATA_IMPORT_COLUMNS_NO_PERMISSION);
+            return false;
+        }
+
+        return true;
+    });
+    action->AddParameter_("endpoint", "/api/tables/columns/add", false);
+    action->AddParameter_("action", "POST", false);
+    action->AddParameter_("id_group", "", false);
+}
+
+bool Tables::Data::Import::ReadNewColumnsParameter_(
+    StructBX::Functions::Function& self
+    ,std::vector<NewColumn>& new_columns
+    ,std::string& error_message
+    ,std::string& error_code
+)
+{
+    new_columns.clear();
+
+    auto parameter = self.GetParameter_("new-columns");
+    if(parameter == self.get_parameters().end())
+        return true;
+
+    auto raw_value = parameter->get()->ToString_();
+    if(raw_value.empty())
+        return true;
+
+    // The parameter arrives as a JSON string because every function parameter is
+    // a plain name/value pair; a malformed value is reported instead of ignored.
+    JSON::Array::Ptr requested;
+    try
+    {
+        JSON::Parser parser;
+        auto parsed = parser.parse(raw_value);
+        if(!parsed.isArray())
+        {
+            error_message = "The new columns parameter is not valid.";
+            error_code = ERR_DATA_IMPORT_COLUMN_INVALID;
+            return false;
+        }
+        requested = parsed.extract<JSON::Array::Ptr>();
+    }
+    catch(const Poco::Exception& error)
+    {
+        error_message = "The new columns parameter is not valid.";
+        error_code = ERR_DATA_IMPORT_COLUMN_INVALID;
+        return false;
+    }
+
+    for(std::size_t a = 0; a < requested->size(); a++)
+    {
+        auto object = requested->getObject(a);
+        if(object == nullptr || object->get("header").isEmpty())
+        {
+            error_message = "The new columns parameter is not valid.";
+            error_code = ERR_DATA_IMPORT_COLUMN_INVALID;
+            return false;
+        }
+
+        NewColumn column;
+        column.header = object->getValue<std::string>("header");
+        column.name = object->get("name").isEmpty() ? column.header : object->getValue<std::string>("name");
+
+        auto trimmed_name = column.name;
+        trimmed_name.erase(0, trimmed_name.find_first_not_of(" \t\r\n"));
+        auto last = trimmed_name.find_last_not_of(" \t\r\n");
+        trimmed_name = (last == std::string::npos) ? "" : trimmed_name.substr(0, last + 1);
+        column.name = trimmed_name;
+
+        if(column.name.empty())
+        {
+            error_message = "The name of a new column cannot be empty.";
+            error_code = ERR_DATA_IMPORT_COLUMN_NAME_EMPTY;
+            return false;
+        }
+
+        // tables_columns.name is VARCHAR (100)
+        if(column.name.size() > 100)
+        {
+            error_message = "The name of the new column (" + column.name + ") is too long.";
+            error_code = ERR_DATA_IMPORT_COLUMN_NAME_TOO_LONG;
+            return false;
+        }
+
+        new_columns.push_back(column);
+    }
+
+    return true;
+}
+
+bool Tables::Data::Import::CreateColumnsFromRequest_(
+    const std::string& table_identifier
+    ,const std::string& id_database
+    ,Query::Results::Ptr existing_columns
+    ,std::vector<NewColumn>& new_columns
+    ,std::string& error_message
+    ,std::string& error_code
+)
+{
+    if(new_columns.empty())
+        return true;
+
+    // A new column cannot share its name with another new column or with a
+    // column that already exists, the mapping of the import form would be
+    // ambiguous.
+    std::unordered_set<std::string> used_names;
+    for(auto& row : *existing_columns)
+    {
+        auto name_field = row->ExtractField_("name");
+        if(name_field != nullptr && !name_field->IsNull_())
+            used_names.insert(NormalizeColumnName_(name_field->ToString_()));
+    }
+
+    for(auto& column : new_columns)
+    {
+        auto normalized = NormalizeColumnName_(column.name);
+        auto found = used_names.find(normalized);
+        if(found != used_names.end())
+        {
+            error_message = "The column name (" + column.name + ") is already used by another column.";
+            error_code = ERR_DATA_IMPORT_COLUMN_NAME_DUPLICATE;
+            return false;
+        }
+        used_names.insert(normalized);
+    }
+
+    // Every new column is created as text: the import cannot know the intended
+    // type, and a text column never rejects the value of a CSV cell.
+    auto column_type_setup = Columns::ColumnTypeSetup();
+    auto sql_column_type = std::string();
+    if(!column_type_setup.Setup(std::string(ColumnType::Text), sql_column_type))
+    {
+        error_message = "The column type is not valid.";
+        error_code = ERR_DATA_IMPORT_COLUMN_CREATE_FAILED;
+        return false;
+    }
+
+    Tools::RandomGenerator rg;
+
+    for(auto& column : new_columns)
+    {
+        auto column_identifier = rg.GenerateAlphanumericID_(20);
+
+        // Step 1: metadata
+        Functions::Action insert_metadata("import_new_column_metadata");
+        insert_metadata.set_suppress_debug(true);
+        insert_metadata.set_sql_code(
+            "INSERT INTO tables_columns (identifier, name, position "
+                ",required, default_value, description, column_type, link_to, id_table, multiple) "
+            "SELECT ?,? "
+                ",MAX(position) + 10 "
+                ",0,NULL,NULL,?,NULL,id_table,0 "
+            "FROM tables_columns WHERE id_table = ?"
+        );
+        insert_metadata.AddParameter_("identifier", column_identifier, false);
+        insert_metadata.AddParameter_("name", column.name, false);
+        insert_metadata.AddParameter_("column_type", std::string(ColumnType::Text), false);
+        insert_metadata.AddParameter_("id_table", table_identifier, false);
+        if(!insert_metadata.Work_())
+        {
+            error_message = "The column " + column.name + " could not be created.";
+            error_code = ERR_DATA_IMPORT_COLUMN_CREATE_FAILED;
+            return false;
+        }
+
+        // Step 2: physical column. A column created from the import is always
+        // nullable: an empty cell of the CSV must not block the row.
+        Functions::Action add_column("import_new_column_alter");
+        add_column.set_suppress_debug(true);
+        add_column.set_sql_code(
+            "ALTER TABLE `" + id_database + "`.`" + table_identifier + "` "
+            "ADD `" + column_identifier + "` " + sql_column_type + " NULL"
+        );
+        if(!add_column.Work_())
+        {
+            // Rollback of the metadata so the column is not listed without
+            // existing in the physical table.
+            Functions::Action delete_metadata("import_new_column_rollback");
+            delete_metadata.set_suppress_debug(true);
+            delete_metadata.set_sql_code("DELETE FROM tables_columns WHERE identifier = ?");
+            delete_metadata.AddParameter_("identifier", column_identifier, false);
+            delete_metadata.Work_();
+
+            error_message = "The column " + column.name + " could not be created.";
+            error_code = ERR_DATA_IMPORT_COLUMN_CREATE_FAILED;
+            return false;
+        }
+
+        column.identifier = column_identifier;
+    }
+
+    return true;
+}
+
+std::unordered_map<std::string, std::string> Tables::Data::Import::BuildColumnRenameMap_(
+    const std::vector<NewColumn>& new_columns
+)
+{
+    std::unordered_map<std::string, std::string> rename_map;
+
+    for(auto& column : new_columns)
+    {
+        if(column.identifier.empty())
+            continue;
+
+        // The row values are keyed by the CSV header, which the client sends as
+        // received, so both the raw and the normalized forms are registered.
+        rename_map[column.header] = column.identifier;
+        rename_map[NormalizeColumnName_(column.header)] = column.identifier;
+    }
+
+    return rename_map;
 }
 
 Tables::Data::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)

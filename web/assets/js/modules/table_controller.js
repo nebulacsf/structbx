@@ -25,7 +25,11 @@ export class TableController extends BaseController {
             // with the new preference applied (#170).
             this.views_controller.refreshData();
         });
-        this.data_import_controller = new DataImportController;
+        // An import that creates columns changes the table schema, so the grid
+        // header and the columns list must be rebuilt, not only the rows.
+        this.data_import_controller = new DataImportController(() => {
+            this.views_controller.refreshAll();
+        });
     }
 
     build(){

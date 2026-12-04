@@ -174,6 +174,32 @@ export const errorCodes = {
         es: "Error al crear el permiso."
     },
 
+    // Data
+    "data.cpp:importData:validate_permission:columns_add_no_permission": {
+        en: "You do not have permission to add columns, so the new columns of this import cannot be created.",
+        es: "No tiene permiso para agregar columnas, por lo que no se pueden crear las columnas nuevas de esta importación."
+    },
+    "data.cpp:importData:validate_new_columns:invalid_definition": {
+        en: "The definition of the new columns is not valid.",
+        es: "La definición de las columnas nuevas no es válida."
+    },
+    "data.cpp:importData:validate_new_columns:column_name_empty": {
+        en: "The name of a new column cannot be empty.",
+        es: "El nombre de una columna nueva no puede estar vacío."
+    },
+    "data.cpp:importData:validate_new_columns:column_name_too_long": {
+        en: "The name of a new column cannot be longer than 100 characters.",
+        es: "El nombre de una columna nueva no puede superar los 100 caracteres."
+    },
+    "data.cpp:importData:validate_new_columns:column_name_duplicate": {
+        en: "The name of a new column is already used by another column of this table.",
+        es: "El nombre de una columna nueva ya está en uso por otra columna de esta tabla."
+    },
+    "data.cpp:importData:create_new_columns:column_create_failed": {
+        en: "The new column could not be created.",
+        es: "No se pudo crear la columna nueva."
+    },
+
     // Columns
     "columns.cpp:deleteColumn:validate_last:cannot_delete_last": {
         en: "Cannot delete the last column. A table must have at least one column.",

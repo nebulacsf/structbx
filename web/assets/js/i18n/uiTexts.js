@@ -1040,6 +1040,102 @@ export const uiTexts = {
         en: "Rows not saved: ${error_lines}",
         es: "Filas no guardadas: ${error_lines}"
     },
+    "import.create_new_column": {
+        en: "Create new column",
+        es: "Crear columna nueva"
+    },
+    "import.new_column_name": {
+        en: "New column name",
+        es: "Nombre de la columna nueva"
+    },
+    "import.new_column_type": {
+        en: "Text",
+        es: "Texto"
+    },
+    "import.new_column_hint": {
+        en: "The column is created as text, so every value of the file is accepted.",
+        es: "La columna se crea como texto, por lo que se acepta cualquier valor del archivo."
+    },
+    "import.step_source": {
+        en: "File",
+        es: "Archivo"
+    },
+    "import.step_mapping": {
+        en: "Mapping",
+        es: "Mapeo"
+    },
+    "import.step_summary": {
+        en: "Summary",
+        es: "Resumen"
+    },
+    "import.back": {
+        en: "Back",
+        es: "Atrás"
+    },
+    "import.next": {
+        en: "Next",
+        es: "Siguiente"
+    },
+    "import.rows_detected": {
+        en: "${rows} rows and ${columns} columns detected.",
+        es: "${rows} filas y ${columns} columnas detectadas."
+    },
+    "import.no_file": {
+        en: "Select a file to continue.",
+        es: "Seleccione un archivo para continuar."
+    },
+    "import.no_mapping": {
+        en: "Map at least one column to continue.",
+        es: "Mapee al menos una columna para continuar."
+    },
+    "import.no_rows": {
+        en: "The file does not contain any row with data.",
+        es: "El archivo no contiene ninguna fila con datos."
+    },
+    "import.mapping_duplicate_target": {
+        en: "The target column ${target} is assigned to more than one source column.",
+        es: "La columna destino ${target} está asignada a más de una columna fuente."
+    },
+    "import.mapping_empty_name": {
+        en: "The new column of ${source} needs a name.",
+        es: "La columna nueva de ${source} necesita un nombre."
+    },
+    "import.mapping_taken_name": {
+        en: "The name ${name} is already used by another column.",
+        es: "El nombre ${name} ya está en uso por otra columna."
+    },
+    "import.mapping_required_missing": {
+        en: "The required column ${name} is not mapped.",
+        es: "La columna obligatoria ${name} no está mapeada."
+    },
+    "import.summary_source": {
+        en: "Source file",
+        es: "Archivo fuente"
+    },
+    "import.summary_rows": {
+        en: "Rows to import",
+        es: "Filas a importar"
+    },
+    "import.summary_mapping": {
+        en: "Mapped columns",
+        es: "Columnas mapeadas"
+    },
+    "import.summary_new_columns": {
+        en: "Columns to create",
+        es: "Columnas a crear"
+    },
+    "import.summary_skipped": {
+        en: "Skipped source columns",
+        es: "Columnas fuente omitidas"
+    },
+    "import.columns_created": {
+        en: "Columns created: ${columns_created}",
+        es: "Columnas creadas: ${columns_created}"
+    },
+    "import.rows_skipped_warning": {
+        en: "${rows} row(s) of the file were skipped because they do not match the number of columns of the header.",
+        es: "Se omitieron ${rows} fila(s) del archivo porque no coinciden con el número de columnas de la cabecera."
+    },
 
     // Table Settings Controller
     "table_settings.table_updated": {

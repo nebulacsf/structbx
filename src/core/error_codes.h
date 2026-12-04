@@ -87,6 +87,12 @@
 // Data controller
 #define ERR_DATA_TABLE_ID_EMPTY ERR_CODE("data.cpp", "readRecords", "validate_input", "table_id_empty")
 #define ERR_DATA_NO_PERMISSION ERR_CODE("data.cpp", "readRecords", "validate_permission", "no_permission")
+#define ERR_DATA_IMPORT_COLUMNS_NO_PERMISSION ERR_CODE("data.cpp", "importData", "validate_permission", "columns_add_no_permission")
+#define ERR_DATA_IMPORT_COLUMN_INVALID ERR_CODE("data.cpp", "importData", "validate_new_columns", "invalid_definition")
+#define ERR_DATA_IMPORT_COLUMN_NAME_EMPTY ERR_CODE("data.cpp", "importData", "validate_new_columns", "column_name_empty")
+#define ERR_DATA_IMPORT_COLUMN_NAME_TOO_LONG ERR_CODE("data.cpp", "importData", "validate_new_columns", "column_name_too_long")
+#define ERR_DATA_IMPORT_COLUMN_NAME_DUPLICATE ERR_CODE("data.cpp", "importData", "validate_new_columns", "column_name_duplicate")
+#define ERR_DATA_IMPORT_COLUMN_CREATE_FAILED ERR_CODE("data.cpp", "importData", "create_new_columns", "column_create_failed")
 
 // Columns controller
 #define ERR_COL_TABLE_ID_EMPTY ERR_CODE("columns.cpp", "readColumns", "validate_input", "table_id_empty")
