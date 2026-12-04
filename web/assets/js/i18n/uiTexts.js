@@ -914,8 +914,12 @@ export const uiTexts = {
         es: "Columna eliminada."
     },
     "columns.type_change_data_loss_warning": {
-        en: "Changing the column type may cause data loss. Existing data could be truncated or lost. Do you want to continue?",
-        es: "Cambiar el tipo de columna puede causar pérdida de datos. Los datos existentes podrían truncarse o perderse. ¿Desea continuar?"
+        en: "${count} of ${total} existing values cannot be converted to the new type and will be cleared. Do you want to continue?",
+        es: "${count} de ${total} valores existentes no se pueden convertir al nuevo tipo y serán borrados. ¿Desea continuar?"
+    },
+    "columns.type_change_values_lost": {
+        en: "${count} existing values could not be converted and were cleared.",
+        es: "${count} valores existentes no se pudieron convertir y fueron borrados."
     },
     "columns.type_change_filters_warning": {
         en: "Some filters on this column may have been deactivated due to the type change.",

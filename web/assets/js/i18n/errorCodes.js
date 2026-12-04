@@ -206,8 +206,16 @@ export const errorCodes = {
         es: "No se puede eliminar la última columna. Una tabla debe tener al menos una columna."
     },
     "columns.cpp:modifyColumn:validate_type_change:data_loss_risk": {
-        en: "Changing the column type may cause data loss. Existing data may be truncated or lost. Send the request again with confirm_data_loss=true to proceed.",
-        es: "Cambiar el tipo de columna puede causar pérdida de datos. Los datos existentes pueden truncarse o perderse. Envíe la solicitud nuevamente con confirm_data_loss=true para continuar."
+        en: "Changing the column type would clear some existing values. Send the request again with confirm_data_loss=true to proceed.",
+        es: "Cambiar el tipo de columna borraría algunos valores existentes. Envíe la solicitud nuevamente con confirm_data_loss=true para continuar."
+    },
+    "columns.cpp:modifyColumn:validate_type_change:required_would_lose_data": {
+        en: "The column cannot be required because some values cannot be converted to the new type. Use a nullable column or fix those values first.",
+        es: "La columna no puede ser obligatoria porque algunos valores no se pueden convertir al nuevo tipo. Use una columna opcional o corrija esos valores primero."
+    },
+    "columns.cpp:modifyColumn:execute_type_change:migration_failed": {
+        en: "The column type could not be changed. The original data was kept unchanged.",
+        es: "No se pudo cambiar el tipo de columna. Los datos originales se conservaron sin cambios."
     },
     "columns.cpp:modifyColumn:validate_default:incompatible_with_type": {
         en: "The default value is not compatible with the column type.",

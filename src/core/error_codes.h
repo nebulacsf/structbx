@@ -114,6 +114,8 @@
 #define ERR_COL_OPTIONS_EMPTY ERR_CODE("columns.cpp", "validateColumn", "validate_options", "options_empty")
 #define ERR_COL_OPTIONS_INVALID ERR_CODE("columns.cpp", "validateColumn", "validate_options", "options_invalid")
 #define ERR_COL_DEFAULT_NOT_IN_OPTIONS ERR_CODE("columns.cpp", "validateColumn", "validate_options", "default_not_in_options")
+#define ERR_COL_REQUIRED_WOULD_LOSE_DATA ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "required_would_lose_data")
+#define ERR_COL_TYPE_MIGRATION_FAIL ERR_CODE("columns.cpp", "modifyColumn", "execute_type_change", "migration_failed")
 
 // Views controller
 #define ERR_VIEW_TABLE_ID_EMPTY ERR_CODE("views.cpp", "readViews", "validate_input", "table_id_empty")

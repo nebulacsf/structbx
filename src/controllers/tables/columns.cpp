@@ -3,6 +3,8 @@
 #include <string>
 #include <vector>
 
+#include <Poco/JSON/Object.h>
+
 #include "controllers/tables/columns.h"
 #include "controllers/tables/column_types.h"
 #include "controllers/tables/filters.h"
@@ -115,6 +117,129 @@ namespace
         }
 
         return true;
+    }
+
+    // Escapes a literal so it can be quoted inside a single quoted SQL string:
+    // option labels are written by the user, so they can contain quotes.
+    std::string EscapeSqlLiteral_(const std::string& value)
+    {
+        std::string escaped = "";
+        for(const char character : value)
+        {
+            if(character == '\\' || character == '\'')
+                escaped.push_back(character);
+
+            escaped.push_back(character);
+        }
+
+        return escaped;
+    }
+
+    // How a stored value becomes a value of the target type. The guard is the
+    // single source of truth of the migration: a value that does not satisfy it
+    // cannot be represented exactly by the new type, so it is cleared instead of
+    // being silently truncated by MySQL.
+    struct ColumnConversion_
+    {
+        // Boolean expression over the stored column that tells whether a value
+        // survives the change. "1" means every value survives.
+        std::string guard = "1";
+
+        // Expression that produces the converted value of a row.
+        std::string value = "";
+    };
+
+    ColumnConversion_ BuildColumnConversion_(
+        const std::string& column,
+        const std::string& new_type,
+        const std::string& multiple,
+        const std::vector<std::string>& options
+    )
+    {
+        const std::string stored = "`" + column + "`";
+        const std::string as_text = "CAST(" + stored + " AS CHAR)";
+
+        ColumnConversion_ conversion;
+        conversion.value = as_text;
+
+        // The lossless targets (text, long text, file, image, user and
+        // current-user) keep every value: only the fixed length targets need a
+        // length guard, because VARCHAR (500) cannot hold a longer value.
+        if(new_type == ColumnType::Text || new_type == ColumnType::User || new_type == ColumnType::CurrentUser)
+        {
+            conversion.guard = "CHAR_LENGTH(" + as_text + ") <= 500";
+        }
+        else if(new_type == ColumnType::IntNumber)
+        {
+            // Only an exact integer fits in an INT: "3.7" is cleared instead of
+            // being truncated to 3. The range is checked before the cast so a
+            // value outside the INT limits never lands in the column.
+            conversion.guard =
+                stored + " REGEXP '^[+-]?[0-9]{1,10}([.]0+)?$' "
+                "AND CAST(" + stored + " AS SIGNED) BETWEEN -2147483648 AND 2147483647";
+            conversion.value = "CAST(" + stored + " AS SIGNED)";
+        }
+        else if(new_type == ColumnType::DecimalNumber)
+        {
+            // DECIMAL (20, 5) holds up to 15 integer digits and 5 decimals, so a
+            // value with more decimals would be rounded and one with more digits
+            // would overflow.
+            conversion.guard = stored + " REGEXP '^[+-]?[0-9]{1,15}([.][0-9]{1,5})?$'";
+            conversion.value = "CAST(" + stored + " AS DECIMAL (20, 5))";
+        }
+        else if(new_type == ColumnType::Date)
+        {
+            // A stored datetime is accepted and keeps its date part, because that
+            // is the most a DATE can hold. Anything that is not a valid date is a
+            // casualty instead of a silently zeroed date.
+            conversion.guard = "(" + as_text + " REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}([ ][0-9]{2}:[0-9]{2}:[0-9]{2})?$') AND DATE(" + stored + ") IS NOT NULL";
+            conversion.value = "DATE(" + stored + ")";
+        }
+        else if(new_type == ColumnType::Time)
+        {
+            conversion.guard = "(" + as_text + " REGEXP '^[0-9]{1,3}:[0-9]{2}:[0-9]{2}([.][0-9]{1,6})?$') AND TIME(" + stored + ") IS NOT NULL";
+            conversion.value = "TIME(" + stored + ")";
+        }
+        else if(new_type == ColumnType::CreatedDate || new_type == ColumnType::UpdatedDate)
+        {
+            conversion.guard = "(" + as_text + " REGEXP '^[0-9]{4}-[0-9]{2}-[0-9]{2}([ ][0-9]{2}:[0-9]{2}:[0-9]{2})?$') AND CAST(" + stored + " AS DATETIME) IS NOT NULL";
+            conversion.value = "CAST(" + stored + " AS DATETIME)";
+        }
+        else if(new_type == ColumnType::Selection)
+        {
+            // A linked value is a single short identifier.
+            conversion.guard = "CHAR_LENGTH(" + as_text + ") <= 20";
+        }
+        else if(new_type == ColumnType::SimpleSelection)
+        {
+            if(multiple == "1")
+            {
+                // Several options are stored as a comma separated list in a TEXT
+                // column, so any previous value fits and nothing is lost.
+                conversion.guard = "1";
+            }
+            else if(!options.empty())
+            {
+                std::string option_list = "";
+                for(std::size_t i = 0; i < options.size(); ++i)
+                {
+                    if(i > 0)
+                        option_list += ",";
+
+                    option_list += "'" + EscapeSqlLiteral_(options[i]) + "'";
+                }
+
+                // A column that holds one option cannot keep a value that is not
+                // in the list, nor a comma separated list of several options.
+                conversion.guard = as_text + " IN (" + option_list + ")";
+            }
+            else
+            {
+                conversion.guard = "CHAR_LENGTH(" + as_text + ") <= 500";
+            }
+        }
+
+        return conversion;
     }
 }
 
@@ -544,6 +669,10 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
             return;
         }
 
+        // Number of values cleared by a type change, reported to the client so
+        // the real cost of the change is visible instead of a generic warning.
+        long lost_values = 0;
+
         // if column type, default value or multiple flag changes, alter table
         if(
             column_type->ToString_() != new_column_type->get()->ToString_()
@@ -602,18 +731,42 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
             }
             else
             {
-                // Case 2: Column type changed — check for data loss
-                auto action_count = self.AddAction_("count_records_for_type_change");
-                action_count->set_sql_code(
-                    "SELECT COUNT(1) AS cnt FROM `" + database_id + "`.`" + table_id + "`"
+                // Case 2: Column type changed. A single guarded expression
+                // decides, row by row, which stored values survive the change, so
+                // the preview and the migration can never disagree.
+                const std::string new_type = new_column_type->get()->ToString_();
+                const std::string stored = "`" + column + "`";
+                const auto conversion = BuildColumnConversion_(column, new_type, new_multiple, options_variables.options);
+
+                // Pre-flight: how many rows exist and how many of their values
+                // cannot be represented by the new type. A NULL is not a
+                // casualty, it is already empty and it stays empty.
+                auto action_preflight = self.AddAction_("count_incompatible_values");
+                action_preflight->set_suppress_debug(true);
+                action_preflight->set_sql_code(
+                    std::string("SELECT COUNT(1) AS total_rows, ") +
+                    "COALESCE(SUM(CASE WHEN " + stored + " IS NOT NULL AND NOT (" + conversion.guard + ") THEN 1 ELSE 0 END), 0) AS incompatible_rows " +
+                    "FROM `" + database_id + "`.`" + table_id + "`"
                 );
-                if(!action_count->Work_())
+                if(!action_preflight->Work_())
                 {
-                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to count records.", ERR_ACTION_FAILED);
+                    self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to verify the existing data of the column.", ERR_ACTION_FAILED);
                     return;
                 }
-                auto count_result = action_count->get_results()->First_();
-                bool has_records = !count_result->IsNull_() && count_result->Int_() > 0;
+
+                long total_rows = 0;
+                long incompatible_rows = 0;
+                if(!action_preflight->get_results()->empty())
+                {
+                    auto preflight_row = action_preflight->get_results()->front();
+                    auto total_field = preflight_row->ExtractField_("total_rows");
+                    if(total_field && !total_field->IsNull_())
+                        total_rows = total_field->Int_();
+
+                    auto incompatible_field = preflight_row->ExtractField_("incompatible_rows");
+                    if(incompatible_field && !incompatible_field->IsNull_())
+                        incompatible_rows = incompatible_field->Int_();
+                }
 
                 // Check if user confirmed data loss
                 auto confirm_loss_param = self.GetParameter_("confirm_data_loss");
@@ -624,19 +777,38 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                     confirm_loss = (val == "1" || val == "true");
                 }
 
-                // Growing from a single label to a comma separated list never
-                // truncates anything, so it needs no confirmation.
-                const bool loses_data = !(
-                    column_type->ToString_() == ColumnType::SimpleSelection
-                    && new_column_type->get()->ToString_() == ColumnType::SimpleSelection
-                    && new_multiple == "1"
-                );
-
-                if(has_records && loses_data && !confirm_loss)
+                // A required column cannot absorb casualties: the cleared values
+                // would violate NOT NULL, so the setup is refused before any DDL.
+                if(variables.required == "NOT NULL" && incompatible_rows > 0)
                 {
-                    self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST,
-                        "Changing the column type may cause data loss. Existing data may be truncated or lost. Set confirm_data_loss=true to proceed.",
-                        ERR_COL_TYPE_CHANGE_DATA_LOSS);
+                    auto json_result = JSON::Object::Ptr(new JSON::Object());
+                    json_result->set("incompatible_rows", static_cast<int>(incompatible_rows));
+                    json_result->set("total_rows", static_cast<int>(total_rows));
+                    self.CompoundFillResponse_(
+                        HTTP::Status::kHTTP_BAD_REQUEST,
+                        json_result,
+                        "The column cannot be required because " + std::to_string(incompatible_rows) +
+                        " of " + std::to_string(total_rows) + " values cannot be converted to the new type. Choose a nullable column or fix those values first.",
+                        ERR_COL_REQUIRED_WOULD_LOSE_DATA
+                    );
+                    return;
+                }
+
+                if(incompatible_rows > 0 && !confirm_loss)
+                {
+                    // The exact number of casualties travels with the error, so
+                    // the confirmation dialog shows the real cost of the change
+                    // instead of a generic warning.
+                    auto json_result = JSON::Object::Ptr(new JSON::Object());
+                    json_result->set("incompatible_rows", static_cast<int>(incompatible_rows));
+                    json_result->set("total_rows", static_cast<int>(total_rows));
+                    self.CompoundFillResponse_(
+                        HTTP::Status::kHTTP_BAD_REQUEST,
+                        json_result,
+                        "Changing the column type would clear " + std::to_string(incompatible_rows) +
+                        " of " + std::to_string(total_rows) + " existing values. Set confirm_data_loss=true to proceed.",
+                        ERR_COL_TYPE_CHANGE_DATA_LOSS
+                    );
                     return;
                 }
 
@@ -669,18 +841,126 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                     }
                 }
 
-                // Proceed with CHANGE COLUMN (backtick quoting)
-                auto action_alter_table = self.AddAction_("action_alter_table");
-                action_alter_table->set_sql_code(
-                    "ALTER TABLE `" + database_id + "`.`" + table_id + "` " +
-                    "CHANGE COLUMN `" + column + "` `" + column + "` " +
-                    variables.column_type + " " + variables.required +
-                    " " + variables.default_value + " " + variables.on_update
-                );
-                if(!action_alter_table->Work_())
+                if(incompatible_rows == 0)
                 {
-                    self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_alter_table->get_custom_error(), action_alter_table->get_custom_error_code());
-                    return;
+                    // Every stored value satisfies the guard, so the single atomic
+                    // CHANGE COLUMN cannot hit a conversion error under strict mode
+                    // and it needs no confirmation at all.
+                    auto action_alter_table = self.AddAction_("action_alter_table");
+                    action_alter_table->set_sql_code(
+                        "ALTER TABLE `" + database_id + "`.`" + table_id + "` " +
+                        "CHANGE COLUMN `" + column + "` `" + column + "` " +
+                        variables.column_type + " " + variables.required +
+                        " " + variables.default_value + " " + variables.on_update
+                    );
+                    if(!action_alter_table->Work_())
+                    {
+                        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_alter_table->get_custom_error(), action_alter_table->get_custom_error_code());
+                        return;
+                    }
+                }
+                else
+                {
+                    // Confirmed data loss: the values are copied into a temporary
+                    // column of the new type and the column is swapped in one
+                    // atomic ALTER, so the change never fails and a compatible
+                    // value is never truncated by the server (#183).
+                    const std::string temp_column = column + "_tmp";
+                    const std::string alter_prefix =
+                        "ALTER TABLE `" + database_id + "`.`" + table_id + "` ";
+
+                    // A leftover temp column of an interrupted attempt would make
+                    // the ADD fail, so it is removed first. The failure is ignored
+                    // because the column usually does not exist yet.
+                    auto action_drop_leftover = self.AddAction_("drop_leftover_type_change_column");
+                    action_drop_leftover->set_suppress_debug(true);
+                    action_drop_leftover->set_sql_code(
+                        alter_prefix + "DROP COLUMN `" + temp_column + "`"
+                    );
+                    action_drop_leftover->Work_();
+
+                    // The temporary column is always nullable and has no default,
+                    // so the copy below can never violate the target definition.
+                    auto action_add_temp = self.AddAction_("add_type_change_column");
+                    action_add_temp->set_suppress_debug(true);
+                    action_add_temp->set_sql_code(
+                        alter_prefix + "ADD COLUMN `" + temp_column + "` " +
+                        variables.column_type + " NULL DEFAULT NULL"
+                    );
+                    if(!action_add_temp->Work_())
+                    {
+                        self.JSONResponse_(
+                            HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                            "The temporary column needed by the type change could not be created.",
+                            ERR_COL_TYPE_MIGRATION_FAIL
+                        );
+                        return;
+                    }
+
+                    // Copy every value through the same guarded expression used by
+                    // the preview: a value that cannot be represented exactly is
+                    // left NULL instead of being truncated.
+                    auto action_copy_values = self.AddAction_("copy_values_for_type_change");
+                    action_copy_values->set_suppress_debug(true);
+                    action_copy_values->set_sql_code(
+                        "UPDATE `" + database_id + "`.`" + table_id + "` " +
+                        "SET `" + temp_column + "` = CASE WHEN " + stored + " IS NOT NULL " +
+                        "AND (" + conversion.guard + ") THEN " + conversion.value + " ELSE NULL END"
+                    );
+                    if(!action_copy_values->Work_())
+                    {
+                        auto action_rollback = self.AddAction_("rollback_type_change_column");
+                        action_rollback->set_suppress_debug(true);
+                        action_rollback->set_sql_code(alter_prefix + "DROP COLUMN `" + temp_column + "`");
+                        action_rollback->Work_();
+
+                        self.JSONResponse_(
+                            HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                            "The column type could not be changed. The original data was kept.",
+                            ERR_COL_TYPE_MIGRATION_FAIL
+                        );
+                        return;
+                    }
+
+                    // Real casualty count, so the client reports what was actually
+                    // cleared instead of what the pre-flight estimated.
+                    auto action_count_lost = self.AddAction_("count_lost_values_for_type_change");
+                    action_count_lost->set_suppress_debug(true);
+                    action_count_lost->set_sql_code(
+                        "SELECT COUNT(1) AS cnt FROM `" + database_id + "`.`" + table_id + "` " +
+                        "WHERE `" + temp_column + "` IS NULL AND " + stored + " IS NOT NULL"
+                    );
+                    if(action_count_lost->Work_())
+                    {
+                        auto lost_result = action_count_lost->get_results()->First_();
+                        if(!lost_result->IsNull_())
+                            lost_values = lost_result->Int_();
+                    }
+
+                    // One statement for the swap: there is no window in which the
+                    // column does not exist, and the identifier is preserved so
+                    // views, forms and filters keep pointing at it.
+                    auto action_swap_column = self.AddAction_("swap_type_change_column");
+                    action_swap_column->set_sql_code(
+                        alter_prefix + "DROP COLUMN `" + column + "`, " +
+                        "CHANGE COLUMN `" + temp_column + "` `" + column + "` " +
+                        variables.column_type + " " + variables.required +
+                        " " + variables.default_value + " " + variables.on_update
+                    );
+                    if(!action_swap_column->Work_())
+                    {
+                        auto action_rollback = self.AddAction_("rollback_type_change_column");
+                        action_rollback->set_suppress_debug(true);
+                        action_rollback->set_sql_code(alter_prefix + "DROP COLUMN `" + temp_column + "`");
+                        action_rollback->Work_();
+
+                        self.JSONResponse_(
+                            HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                            "The column type could not be changed. The original data was kept.",
+                            ERR_COL_TYPE_MIGRATION_FAIL
+                        );
+                        return;
+                    }
                 }
 
                 // Deactivate filters with operators invalid for the new column type
@@ -747,6 +1027,16 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                 "The options of the column could not be saved.",
                 ERR_COL_OPTIONS_INVALID
             );
+            return;
+        }
+
+        // The migration reports how many values were cleared, so the user sees
+        // the exact cost of the type change.
+        if(lost_values > 0)
+        {
+            auto json_result = JSON::Object::Ptr(new JSON::Object());
+            json_result->set("lost_values", static_cast<int>(lost_values));
+            self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json_result, "OK.");
             return;
         }
 

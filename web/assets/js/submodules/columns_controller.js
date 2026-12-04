@@ -586,6 +586,28 @@ export class ColumnsController extends BaseController{
             return;
         }
 
+        // Shared success handling of the modify request: it reports the cleared
+        // values when the migration had to discard some of them.
+        const handleModifySuccess = (response) => {
+            if(response.body && response.body.lost_values !== undefined && response.body.lost_values > 0){
+                new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
+                    window.structbxI18n
+                        ? window.structbxI18n.t('columns.type_change_values_lost', {count: response.body.lost_values})
+                        : `${response.body.lost_values} existing values could not be converted and were cleared.`
+                );
+            }
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
+            const oldType = dom.qs('#component_columns_modify select[name="column_type"]')?.dataset.oldType;
+            if(oldType && oldType !== column_type){
+                new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
+                    window.structbxI18n ? window.structbxI18n.t('columns.type_change_filters_warning') : 'Some filters on this column may have been deactivated due to the type change.'
+                );
+            }
+            hideModal('#component_columns_modify');
+            this.onChanged();
+            this.read();
+        };
+
         // Helper to resend the modify request with confirm_data_loss=true
         const resendWithConfirm = () => {
             let data = new FormData();
@@ -609,16 +631,7 @@ export class ColumnsController extends BaseController{
                 if(!result.Verify_())
                     return;
 
-                new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
-                const oldType = dom.qs('#component_columns_modify select[name="column_type"]')?.dataset.oldType;
-                if(oldType && oldType !== column_type){
-                    new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
-                        window.structbxI18n ? window.structbxI18n.t('columns.type_change_filters_warning') : 'Some filters on this column may have been deactivated due to the type change.'
-                    );
-                }
-                hideModal('#component_columns_modify');
-                this.onChanged();
-                this.read();
+                handleModifySuccess(response_data2);
             });
         };
 
@@ -629,8 +642,14 @@ export class ColumnsController extends BaseController{
             // Issue #1: Handle data loss warning from backend
             if(response_data.body && response_data.body.error_code && response_data.body.error_code.indexOf('data_loss_risk') !== -1)
             {
+                // The backend reports how many values would be cleared, so the
+                // dialog shows the real cost of the change instead of a guess.
+                const lost_count = response_data.body.incompatible_rows;
+                const total_count = response_data.body.total_rows;
                 let title = window.structbxI18n ? window.structbxI18n.t('base.confirm_title') : 'Confirm';
-                let message = window.structbxI18n ? window.structbxI18n.t('columns.type_change_data_loss_warning') : 'Changing the column type may cause data loss. Existing data could be truncated or lost. Do you want to continue?';
+                let message = (window.structbxI18n && lost_count !== undefined && total_count !== undefined)
+                    ? window.structbxI18n.t('columns.type_change_data_loss_warning', {count: lost_count, total: total_count})
+                    : (window.structbxI18n ? window.structbxI18n.t('columns.type_change_data_loss_warning') : 'Changing the column type may cause data loss. Existing data could be truncated or lost. Do you want to continue.');
                 let yesText = window.structbxI18n ? window.structbxI18n.t('base.confirm_continue') : 'Continue';
                 window._confirmCallback = resendWithConfirm;
                 const title_el = dom.qs('#component_confirm_modal .confirm-title-text');
@@ -651,16 +670,7 @@ export class ColumnsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
-            const oldType = dom.qs('#component_columns_modify select[name="column_type"]')?.dataset.oldType;
-            if(oldType && oldType !== column_type){
-                new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
-                    window.structbxI18n ? window.structbxI18n.t('columns.type_change_filters_warning') : 'Some filters on this column may have been deactivated due to the type change.'
-                );
-            }
-            hideModal('#component_columns_modify');
-            this.onChanged();
-            this.read();
+            handleModifySuccess(response_data);
         });
     }
 
