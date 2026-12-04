@@ -97,14 +97,16 @@ export class ColumnsController extends BaseController{
                 options.options = tmp_options;
                 options.Build_('#component_columns_add select[name="link_to"]');
 
-                // Only the add modal can create the table it links to (#185).
-                dom.appendHTML('#component_columns_add select[name="link_to"]', `
+                // Both modals can create the table a selection column links to (#185).
+                const new_table_option = `
                     <option value="${NEW_TABLE_VALUE}">
                         ${window.structbxI18n ? window.structbxI18n.t('table.modal_column_new_table_option') : '+ Create a new table...'}
                     </option>
-                `);
+                `;
+                dom.appendHTML('#component_columns_add select[name="link_to"]', new_table_option);
 
                 options.Build_('#component_columns_modify select[name="link_to"]');
+                dom.appendHTML('#component_columns_modify select[name="link_to"]', new_table_option);
                 callback();
             }
             catch(error){
@@ -180,20 +182,32 @@ export class ColumnsController extends BaseController{
                 toggle_new_table_row(target, false);
             }
             toggle_new_table_row(target, dom.value(`${target} select[name=link_to]`) === NEW_TABLE_VALUE);
+            toggle_create_records_row(target, dom.value(`${target} select[name=column_type]`) == ColumnType.Selection);
 
             this.syncAutoManagedRows(target);
         }
 
-        // The "create a new table" choice only exists while adding a column,
-        // because it runs the add-column request afterwards (#185).
+        // The "create a new table" choice creates the linked table before the
+        // column request, so it works while adding and while modifying (#185).
         const toggle_new_table_row = (target, show) => {
             const row = dom.qs(`${target} .new_table_tr`);
             if(!row) return;
             row.classList.toggle('d-none', !show);
         }
 
+        // The intent of creating the missing records only exists for a selection
+        // column, because it writes rows in the linked table.
+        const toggle_create_records_row = (target, show) => {
+            const row = dom.qs(`${target} .create_records_tr`);
+            if(!row) return;
+            row.classList.toggle('d-none', !show);
+        }
+
         dom.bind(document, 'change', '#component_columns_add select[name=link_to]', (e) => {
             toggle_new_table_row('#component_columns_add', e.delegateTarget.value === NEW_TABLE_VALUE);
+        });
+        dom.bind(document, 'change', '#component_columns_modify select[name=link_to]', (e) => {
+            toggle_new_table_row('#component_columns_modify', e.delegateTarget.value === NEW_TABLE_VALUE);
         });
         dom.bind(document, 'change', `#component_columns_add select[name=column_type]`, () => {
             change_column_type('#component_columns_add');
@@ -427,9 +441,9 @@ export class ColumnsController extends BaseController{
     // Creates an empty table and resolves the identifier the API assigned to it.
     // POST /api/tables/add answers only "Ok.", so the identifier is looked up in
     // the freshly read table list (#185).
-    async _createLinkedTable(name){
+    async _createLinkedTable(name, target = '#component_columns_add'){
         const response = await this.table.add(name, '');
-        const result = new ResponseManager(response, '#component_columns_add .notifications', 'target.tables_add');
+        const result = new ResponseManager(response, `${target} .notifications`, 'target.tables_add');
         if(!result.Verify_())
             return null;
 
@@ -537,6 +551,12 @@ export class ColumnsController extends BaseController{
             if(response_data.body.data[0].link_to == "" && link_to_modify)
                 link_to_modify.disabled = true;
 
+            // The intent of creating records is never inherited from a previous
+            // attempt, because it writes rows in another table.
+            const create_records_check = dom.qs('#component_columns_modify input[name="create_records"]');
+            if(create_records_check)
+                create_records_check.checked = false;
+
             wait.Off_();
             dom.removeClass('#component_columns_modify form', 'was-validated');
             showModal('#component_columns_modify');
@@ -570,19 +590,22 @@ export class ColumnsController extends BaseController{
         const options = dom.value('#component_columns_modify textarea[name=options]');
         const link_to = dom.value('#component_columns_modify select[name=link_to]');
 
+        // The user asked for the values that do not name a record to become one.
+        const is_create_records = dom.qs('#component_columns_modify input[name=create_records]')?.checked === true;
+
         // A simple selection keeps its own values, so it must declare at least
         // one option and it never links to a table.
         const is_simple_selection = column_type == ColumnType.SimpleSelection;
         if(is_simple_selection && (options || '').trim() === ""){
             wait.Off_();
-            this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.options_required') : 'You must add at least one option.');
+            this.notification.modify.Show_(window.structbxI18n ? window.structbxI18n.t('columns.options_required') : 'You must add at least one option.');
             return;
         }
 
         // Verify if column type is selection then link_to is required
         if(column_type == ColumnType.Selection && (link_to == null || link_to == "" || link_to == undefined)){
             wait.Off_();
-            this.notification.add.Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_table_required') : 'You must specify the table to link.');
+            this.notification.modify.Show_(window.structbxI18n ? window.structbxI18n.t('columns.link_table_required') : 'You must specify the table to link.');
             return;
         }
 
@@ -594,6 +617,14 @@ export class ColumnsController extends BaseController{
                     window.structbxI18n
                         ? window.structbxI18n.t('columns.type_change_values_lost', {count: response.body.lost_values})
                         : `${response.body.lost_values} existing values could not be converted and were cleared.`
+                );
+            }
+            if(response.body && response.body.created_records !== undefined && response.body.created_records > 0){
+                const table_name = dom.qs('#component_columns_modify select[name="link_to"]')?.selectedOptions?.[0]?.text || '';
+                new Notification('INFO', 8000, '#component_columns_modify .notifications').Show_(
+                    window.structbxI18n
+                        ? window.structbxI18n.t('columns.type_change_records_created', {count: response.body.created_records, table: table_name})
+                        : `${response.body.created_records} records were created in "${table_name}".`
                 );
             }
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_updated') : 'Column updated successfully.');
@@ -608,8 +639,77 @@ export class ColumnsController extends BaseController{
             this.read();
         };
 
-        // Helper to resend the modify request with confirm_data_loss=true
-        const resendWithConfirm = () => {
+        // The confirmations are remembered between attempts: the backend may ask
+        // for them one after the other, and a confirmation that is not resent
+        // would make the dialog appear again forever.
+        const confirmed = {loss: false, create: false};
+
+        // Shows the confirmation modal and runs the callback if the user accepts.
+        const showConfirm = (message, callback) => {
+            let title = window.structbxI18n ? window.structbxI18n.t('base.confirm_title') : 'Confirm';
+            let yesText = window.structbxI18n ? window.structbxI18n.t('base.confirm_continue') : 'Continue';
+            window._confirmCallback = callback;
+            const title_el = dom.qs('#component_confirm_modal .confirm-title-text');
+            if(title_el)
+                title_el.textContent = title;
+            const message_el = dom.qs('#component_confirm_modal .confirm-message');
+            if(message_el)
+                message_el.textContent = message;
+            const yes_el = dom.qs('#component_confirm_modal .confirm-yes-text');
+            if(yes_el)
+                yes_el.textContent = yesText;
+            showModal('#component_confirm_modal');
+        };
+
+        // Name of the linked table as the user sees it, used by the dialogs that
+        // explain what will happen in that table.
+        const linkedTableName = () => {
+            const select = dom.qs('#component_columns_modify select[name="link_to"]');
+            const option = select ? select.selectedOptions[0] : null;
+            return option ? option.text.trim() : '';
+        };
+
+        // Turns the confirmation the backend asked for into a dialog. It returns
+        // true when a dialog was shown, so the caller does not treat the answer
+        // as an error.
+        const handleConfirmation = (response, retry) => {
+            const body = response.body || {};
+            const error_code = body.error_code || '';
+
+            if(error_code.indexOf('create_records_confirm') !== -1)
+            {
+                // Creating rows in another table is not a loss, so it has its own
+                // message with the exact number of records and links.
+                const message = window.structbxI18n
+                    ? window.structbxI18n.t('columns.type_change_create_records_warning', {
+                        create: body.values_to_create, link: body.values_to_link, table: linkedTableName()
+                    })
+                    : `${body.values_to_create} new records will be created in "${linkedTableName()}" and ${body.values_to_link} values will be linked to existing records. Do you want to continue?`;
+                showConfirm(message, () => {
+                    confirmed.create = true;
+                    retry();
+                });
+                return true;
+            }
+
+            if(error_code.indexOf('data_loss_risk') !== -1)
+            {
+                const message = (window.structbxI18n && body.incompatible_rows !== undefined && body.total_rows !== undefined)
+                    ? window.structbxI18n.t('columns.type_change_data_loss_warning', {count: body.incompatible_rows, total: body.total_rows})
+                    : (window.structbxI18n ? window.structbxI18n.t('columns.type_change_data_loss_warning') : 'Changing the column type may cause data loss. Existing data could be truncated or lost. Do you want to continue.');
+                showConfirm(message, () => {
+                    confirmed.loss = true;
+                    retry();
+                });
+                return true;
+            }
+
+            return false;
+        };
+
+        // Sends the modify request. The linked table travels as an identifier, so
+        // a table created from this modal is used on the first attempt.
+        const sendModify = (link_identifier) => {
             let data = new FormData();
             data.append("identifier", identifier);
             data.append("table-identifier", this.getTableIdentifier());
@@ -618,15 +718,26 @@ export class ColumnsController extends BaseController{
             data.append("description", description);
             data.append("required", required);
             data.append("default_value", default_value);
-            data.append("link_to", is_simple_selection ? "" : link_to);
+            data.append("link_to", is_simple_selection ? "" : (link_identifier || ""));
             data.append("multiple", is_simple_selection ? multiple : "");
             data.append("options", is_simple_selection ? options : "");
-            data.append("confirm_data_loss", "1");
+            // Creating the records is only accepted when the user asked for it,
+            // so an untouched checkbox never writes rows in the linked table.
+            if(is_create_records && !is_simple_selection)
+                data.append("create_records", "1");
+            if(confirmed.loss)
+                data.append("confirm_data_loss", "1");
+            if(confirmed.create)
+                data.append("confirm_create_records", "1");
 
             let new_wait = new ElementState('#component_columns_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
             new Request("/api/tables/columns/modify", "PUT", data, false).Exec_().then((response_data2) => {
                 new_wait.Off_();
+
+                if(handleConfirmation(response_data2, () => sendModify(link_identifier)))
+                    return;
+
                 const result = new ResponseManager(response_data2, '#component_columns_modify .notifications', 'target.columns_modify');
                 if(!result.Verify_())
                     return;
@@ -635,43 +746,30 @@ export class ColumnsController extends BaseController{
             });
         };
 
-        // Request
-        this.tableColumn.modify(identifier, this.getTableIdentifier(), column_name, column_type, description, required, default_value, is_simple_selection ? "" : link_to, is_simple_selection ? multiple : "", is_simple_selection ? options : "").then((response_data) =>{
-            wait.Off_();
-
-            // Issue #1: Handle data loss warning from backend
-            if(response_data.body && response_data.body.error_code && response_data.body.error_code.indexOf('data_loss_risk') !== -1)
-            {
-                // The backend reports how many values would be cleared, so the
-                // dialog shows the real cost of the change instead of a guess.
-                const lost_count = response_data.body.incompatible_rows;
-                const total_count = response_data.body.total_rows;
-                let title = window.structbxI18n ? window.structbxI18n.t('base.confirm_title') : 'Confirm';
-                let message = (window.structbxI18n && lost_count !== undefined && total_count !== undefined)
-                    ? window.structbxI18n.t('columns.type_change_data_loss_warning', {count: lost_count, total: total_count})
-                    : (window.structbxI18n ? window.structbxI18n.t('columns.type_change_data_loss_warning') : 'Changing the column type may cause data loss. Existing data could be truncated or lost. Do you want to continue.');
-                let yesText = window.structbxI18n ? window.structbxI18n.t('base.confirm_continue') : 'Continue';
-                window._confirmCallback = resendWithConfirm;
-                const title_el = dom.qs('#component_confirm_modal .confirm-title-text');
-                if(title_el)
-                    title_el.textContent = title;
-                const message_el = dom.qs('#component_confirm_modal .confirm-message');
-                if(message_el)
-                    message_el.textContent = message;
-                const yes_el = dom.qs('#component_confirm_modal .confirm-yes-text');
-                if(yes_el)
-                    yes_el.textContent = yesText;
-                showModal('#component_confirm_modal');
+        // The linked table can be created from this modal too, so the column is
+        // saved only after the table exists (#185).
+        if(column_type == ColumnType.Selection && link_to == NEW_TABLE_VALUE){
+            const new_table_name = (dom.value('#component_columns_modify input[name=new_table_name]') || '').trim();
+            if(new_table_name.length < 3){
+                wait.Off_();
+                this.notification.modify.Show_(window.structbxI18n ? window.structbxI18n.t('columns.new_table_name_required') : 'The new table name must be at least 3 characters.');
                 return;
             }
 
-            // Manage response
-            const result = new ResponseManager(response_data, '#component_columns_modify .notifications', 'target.columns_modify');
-            if(!result.Verify_())
-                return;
+            this._createLinkedTable(new_table_name, '#component_columns_modify').then((new_identifier) => {
+                if(!new_identifier){
+                    wait.Off_();
+                    this.notification.modify.Show_(window.structbxI18n ? window.structbxI18n.t('columns.new_table_failed') : 'The new table could not be created.');
+                    return;
+                }
+                this._reloadLinkOptions();
+                sendModify(new_identifier);
+            });
+            return;
+        }
 
-            handleModifySuccess(response_data);
-        });
+        // Request
+        sendModify(link_to);
     }
 
     preDelete()

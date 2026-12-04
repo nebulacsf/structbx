@@ -45,7 +45,7 @@ float& Field::Float_()
 {
     if(!value_->TypeIsIqual_(Tools::DValue::Type::kFloat))
     {
-        throw std::runtime_error("Error on field.cpp on Float_(): The data type to be obtained does not match the current data type.");
+        throw std::runtime_error("Error on field.cpp on Float_(): the field does not hold a float.");
     }
 
     return value_->Float_();
@@ -55,7 +55,7 @@ bool& Field::Bool_()
 {
     if(!value_->TypeIsIqual_(Tools::DValue::Type::kBoolean))
     {
-        throw std::runtime_error("Error on field.cpp on String_(): The data type to be obtained does not match the current data type.");
+        throw std::runtime_error("Error on field.cpp on Bool_(): the field does not hold a boolean.");
     }
 
     return value_->Bool_();
@@ -65,7 +65,7 @@ int& Field::Int_()
 {
     if(!value_->TypeIsIqual_(Tools::DValue::Type::kInteger))
     {
-        throw std::runtime_error("Error on field.cpp on String_(): The data type to be obtained does not match the current data type.");
+        throw std::runtime_error("Error on field.cpp on Int_(): the field does not hold an integer.");
     }
 
     return value_->Int_();

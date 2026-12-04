@@ -921,6 +921,22 @@ export const uiTexts = {
         en: "${count} existing values could not be converted and were cleared.",
         es: "${count} valores existentes no se pudieron convertir y fueron borrados."
     },
+    "columns.type_change_create_records_warning": {
+        en: "${create} new records will be created in \"${table}\" and ${link} values will be linked to existing records. Do you want to continue?",
+        es: "Se crearán ${create} registros nuevos en \"${table}\" y se enlazarán ${link} valores con registros existentes. ¿Desea continuar?"
+    },
+    "columns.type_change_records_created": {
+        en: "${count} records were created in \"${table}\".",
+        es: "Se crearon ${count} registros en \"${table}\"."
+    },
+    "columns.create_records_intent": {
+        en: "Create missing records",
+        es: "Crear registros faltantes"
+    },
+    "columns.create_records_hint": {
+        en: "Values that do not match a record of the linked table will be created there.",
+        es: "Los valores que no coincidan con un registro de la tabla enlazada se crearán en ella."
+    },
     "columns.type_change_filters_warning": {
         en: "Some filters on this column may have been deactivated due to the type change.",
         es: "Algunos filtros en esta columna pueden haber sido desactivados debido al cambio de tipo."

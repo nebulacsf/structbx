@@ -474,6 +474,24 @@
                                                         </select>
                                                     </td>
                                                 </tr>
+                                                <!-- New table created from this selection column -->
+                                                <tr class="new_table_tr d-none">
+                                                    <th scope="row" data-i18n="table.modal_column_new_table">New table name</th>
+                                                    <td>
+                                                        <input type="text" class="form-control" name="new_table_name" placeholder="New table name" data-i18n-placeholder="table.modal_column_new_table">
+                                                        <small class="text-muted" data-i18n="table.modal_column_new_table_hint">A table with this name and a default column will be created.</small>
+                                                    </td>
+                                                </tr>
+                                                <!-- Values that do not name a record can become a new one -->
+                                                <tr class="create_records_tr d-none">
+                                                    <th scope="row" data-i18n="columns.create_records_intent">Create missing records</th>
+                                                    <td>
+                                                        <div class="form-check">
+                                                            <input class="form-check-input" type="checkbox" id="component_columns_modify_create_records" name="create_records" value="1">
+                                                            <label class="form-check-label" for="component_columns_modify_create_records" data-i18n="columns.create_records_hint">Values that do not match a record of the linked table will be created there.</label>
+                                                        </div>
+                                                    </td>
+                                                </tr>
                                                 <!-- Options of a simple-selection column -->
                                                 <tr class="options_tr d-none">
                                                     <th scope="row" data-i18n="columns.options">Options</th>

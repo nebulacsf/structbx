@@ -1,4 +1,6 @@
 
+#include <cstdlib>
+
 #include "controllers/tables/tables.h"
 #include "controllers/tables/column_types.h"
 #include "functions/action.h"
@@ -70,12 +72,29 @@ Tables::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(fun
                 return;
             }
 
-            // Get results
+            // Get results. The driver may report the count as an integer, a
+            // float or a text, so the type is checked instead of assumed.
             auto total = action2.get_results()->First_();
             if(total->IsNull_())
                 continue;
 
-            row->AddField_("total", Tools::DValue::Ptr(new Tools::DValue(total->Int_())));
+            long total_records = 0;
+            switch(total->get_value()->get_type())
+            {
+                case Tools::DValue::Type::kInteger:
+                    total_records = total->Int_();
+                    break;
+                case Tools::DValue::Type::kFloat:
+                    total_records = static_cast<long>(total->Float_());
+                    break;
+                case Tools::DValue::Type::kString:
+                    total_records = std::strtol(total->ToString_().c_str(), nullptr, 10);
+                    break;
+                default:
+                    break;
+            }
+
+            row->AddField_("total", Tools::DValue::Ptr(new Tools::DValue(static_cast<int>(total_records))));
         }
 
         // JSON Results

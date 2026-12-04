@@ -217,6 +217,22 @@ export const errorCodes = {
         en: "The column type could not be changed. The original data was kept unchanged.",
         es: "No se pudo cambiar el tipo de columna. Los datos originales se conservaron sin cambios."
     },
+    "columns.cpp:modifyColumn:validate_link:link_table_missing": {
+        en: "A selection column must link to a table to hold references.",
+        es: "Una columna de selección debe enlazar a una tabla para contener referencias."
+    },
+    "columns.cpp:modifyColumn:validate_link:linked_table_without_display": {
+        en: "The linked table has no column that can show its records. Add a column to that table first.",
+        es: "La tabla enlazada no tiene ninguna columna para mostrar sus registros. Agregue primero una columna a esa tabla."
+    },
+    "columns.cpp:modifyColumn:validate_type_change:create_records_confirm": {
+        en: "The change would create ${values_to_create} records in the linked table and link ${values_to_link} existing values. Send the request again with confirm_create_records=true to proceed.",
+        es: "El cambio crearía ${values_to_create} registros en la tabla enlazada y enlazaría ${values_to_link} valores existentes. Envíe la solicitud nuevamente con confirm_create_records=true para continuar."
+    },
+    "columns.cpp:modifyColumn:execute_type_change:create_records_failed": {
+        en: "The records needed by the linked column could not be created. Nothing was changed.",
+        es: "No se pudieron crear los registros necesarios para la columna enlazada. No se cambió nada."
+    },
     "columns.cpp:modifyColumn:validate_default:incompatible_with_type": {
         en: "The default value is not compatible with the column type.",
         es: "El valor por defecto no es compatible con el tipo de columna."

@@ -20,7 +20,7 @@ export class TableColumn{
         data.append("options", options);
         return await new Request("/api/tables/columns/add", "POST", data, false).Exec_();
     }
-    async modify(identifier, table_identifier, name, column_type, description, required, default_value, link_to, multiple = "", options = ""){
+    async modify(identifier, table_identifier, name, column_type, description, required, default_value, link_to, multiple = "", options = "", create_records = false){
         let data = new FormData();
         data.append("identifier", identifier);
         data.append("table-identifier", table_identifier);
@@ -32,6 +32,8 @@ export class TableColumn{
         data.append("link_to", link_to);
         data.append("multiple", multiple);
         data.append("options", options);
+        if(create_records)
+            data.append("create_records", "1");
         return await new Request("/api/tables/columns/modify", "PUT", data, false).Exec_();
     }
     async modifyVisible(identifier, view_identifier, visible){

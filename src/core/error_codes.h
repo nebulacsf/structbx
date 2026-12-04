@@ -116,6 +116,10 @@
 #define ERR_COL_DEFAULT_NOT_IN_OPTIONS ERR_CODE("columns.cpp", "validateColumn", "validate_options", "default_not_in_options")
 #define ERR_COL_REQUIRED_WOULD_LOSE_DATA ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "required_would_lose_data")
 #define ERR_COL_TYPE_MIGRATION_FAIL ERR_CODE("columns.cpp", "modifyColumn", "execute_type_change", "migration_failed")
+#define ERR_COL_LINK_TABLE_MISSING ERR_CODE("columns.cpp", "modifyColumn", "validate_link", "link_table_missing")
+#define ERR_COL_LINK_NO_DISPLAY ERR_CODE("columns.cpp", "modifyColumn", "validate_link", "linked_table_without_display")
+#define ERR_COL_CREATE_RECORDS_CONFIRM ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "create_records_confirm")
+#define ERR_COL_CREATE_RECORDS_FAIL ERR_CODE("columns.cpp", "modifyColumn", "execute_type_change", "create_records_failed")
 
 // Views controller
 #define ERR_VIEW_TABLE_ID_EMPTY ERR_CODE("views.cpp", "readViews", "validate_input", "table_id_empty")

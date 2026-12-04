@@ -1,5 +1,6 @@
 
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -135,6 +136,36 @@ namespace
         return escaped;
     }
 
+    // Reads a counter of a query without depending on the type the driver
+    // reports. SUM() answers DECIMAL, which arrives as a float, and any other
+    // aggregate of the future could arrive as text: a count is always a whole
+    // number, so a float is truncated instead of throwing.
+    long ReadCounter_(StructBX::Query::Row::Ptr row, const std::string& column_name)
+    {
+        if(!row)
+            return 0;
+
+        auto field = row->ExtractField_(column_name);
+        if(!field || field->IsNull_())
+            return 0;
+
+        auto value = field->get_value();
+        if(!value)
+            return 0;
+
+        switch(value->get_type())
+        {
+            case Tools::DValue::Type::kInteger:
+                return value->Int_();
+            case Tools::DValue::Type::kFloat:
+                return static_cast<long>(value->Float_());
+            case Tools::DValue::Type::kString:
+                return std::strtol(value->ToString_().c_str(), nullptr, 10);
+            default:
+                return 0;
+        }
+    }
+
     // How a stored value becomes a value of the target type. The guard is the
     // single source of truth of the migration: a value that does not satisfy it
     // cannot be represented exactly by the new type, so it is cleared instead of
@@ -147,13 +178,62 @@ namespace
 
         // Expression that produces the converted value of a row.
         std::string value = "";
+
+        // A reference guard resolves an identifier instead of casting a value,
+        // so the column always has to be copied through a temporary column: a
+        // plain CHANGE COLUMN would keep the old text.
+        bool resolves_reference = false;
+
+        // Display column of the linked table. It is where a plain text value is
+        // stored when the migration has to create the missing records.
+        std::string display_column = "";
+
+        // Table the reference points to, and the column that holds its labels.
+        std::string link_to = "";
+
+        // A missing record of the linked table can be created, so an unknown
+        // text value becomes a new record instead of a cleared value.
+        bool can_materialize = false;
+
+        // Set when the conversion cannot be built at all.
+        std::string error = "";
+        std::string error_code = "";
     };
+
+    // Identifier of the column a table shows as its display column, falling back
+    // to its first column when the table has no display column set.
+    std::string ResolveDisplayColumn_(const std::string& link_to)
+    {
+        if(link_to.empty())
+            return "";
+
+        StructBX::Functions::Action action("resolve_linked_display_column");
+        action.set_suppress_debug(true);
+        action.set_sql_code(
+            "SELECT COALESCE(tc.identifier, "
+            "  (SELECT identifier FROM tables_columns WHERE id_table = t.identifier LIMIT 1)) AS identifier "
+            "FROM tables t "
+            "LEFT JOIN tables_columns tc ON tc.identifier = t.id_column_display "
+            "WHERE t.identifier = ?"
+        );
+        action.AddParameter_("link_to", link_to, false);
+        if(!action.Work_() || action.get_results()->size() < 1)
+            return "";
+
+        auto identifier = action.get_results()->begin()->get()->ExtractField_("identifier");
+        if(identifier->IsNull_())
+            return "";
+
+        return identifier->ToString_();
+    }
 
     ColumnConversion_ BuildColumnConversion_(
         const std::string& column,
         const std::string& new_type,
         const std::string& multiple,
-        const std::vector<std::string>& options
+        const std::vector<std::string>& options,
+        const std::string& database_id,
+        const std::string& link_to
     )
     {
         const std::string stored = "`" + column + "`";
@@ -162,12 +242,29 @@ namespace
         ColumnConversion_ conversion;
         conversion.value = as_text;
 
-        // The lossless targets (text, long text, file, image, user and
-        // current-user) keep every value: only the fixed length targets need a
-        // length guard, because VARCHAR (500) cannot hold a longer value.
-        if(new_type == ColumnType::Text || new_type == ColumnType::User || new_type == ColumnType::CurrentUser)
+        // The lossless targets keep every value: only the fixed length targets
+        // need a length guard, because VARCHAR (500) cannot hold a longer value.
+        if(new_type == ColumnType::Text)
         {
             conversion.guard = "CHAR_LENGTH(" + as_text + ") <= 500";
+        }
+        else if(new_type == ColumnType::LongText || new_type == ColumnType::File || new_type == ColumnType::Image)
+        {
+            // A TEXT column holds any stored value, so nothing is cleared.
+            conversion.guard = "1";
+        }
+        else if(new_type == ColumnType::User || new_type == ColumnType::CurrentUser)
+        {
+            // A user column holds the identifier of a row of users, so a text
+            // value is only kept when it names a real user, either by identifier
+            // or by username. Anything else would render as an empty cell.
+            conversion.resolves_reference = true;
+            conversion.guard =
+                "EXISTS (SELECT 1 FROM users us WHERE us.identifier = " + as_text +
+                " OR us.username = " + as_text + ")";
+            conversion.value =
+                "COALESCE((SELECT MIN(us.identifier) FROM users us WHERE us.identifier = " + as_text + "), "
+                "(SELECT MIN(us.identifier) FROM users us WHERE us.username = " + as_text + "))";
         }
         else if(new_type == ColumnType::IntNumber)
         {
@@ -207,8 +304,37 @@ namespace
         }
         else if(new_type == ColumnType::Selection)
         {
-            // A linked value is a single short identifier.
-            conversion.guard = "CHAR_LENGTH(" + as_text + ") <= 20";
+            // A selection column holds the identifier of a row of the linked
+            // table. A plain text value is only kept when it already names a row
+            // of that table, either by identifier or by its display value;
+            // anything else would render as an empty cell.
+            if(link_to.empty())
+            {
+                conversion.error = "The column must link to a table to hold references.";
+                conversion.error_code = ERR_COL_LINK_TABLE_MISSING;
+                return conversion;
+            }
+
+            conversion.link_to = link_to;
+            conversion.display_column = ResolveDisplayColumn_(link_to);
+            if(conversion.display_column.empty())
+            {
+                conversion.error = "The linked table has no column to show its records.";
+                conversion.error_code = ERR_COL_LINK_NO_DISPLAY;
+                return conversion;
+            }
+
+            const std::string linked = "`" + database_id + "`.`" + link_to + "`";
+            const std::string display = "`" + conversion.display_column + "`";
+
+            conversion.resolves_reference = true;
+            conversion.can_materialize = true;
+            conversion.guard =
+                "EXISTS (SELECT 1 FROM " + linked + " lk WHERE lk.identifier = " + as_text +
+                " OR lk." + display + " = " + as_text + ")";
+            conversion.value =
+                "COALESCE((SELECT MIN(lk.identifier) FROM " + linked + " lk WHERE lk.identifier = " + as_text + "), "
+                "(SELECT MIN(lk.identifier) FROM " + linked + " lk WHERE lk." + display + " = " + as_text + "))";
         }
         else if(new_type == ColumnType::SimpleSelection)
         {
@@ -610,6 +736,12 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
         auto current_multiple_field = action1->get_results()->begin()->get()->ExtractField_("multiple");
         const std::string current_multiple = current_multiple_field->IsNull_() ? "0" : current_multiple_field->ToString_();
 
+        // The linked table is part of the change: pointing a selection column to
+        // another table keeps identifiers that belong to the previous one, so it
+        // has to go through the same migration as a type change.
+        auto current_link_field = action1->get_results()->begin()->get()->ExtractField_("link_to");
+        const std::string current_link = current_link_field->IsNull_() ? "" : current_link_field->ToString_();
+
         // Get new column type and default value
         auto new_default_value = self.GetParameter_("default_value");
         auto new_column_type = self.GetParameter_("column_type");
@@ -673,11 +805,27 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
         // the real cost of the change is visible instead of a generic warning.
         long lost_values = 0;
 
-        // if column type, default value or multiple flag changes, alter table
+        // Number of records added to the linked table, reported to the client
+        // because the change created rows outside this table.
+        long created_records = 0;
+
+        // The linked table sent by the client, or the stored one when the request
+        // does not carry a link (a simple selection never has one).
+        auto new_link_param = self.GetParameter_("link_to");
+        std::string new_link = current_link;
+        if(new_column_type->get()->ToString_() == ColumnType::SimpleSelection)
+            new_link = "";
+        else if(new_link_param != self.get_parameters().end()
+            && !new_link_param->get()->get_value()->TypeIsIqual_(Tools::DValue::Type::kEmpty))
+            new_link = new_link_param->get()->ToString_();
+
+        // if column type, default value, multiple flag or linked table changes,
+        // alter table
         if(
             column_type->ToString_() != new_column_type->get()->ToString_()
             || default_value->ToString_() != new_default_value->get()->ToString_()
             || current_multiple != new_multiple
+            || current_link != new_link
         )
         {
             // Setup column variables
@@ -736,16 +884,51 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                 // the preview and the migration can never disagree.
                 const std::string new_type = new_column_type->get()->ToString_();
                 const std::string stored = "`" + column + "`";
-                const auto conversion = BuildColumnConversion_(column, new_type, new_multiple, options_variables.options);
+                const std::string as_text = "CAST(" + stored + " AS CHAR)";
+                auto conversion = BuildColumnConversion_(
+                    column, new_type, new_multiple, options_variables.options, database_id, new_link
+                );
+                if(!conversion.error.empty())
+                {
+                    self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, conversion.error, conversion.error_code);
+                    return;
+                }
 
-                // Pre-flight: how many rows exist and how many of their values
-                // cannot be represented by the new type. A NULL is not a
-                // casualty, it is already empty and it stays empty.
+                // Creating the missing records is an intent of the user, not a
+                // consequence of the type change: without it an unknown value is
+                // cleared instead of turning into a record.
+                auto create_intent_param = self.GetParameter_("create_records");
+                if(create_intent_param == self.get_parameters().end()
+                    || create_intent_param->get()->ToString_() != "1")
+                    conversion.can_materialize = false;
+
+                // A value that does not name a record yet can become one: when
+                // the migration may create the missing records, only a blank, an
+                // oversized or an identifier shaped value stays a casualty. An
+                // identifier shaped value is what a re-pointed column holds, and
+                // turning it into a label would create meaningless records.
+                std::string creatable = "0";
+                if(conversion.can_materialize)
+                {
+                    creatable =
+                        "(" + as_text + " <> '' AND CHAR_LENGTH(" + as_text + ") <= 500 "
+                        "AND NOT (" + as_text + " REGEXP '^[A-Za-z0-9]{20}$'))";
+                }
+
+                // Pre-flight: how many rows exist, how many of their values
+                // cannot be represented by the new type, how many already name a
+                // record and how many need a new one. A NULL is not a casualty,
+                // it is already empty and it stays empty.
+                // SUM() answers DECIMAL, so the aggregate is cast to SIGNED to
+                // arrive as a plain integer: a DECIMAL has no exact counterpart
+                // in the value reader and would be rejected as a casualty count.
                 auto action_preflight = self.AddAction_("count_incompatible_values");
                 action_preflight->set_suppress_debug(true);
                 action_preflight->set_sql_code(
                     std::string("SELECT COUNT(1) AS total_rows, ") +
-                    "COALESCE(SUM(CASE WHEN " + stored + " IS NOT NULL AND NOT (" + conversion.guard + ") THEN 1 ELSE 0 END), 0) AS incompatible_rows " +
+                    "CAST(COALESCE(SUM(CASE WHEN " + stored + " IS NOT NULL AND NOT (" + conversion.guard + ") AND NOT " + creatable + " THEN 1 ELSE 0 END), 0) AS SIGNED) AS incompatible_rows, " +
+                    "COUNT(DISTINCT CASE WHEN " + stored + " IS NOT NULL AND (" + conversion.guard + ") THEN " + as_text + " END) AS values_to_link, " +
+                    "COUNT(DISTINCT CASE WHEN " + stored + " IS NOT NULL AND NOT (" + conversion.guard + ") AND " + creatable + " THEN " + as_text + " END) AS values_to_create " +
                     "FROM `" + database_id + "`.`" + table_id + "`"
                 );
                 if(!action_preflight->Work_())
@@ -756,16 +939,15 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
 
                 long total_rows = 0;
                 long incompatible_rows = 0;
+                long values_to_link = 0;
+                long values_to_create = 0;
                 if(!action_preflight->get_results()->empty())
                 {
                     auto preflight_row = action_preflight->get_results()->front();
-                    auto total_field = preflight_row->ExtractField_("total_rows");
-                    if(total_field && !total_field->IsNull_())
-                        total_rows = total_field->Int_();
-
-                    auto incompatible_field = preflight_row->ExtractField_("incompatible_rows");
-                    if(incompatible_field && !incompatible_field->IsNull_())
-                        incompatible_rows = incompatible_field->Int_();
+                    total_rows = ReadCounter_(preflight_row, "total_rows");
+                    incompatible_rows = ReadCounter_(preflight_row, "incompatible_rows");
+                    values_to_link = ReadCounter_(preflight_row, "values_to_link");
+                    values_to_create = ReadCounter_(preflight_row, "values_to_create");
                 }
 
                 // Check if user confirmed data loss
@@ -775,6 +957,33 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                 {
                     auto val = confirm_loss_param->get()->ToString_();
                     confirm_loss = (val == "1" || val == "true");
+                }
+
+                // Creating the missing records is a different operation than
+                // clearing values, so it has its own confirmation: it writes rows
+                // into another table instead of discarding data.
+                auto confirm_create_param = self.GetParameter_("confirm_create_records");
+                bool confirm_create = false;
+                if(confirm_create_param != self.get_parameters().end())
+                {
+                    auto val = confirm_create_param->get()->ToString_();
+                    confirm_create = (val == "1" || val == "true");
+                }
+
+                if(values_to_create > 0 && !confirm_create)
+                {
+                    auto json_result = JSON::Object::Ptr(new JSON::Object());
+                    json_result->set("values_to_create", static_cast<int>(values_to_create));
+                    json_result->set("values_to_link", static_cast<int>(values_to_link));
+                    json_result->set("total_rows", static_cast<int>(total_rows));
+                    self.CompoundFillResponse_(
+                        HTTP::Status::kHTTP_BAD_REQUEST,
+                        json_result,
+                        "The change would create " + std::to_string(values_to_create) +
+                        " records in the linked table. Set confirm_create_records=true to proceed.",
+                        ERR_COL_CREATE_RECORDS_CONFIRM
+                    );
+                    return;
                 }
 
                 // A required column cannot absorb casualties: the cleared values
@@ -829,8 +1038,10 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                         return;
                     }
 
-                    auto null_result = null_count->get_results()->First_();
-                    if(!null_result->IsNull_() && null_result->Int_() > 0)
+                    if(
+                        !null_count->get_results()->empty()
+                        && ReadCounter_(null_count->get_results()->front(), "cnt") > 0
+                    )
                     {
                         self.JSONResponse_(
                             HTTP::Status::kHTTP_BAD_REQUEST,
@@ -841,7 +1052,39 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                     }
                 }
 
-                if(incompatible_rows == 0)
+                // Records of the linked table created by this migration. Anything
+                // that fails later deletes exactly these, never a record matched
+                // by its label, so the rollback cannot touch foreign data.
+                std::vector<std::string> created_identifiers;
+                auto rollback_created_records = [&self, &created_identifiers, &new_link]()
+                {
+                    const std::size_t batch = 200;
+                    for(std::size_t start = 0; start < created_identifiers.size(); start += batch)
+                    {
+                        std::string id_list;
+                        const std::size_t end = std::min(start + batch, created_identifiers.size());
+                        for(std::size_t i = start; i < end; ++i)
+                        {
+                            if(i > start)
+                                id_list += ",";
+
+                            id_list += "'" + created_identifiers[i] + "'";
+                        }
+
+                        auto cleanup = self.AddAction_("rollback_created_records");
+                        cleanup->set_suppress_debug(true);
+                        cleanup->set_sql_code("DELETE FROM " + new_link + " WHERE identifier IN (" + id_list + ")");
+                        cleanup->Work_();
+                    }
+                };
+
+                // A reference column cannot be filled by a plain CHANGE COLUMN,
+                // because the stored text has to be resolved to an identifier. It
+                // always goes through the temporary column, even when every value
+                // already names a record.
+                const bool needs_migration = incompatible_rows > 0 || conversion.resolves_reference;
+
+                if(!needs_migration)
                 {
                     // Every stored value satisfies the guard, so the single atomic
                     // CHANGE COLUMN cannot hit a conversion error under strict mode
@@ -897,6 +1140,93 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                         return;
                     }
 
+                    // A text value that does not name any record of the linked
+                    // table becomes a new record, so the column points at it
+                    // instead of losing the value. The records are created before
+                    // the copy, so the guard below resolves them like any other.
+                    if(conversion.can_materialize && values_to_create > 0)
+                    {
+                        const std::string linked_table = "`" + database_id + "`.`" + new_link + "`";
+                        const std::string display = "`" + conversion.display_column + "`";
+
+                        auto action_pending = self.AddAction_("read_values_to_create");
+                        action_pending->set_suppress_debug(true);
+                        action_pending->set_sql_code(
+                            "SELECT DISTINCT " + as_text + " AS value FROM `" + database_id + "`.`" + table_id + "` " +
+                            "WHERE " + stored + " IS NOT NULL AND NOT (" + conversion.guard + ") AND " + creatable
+                        );
+                        if(!action_pending->Work_())
+                        {
+                            auto action_rollback = self.AddAction_("rollback_type_change_column");
+                            action_rollback->set_suppress_debug(true);
+                            action_rollback->set_sql_code(alter_prefix + "DROP COLUMN `" + temp_column + "`");
+                            action_rollback->Work_();
+
+                            self.JSONResponse_(
+                                HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                                "The values of the column could not be read to create the missing records.",
+                                ERR_COL_CREATE_RECORDS_FAIL
+                            );
+                            return;
+                        }
+
+                        std::vector<std::string> pending_values;
+                        for(auto& row : *action_pending->get_results())
+                        {
+                            auto value = row->ExtractField_("value");
+                            if(value && !value->IsNull_())
+                                pending_values.push_back(value->ToString_());
+                        }
+
+                        // Batched insert: one statement per couple of hundred
+                        // records instead of one round trip per value.
+                        Tools::RandomGenerator generator;
+                        const std::size_t batch_size = 200;
+                        bool insert_failed = false;
+                        for(std::size_t start = 0; start < pending_values.size() && !insert_failed; start += batch_size)
+                        {
+                            std::string values_sql = "";
+                            const std::size_t end = std::min(start + batch_size, pending_values.size());
+                            for(std::size_t i = start; i < end; ++i)
+                            {
+                                auto identifier = generator.GenerateAlphanumericID_(20);
+                                created_identifiers.push_back(identifier);
+
+                                if(!values_sql.empty())
+                                    values_sql += ",";
+
+                                values_sql += "('" + identifier + "','" + EscapeSqlLiteral_(pending_values[i]) + "')";
+                            }
+
+                            auto action_insert = self.AddAction_("create_records_for_type_change");
+                            action_insert->set_suppress_debug(true);
+                            action_insert->set_sql_code(
+                                "INSERT INTO " + linked_table + " (identifier, " + display + ") VALUES " + values_sql
+                            );
+                            if(!action_insert->Work_())
+                                insert_failed = true;
+                        }
+
+                        if(insert_failed)
+                        {
+                            auto action_rollback = self.AddAction_("rollback_type_change_column");
+                            action_rollback->set_suppress_debug(true);
+                            action_rollback->set_sql_code(alter_prefix + "DROP COLUMN `" + temp_column + "`");
+                            action_rollback->Work_();
+
+                            rollback_created_records();
+
+                            self.JSONResponse_(
+                                HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
+                                "The records needed by the linked column could not be created. Nothing was changed.",
+                                ERR_COL_CREATE_RECORDS_FAIL
+                            );
+                            return;
+                        }
+
+                        created_records = static_cast<long>(created_identifiers.size());
+                    }
+
                     // Copy every value through the same guarded expression used by
                     // the preview: a value that cannot be represented exactly is
                     // left NULL instead of being truncated.
@@ -913,6 +1243,7 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                         action_rollback->set_suppress_debug(true);
                         action_rollback->set_sql_code(alter_prefix + "DROP COLUMN `" + temp_column + "`");
                         action_rollback->Work_();
+                        rollback_created_records();
 
                         self.JSONResponse_(
                             HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
@@ -930,12 +1261,8 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                         "SELECT COUNT(1) AS cnt FROM `" + database_id + "`.`" + table_id + "` " +
                         "WHERE `" + temp_column + "` IS NULL AND " + stored + " IS NOT NULL"
                     );
-                    if(action_count_lost->Work_())
-                    {
-                        auto lost_result = action_count_lost->get_results()->First_();
-                        if(!lost_result->IsNull_())
-                            lost_values = lost_result->Int_();
-                    }
+                    if(action_count_lost->Work_() && !action_count_lost->get_results()->empty())
+                        lost_values = ReadCounter_(action_count_lost->get_results()->front(), "cnt");
 
                     // One statement for the swap: there is no window in which the
                     // column does not exist, and the identifier is preserved so
@@ -953,6 +1280,7 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
                         action_rollback->set_suppress_debug(true);
                         action_rollback->set_sql_code(alter_prefix + "DROP COLUMN `" + temp_column + "`");
                         action_rollback->Work_();
+                        rollback_created_records();
 
                         self.JSONResponse_(
                             HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR,
@@ -1030,12 +1358,13 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
             return;
         }
 
-        // The migration reports how many values were cleared, so the user sees
-        // the exact cost of the type change.
-        if(lost_values > 0)
+        // The migration reports what it did outside the column: the values it
+        // had to clear and the records it added to the linked table.
+        if(lost_values > 0 || created_records > 0)
         {
             auto json_result = JSON::Object::Ptr(new JSON::Object());
             json_result->set("lost_values", static_cast<int>(lost_values));
+            json_result->set("created_records", static_cast<int>(created_records));
             self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json_result, "OK.");
             return;
         }
