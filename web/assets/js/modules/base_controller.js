@@ -13,6 +13,7 @@ import { DatabaseUser } from '../models/DatabaseUser.js';
 import { Table } from '../models/Table.js';
 import { Favorite } from '../models/Favorite.js';
 import { getUrlSearchParam } from '../core/utils.js';
+import { getActiveView } from '../core/view_context.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
@@ -825,8 +826,10 @@ export class BaseController {
     }
 
     getViewIdentifier(){
-        const view_identifier = getUrlSearchParam('v');
-        if(view_identifier == undefined){
+        // The URL parameter is written once the views controller resolves the
+        // active view, so the context covers the requests made before that.
+        const view_identifier = getUrlSearchParam('v') || getActiveView();
+        if(view_identifier == undefined || view_identifier == ''){
             new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
             window.location.href = "/";
             return;

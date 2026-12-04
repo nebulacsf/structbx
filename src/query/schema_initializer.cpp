@@ -119,6 +119,7 @@ ENGINE = InnoDB;)",
   `created_at` DATETIME NOT NULL DEFAULT current_timestamp() ,
   `id_database` VARCHAR(20) NOT NULL,
   `id_column_display` VARCHAR(20) NULL DEFAULT NULL ,
+  `id_view_default` VARCHAR(20) NULL DEFAULT NULL ,
    PRIMARY KEY (`id`),
   CONSTRAINT `UQ_tables_identifier` UNIQUE (`identifier`)
   CONSTRAINT `UQ_tables_id_column_display` UNIQUE (`id_column_display`)
@@ -422,7 +423,15 @@ ENGINE = InnoDB;)"
 
         {"007_add_tables_columns_options_fk",
          "Link the simple-selection options to their column, so deleting a column deletes its options.",
-         "ALTER TABLE `tables_columns_options` ADD CONSTRAINT `FK_tables_columns_options_id_column` FOREIGN KEY (`id_column`) REFERENCES `tables_columns` (`identifier`) ON DELETE CASCADE ON UPDATE CASCADE"}
+         "ALTER TABLE `tables_columns_options` ADD CONSTRAINT `FK_tables_columns_options_id_column` FOREIGN KEY (`id_column`) REFERENCES `tables_columns` (`identifier`) ON DELETE CASCADE ON UPDATE CASCADE"},
+
+        {"008_add_tables_id_view_default_column",
+         "Add the per-table default view pointer, so a table can open its main view instead of relying on the URL or the first view found.",
+         "ALTER TABLE `tables` ADD COLUMN `id_view_default` VARCHAR(20) NULL DEFAULT NULL"},
+
+        {"009_add_views_default_endpoint",
+         "Register the endpoint that marks the default view of a table on existing installations, because the seed data only runs on a fresh database.",
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/views/default', 'Views: Default', 'PUT')"}
     };
 
     const std::string kSeedEndpoints = R"(INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES
@@ -490,6 +499,7 @@ ENGINE = InnoDB;)"
 ('/api/tables/views/modify', 'Views: Modify', 'PUT'),
 ('/api/tables/views/delete', 'Views: Delete', 'DEL'),
 ('/api/tables/views/read/identifier', 'Views: Read (1)', 'GET'),
+('/api/tables/views/default', 'Views: Default', 'PUT'),
 ('/api/databases/users/current/read', 'Databases: Users: Current: Read', 'GET'),
 ('/api/forms/columns/read', 'Forms: Columns: Read', 'GET'),
 ('/api/tables/permissions/current/read', 'Tables: Permissions: Current: Read', 'GET'),

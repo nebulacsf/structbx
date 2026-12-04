@@ -213,6 +213,14 @@ export const errorCodes = {
         en: "Cannot delete the last view. A table must have at least one view.",
         es: "No se puede eliminar la última vista. Una tabla debe tener al menos una vista."
     },
+    "views.cpp:setDefaultView:validate_existence:not_in_table": {
+        en: "The view you are trying to set as default does not exist in this table.",
+        es: "La vista que intentas marcar como predeterminada no existe en esta tabla."
+    },
+    "views.cpp:setDefaultView:validate_input:table_id_empty": {
+        en: "The table identifier cannot be empty.",
+        es: "El identificador de la tabla no puede estar vacío."
+    },
 
     // Tables
     "tables.cpp:readTable:validate_input:id_empty": {

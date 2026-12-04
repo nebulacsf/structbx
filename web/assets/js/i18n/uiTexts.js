@@ -994,6 +994,22 @@ export const uiTexts = {
         en: "No views available.",
         es: "No se encontró ninguna vista disponible."
     },
+    "views.more_options": {
+        en: "More options",
+        es: "Más opciones"
+    },
+    "views.set_default": {
+        en: "Set as default",
+        es: "Marcar como predeterminada"
+    },
+    "views.default_badge": {
+        en: "Default",
+        es: "Predeterminada"
+    },
+    "views.default_set": {
+        en: "Default view updated.",
+        es: "Vista predeterminada actualizada."
+    },
 
     // Data Import Controller
     "import.table_identifier_not_found": {

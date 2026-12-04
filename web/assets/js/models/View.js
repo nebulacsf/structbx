@@ -19,7 +19,14 @@ export class View{
         data.append('name', view_name);
         data.append('identifier', view_identifier);
 
-        return await new Request("/api//tables/views/modify", "PUT", data, false).Exec_();
+        return await new Request("/api/tables/views/modify", "PUT", data, false).Exec_();
+    }
+    async setDefault(view_identifier, table_identifier){
+        const data = new FormData();
+        data.append('view-identifier', view_identifier);
+        data.append('table-identifier', table_identifier);
+
+        return await new Request("/api/tables/views/default", "PUT", data, false).Exec_();
     }
     async delete(view_identifier){
         return await new Request(`/api/tables/views/delete?identifier=${view_identifier}`, "DEL").Exec_();

@@ -114,6 +114,8 @@
 #define ERR_VIEW_VIEW_ID_EMPTY ERR_CODE("views.cpp", "readViews", "validate_input", "view_id_empty")
 #define ERR_VIEW_NAME_EMPTY ERR_CODE("views.cpp", "addView", "validate_input", "name_empty")
 #define ERR_VIEW_LAST_DELETE ERR_CODE("views.cpp", "deleteView", "validate_last", "cannot_delete_last")
+#define ERR_VIEW_DEFAULT_NOT_FOUND ERR_CODE("views.cpp", "setDefaultView", "validate_existence", "not_in_table")
+#define ERR_VIEW_DEFAULT_TABLE_EMPTY ERR_CODE("views.cpp", "setDefaultView", "validate_input", "table_id_empty")
 
 // Filters controller
 #define ERR_FILT_VIEW_ID_EMPTY ERR_CODE("filters.cpp", "readFilters", "validate_input", "view_id_empty")

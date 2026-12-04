@@ -41,6 +41,7 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
             Add(Tools::FunctionData& function_data);
 
             void InsertView(StructBX::Functions::Action::Ptr action);
+            void SetDefaultOnFirstView(StructBX::Functions::Action::Ptr action);
         };
         struct Modify : public Tools::FunctionData
         {
@@ -48,11 +49,19 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
 
             void RenameView(StructBX::Functions::Action::Ptr action);
         };
+        struct ModifyDefault : public Tools::FunctionData
+        {
+            ModifyDefault(Tools::FunctionData& function_data);
+
+            void ValidateViewBelongsToTable(StructBX::Functions::Action::Ptr action);
+            void SetDefaultView(StructBX::Functions::Action::Ptr action);
+        };
         struct Delete : public Tools::FunctionData
         {
             Delete(Tools::FunctionData& function_data);
 
             void CountViewsByTable(StructBX::Functions::Action::Ptr action);
+            void ClearDefaultView(StructBX::Functions::Action::Ptr action);
             void DeleteView(StructBX::Functions::Action::Ptr action);
         };
 
@@ -61,6 +70,7 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
         ReadSpecific struct_read_specific_;
         Add struct_add_;
         Modify struct_modify_;
+        ModifyDefault struct_modify_default_;
         Delete struct_delete_;
 };
 
