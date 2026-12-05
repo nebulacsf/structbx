@@ -625,6 +625,16 @@
                         </div>
                         <!-- /Generic Confirm Modal -->
 
+                        <!-- Column menu: one shared panel for every header column.
+                             It lives outside #component_data_read because the grid
+                             wrapper clips its content; the controller places it
+                             with position:fixed from the clicked header cell. -->
+                        <div id="component_column_menu" role="menu" hidden
+                             data-i18n-aria-label="table.column_menu_label" aria-label="Column options">
+                            <div class="contents"></div>
+                        </div>
+                        <!-- /Column menu -->
+
                         <!-- Data: Reload button -->
                          <button id="component_data_reload" class="d-none"></button>
                         <!-- Data: Reload button -->

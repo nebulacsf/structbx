@@ -531,11 +531,17 @@ export class ColumnsController extends BaseController{
     }
 
     preModify(e){
+        this.openModifyModal(e.delegateTarget.getAttribute('column-identifier'));
+    }
+
+    // Opens the modify modal of one column. It is the entry point of the
+    // columns panel and of the shared header menu, which has no event to read
+    // the identifier from.
+    openModifyModal(identifier){
         // Wait animation
         let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
         // Get ID
-        let identifier = e.delegateTarget.getAttribute('column-identifier');
         if(identifier == undefined){
             wait.Off_();
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_identifier_not_found') : 'Column identifier not found.');

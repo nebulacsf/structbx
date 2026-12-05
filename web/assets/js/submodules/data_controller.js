@@ -131,13 +131,24 @@ export class DataController extends BaseController{
         this.row_number_cell = () => {
             return `<div class="row-number-cell" aria-hidden="true"></div>`;
         }
-        this.column_cell = (identifier, contents) => {
+        // Header cell of a data column. `is_display` marks the column that holds
+        // the display value of the table, so the shared column menu can offer
+        // "remove display column" instead of "set as display column".
+        this.column_cell = (identifier, contents, is_display = false) => {
             const width = this.columnWidths[identifier] || 200;
+            const menu_label = window.structbxI18n ? window.structbxI18n.t('table.column_menu_label') : 'Column options';
             return `
                 <div class="header-cell" column-identifier="${identifier}" style="width: ${width}px; flex: 0 0 ${width}px;">
                     <div class="header-content">
                         <span>${contents}</span>
                     </div>
+                    <button type="button" class="header-menu-toggle"
+                            data-column-identifier="${identifier}"
+                            data-column-is-display="${is_display ? '1' : '0'}"
+                            aria-haspopup="menu" aria-expanded="false"
+                            title="${menu_label}" aria-label="${menu_label}">
+                        <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                    </button>
                     <div class="resize-handle"></div>
                 </div>`;
         }
@@ -634,13 +645,14 @@ export class DataController extends BaseController{
             let table_icon = table_element_object.GetIcon_(false);
 
             // Display column star indicator
+            const is_display = !!(id_column_display && column.identifier === id_column_display);
             let display_mark = '';
-            if(id_column_display && column.identifier === id_column_display){
+            if(is_display){
                 let tooltip = window.structbxI18n ? window.structbxI18n.t('table.column_display_indicator') : 'Display column';
                 display_mark = ` <i class="bi bi-star-fill ms-1" style="color:#f59e0b;font-size:0.7rem;" title="${tooltip}"></i>`;
             }
 
-            return [this.column_cell(column.identifier, table_icon + column.name + display_mark)];
+            return [this.column_cell(column.identifier, table_icon + column.name + display_mark, is_display)];
         });
     }
 

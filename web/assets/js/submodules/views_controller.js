@@ -10,6 +10,7 @@ import { ColumnsController } from '../submodules/columns_controller.js';
 import { FiltersController } from '../submodules/filters_controller.js';
 import { SortsController } from '../submodules/sorts_controller.js';
 import { DataController } from '../submodules/data_controller.js';
+import { ColumnMenuController } from '../submodules/column_menu_controller.js';
 import { getUrlSearchParam } from '../core/utils.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
@@ -33,6 +34,18 @@ export class ViewsController extends BaseController{
         this.filters_controller = new FiltersController(() => {this.refreshData()});
         this.sorts_controller = new SortsController(() => {this.refreshData()});
         this.data_controller = new DataController;
+
+        // Shared menu of the grid header: every column offers the same actions
+        // over the panel declared in the page.
+        this.column_menu_controller = new ColumnMenuController({
+            onEdit: (column_identifier) => this.columns_controller.openModifyModal(column_identifier)
+            ,onFilter: (column_identifier) => this.filters_controller.openWithColumn(column_identifier)
+            ,onColumnsChanged: () => this.refreshAll()
+            ,onSortsChanged: () => {
+                this.sorts_controller.read();
+                this.refreshData();
+            }
+        });
     }
 
     build(){
@@ -46,6 +59,7 @@ export class ViewsController extends BaseController{
         this.filters_controller.bindEvents();
         this.sorts_controller.bindEvents();
         this.data_controller.bindEvents();
+        this.column_menu_controller.bindEvents();
 
         // Select a view
         dom.bind(document, 'click', '#component_views_read .view-select', (e) => {

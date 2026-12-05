@@ -182,7 +182,20 @@ export class FiltersController extends BaseController{
         `);
     }
 
-    setupNewFilterElement(type="modify", filter_row = undefined)
+    // Opens the filters panel with a brand new row already bound to the column
+    // chosen in the header menu, so the user only picks operator and value.
+    openWithColumn(column_identifier)
+    {
+        const button = dom.qs('#filters_button');
+        if(button && window.bootstrap && window.bootstrap.Dropdown)
+            window.bootstrap.Dropdown.getOrCreateInstance(button).show();
+
+        this.setupNewFilterElement("save", undefined, column_identifier);
+    }
+
+    // `preselected_column` selects the column of a new (unsaved) row. The options
+    // are rendered asynchronously, so the selection happens after they exist.
+    setupNewFilterElement(type="modify", filter_row = undefined, preselected_column = undefined)
     {
         let filter = this.getFilterElement(type)
         let savedValue = filter_row ? filter_row.value : undefined;
@@ -214,6 +227,11 @@ export class FiltersController extends BaseController{
                     dom.qs('input[name=is_active]', filter).checked = filter_row.is_active == 0 ? false : true;
                 }
             }
+
+            // The column chosen in the header menu arrives preselected, so the
+            // new row starts with its operators and value input already built.
+            if(preselected_column != undefined && !filter_row)
+                column_select.value = preselected_column;
 
             dom.appendHTML('#component_filters_read .contents', filter);
 
