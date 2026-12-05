@@ -7,9 +7,13 @@ export class Group{
     async readByIdentifier(identifier){
         return await new Request(`/api/general/groups/read/identifier?identifier=${identifier}`).Exec_();
     }
-    async add(group){
+    async add(group, preset = 'all', copy_from = ''){
         const data = new FormData();
         data.append('group', group);
+        data.append('preset', preset);
+
+        if (copy_from)
+            data.append('copy_from', copy_from);
 
         return await new Request("/api/general/groups/add", "POST", data, false).Exec_();
     }
@@ -23,4 +27,4 @@ export class Group{
     async delete(identifier){
         return await new Request(`/api/general/groups/delete?identifier=${identifier}`, "DEL").Exec_();
     }
-}   
+}

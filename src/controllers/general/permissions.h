@@ -58,6 +58,14 @@ class StructBX::Controllers::General::Permissions : public Tools::FunctionData
             void VerifyPermissionExists(StructBX::Functions::Action::Ptr action);
             void RemovePermission(StructBX::Functions::Action::Ptr action);
         };
+        struct Sync : public Tools::FunctionData
+        {
+            Sync(Tools::FunctionData& function_data);
+
+            void VerifyGroupExists(StructBX::Functions::Action::Ptr action);
+            void RemoveRevokedPermissions(StructBX::Functions::Action::Ptr action);
+            void InsertGrantedPermissions(StructBX::Functions::Action::Ptr action);
+        };
 
     private:
         Read struct_read_;
@@ -65,6 +73,7 @@ class StructBX::Controllers::General::Permissions : public Tools::FunctionData
         ReadOutGroup struct_read_out_group_;
         Add struct_add_;
         Delete struct_delete_;
+        Sync struct_sync_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_GENERAL_PERMISSIONS_H

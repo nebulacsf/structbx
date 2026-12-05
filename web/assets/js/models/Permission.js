@@ -10,14 +10,14 @@ export class Permission{
     async readAvailableEndpoints(id_group){
         return await new Request(`/api/general/permissions/out/read?id_group=${id_group}`).Exec_();
     }
-    async add(id_group, endpoint){
+    // One request applies the whole diff of a group: the backend removes the
+    // revoked endpoints and grants the added ones in a single batch.
+    async sync(id_group, add_list, remove_list){
         const data = new FormData();
         data.append('id_group', id_group);
-        data.append('endpoint', endpoint);
+        data.append('add', (add_list || []).join(','));
+        data.append('remove', (remove_list || []).join(','));
 
-        return await new Request("/api/general/permissions/add", "POST", data, false).Exec_();
-    }
-    async delete(endpoint, id_group){
-        return await new Request(`/api/general/permissions/delete?endpoint=${endpoint}&id_group=${id_group}`, "DEL").Exec_();
+        return await new Request("/api/general/permissions/sync", "PUT", data, false).Exec_();
     }
 }

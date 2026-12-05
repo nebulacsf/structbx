@@ -155,6 +155,14 @@ export const errorCodes = {
         en: "Failed to create group.",
         es: "Error al crear el grupo."
     },
+    "groups.cpp:Add:validate_input:preset_invalid": {
+        en: "The permissions preset is not valid.",
+        es: "El preset de permisos no es válido."
+    },
+    "groups.cpp:Add:validate_existence:copy_from_not_found": {
+        en: "The group you are trying to copy the permissions from does not exist.",
+        es: "El grupo del que intenta copiar los permisos no existe."
+    },
 
     // Permissions
     "permissions.cpp:Create_:validate_input:endpoint_empty": {
@@ -172,6 +180,18 @@ export const errorCodes = {
     "permissions.cpp:Create_:execute_create:create_failed": {
         en: "Failed to create permission.",
         es: "Error al crear el permiso."
+    },
+    "permissions.cpp:Sync:validate_input:group_empty": {
+        en: "The group ID cannot be empty.",
+        es: "El identificador del grupo no puede estar vacío."
+    },
+    "permissions.cpp:Sync:validate_existence:group_not_found": {
+        en: "The group you are trying to synchronize does not exist.",
+        es: "El grupo que intenta sincronizar no existe."
+    },
+    "permissions.cpp:Sync:execute_sync:sync_failed": {
+        en: "Failed to synchronize the permissions of the group.",
+        es: "Error al sincronizar los permisos del grupo."
     },
 
     // Data

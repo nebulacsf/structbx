@@ -431,7 +431,15 @@ ENGINE = InnoDB;)"
 
         {"009_add_views_default_endpoint",
          "Register the endpoint that marks the default view of a table on existing installations, because the seed data only runs on a fresh database.",
-         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/views/default', 'Views: Default', 'PUT')"}
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/views/default', 'Views: Default', 'PUT')"},
+
+        {"010_add_permissions_sync_endpoint",
+         "Register the batch permissions endpoint that replaces the one-by-one permission management of a group.",
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/general/permissions/sync', 'Permissions: Sync', 'PUT')"},
+
+        {"011_grant_permissions_sync_to_managers",
+         "Grant the batch permissions endpoint to every group that can already read permissions, so existing managers keep the ability to edit a matrix after it replaced the Permissions section.",
+         "INSERT INTO `permissions` (`endpoint`, `action`, `id_group`) SELECT '/api/general/permissions/sync', 'PUT', p.`id_group` FROM `permissions` p LEFT JOIN `permissions` x ON x.`id_group` = p.`id_group` AND x.`endpoint` = '/api/general/permissions/sync' WHERE p.`endpoint` = '/api/general/permissions/read' AND x.`id` IS NULL"}
     };
 
     const std::string kSeedEndpoints = R"(INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES
@@ -472,6 +480,7 @@ ENGINE = InnoDB;)"
 ('/api/general/permissions/add', 'Permissions: Add', 'POST'),
 ('/api/general/permissions/delete', 'Permissions: Delete', 'DEL'),
 ('/api/general/permissions/read', 'Permissions: Read', 'GET'),
+('/api/general/permissions/sync', 'Permissions: Sync', 'PUT'),
 ('/api/general/users/add', 'Users: Add', 'POST'),
 ('/api/general/users/current/password/modify', 'Users: Current Password: Modify', 'PUT'),
 ('/api/general/users/current/read', 'Users: Current User: Read', 'GET'),

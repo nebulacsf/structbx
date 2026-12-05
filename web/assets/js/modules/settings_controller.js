@@ -23,6 +23,7 @@ import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 import { initShell } from '../core/shell.js';
 import { initInlineEdit, commitInlineEdit, setInlineValue } from '../core/inline_edit.js';
+import { GroupsPermissions, comparePermissions_ } from './groups_permissions.js';
 
 export class SettingsController extends BaseController{
     constructor() {
@@ -36,6 +37,7 @@ export class SettingsController extends BaseController{
         this.user = new User;
         this.database = new Database;
         this.databaseUser = new DatabaseUser;
+        this.groupsPermissions = new GroupsPermissions(this.permission);
         this.currentDatabaseIdentifier = null;
         this.currentDatabaseName = null;
         this.currentDatabaseDescription = null;
@@ -45,13 +47,8 @@ export class SettingsController extends BaseController{
             groups: {
                 read: new Notification('WARNING', 5000, '#component_groups_read .notifications'),
                 add: new Notification('WARNING', 5000, '#component_groups_add .notifications'),
-                modify: new Notification('WARNING', 5000, '#component_groups_modify .notifications'),
-                delete: new Notification('WARNING', 5000, '#component_groups_delete .notifications')
-            },
-            permissions: {
-                read: new Notification('WARNING', 5000, '#component_permissions_read .notifications'),
-                add: new Notification('WARNING', 5000, '#component_permissions_add .notifications'),
-                delete: new Notification('WARNING', 5000, '#component_permissions_delete .notifications')
+                delete: new Notification('WARNING', 5000, '#component_groups_delete .notifications'),
+                compare: new Notification('WARNING', 5000, '#component_groups_compare .notifications')
             },
             users: {
                 read: new Notification('WARNING', 5000, '#component_users_read .notifications'),
@@ -116,7 +113,6 @@ export class SettingsController extends BaseController{
         this.readCurrentUser();
         this.readApiKey();
         this.readDatabases();
-        this.initPermissionsGroupSelect();
 
         wait.Off_();
     }
@@ -184,19 +180,82 @@ export class SettingsController extends BaseController{
         // ---- GROUPS ----
         dom.bind(document, 'click', '#component_groups_read .add', (e) => {
             e.preventDefault();
-            showModal('#component_groups_add');
+            this.preAddGroup();
         });
         dom.bind(document, 'submit', '#component_groups_add form', e => this.addGroup(e));
-        dom.bind(document, 'click', '#component_groups_read table tbody tr', e => {
+        dom.bind(document, 'change', '#component_groups_add input[name=preset]', () => this.togglePreset_());
+        dom.bind(document, 'click', '#component_groups_read .groups-table__toggle', e => {
             e.preventDefault();
-            this.preModifyGroup(e);
+            this.toggleGroupMatrix(e);
         });
-        dom.bind(document, 'submit', '#component_groups_modify form', e => this.modifyGroup(e));
-        dom.bind(document, 'click', '#component_groups_modify .delete', e => {
+        dom.bind(document, 'click', '#component_groups_read .groups-table__compare', e => {
             e.preventDefault();
-            this.preDeleteGroup();
+            this.openCompare(e);
+        });
+        dom.bind(document, 'change', '#groups_compare_a, #groups_compare_b', () => this.readCompare());
+        dom.bind(document, 'click', '#component_groups_read .groups-table__delete', e => {
+            e.preventDefault();
+            this.preDeleteGroup(e);
         });
         dom.bind(document, 'submit', '#component_groups_delete form', e => this.deleteGroup(e));
+
+        // The group name is renamed in place; the row form owns the request
+        dom.bind(document, 'click', '#component_groups_read .groups-table__rename', e => {
+            e.preventDefault();
+            this.startRename(e);
+        });
+        dom.bind(document, 'click', '#component_groups_read .groups-table__rename-cancel', e => {
+            e.preventDefault();
+            this.cancelRename(e);
+        });
+        dom.bind(document, 'submit', '#component_groups_read .groups-table__rename-form', e => {
+            e.preventDefault();
+            this.renameGroup(e);
+        });
+        dom.bind(document, 'keydown', '#component_groups_read .groups-table__rename-input', e => {
+            if (e.key === 'Escape') {
+                e.preventDefault();
+                this.cancelRename(e);
+            }
+        });
+
+        // ---- PERMISSIONS MATRIX ----
+        // The checkboxes are updated in place; only the filter rewrites the list.
+        dom.bind(document, 'change', '#component_groups_read .permissions-matrix__check', e => {
+            this.groupsPermissions.toggleEndpoint(e.delegateTarget.value, e.delegateTarget.checked);
+            this.groupsPermissions.sync();
+        });
+        dom.bind(document, 'change', '#component_groups_read .permissions-matrix__category-check', e => {
+            this.groupsPermissions.setVisible(e.delegateTarget.checked, e.delegateTarget.getAttribute('data-category'));
+            this.groupsPermissions.sync();
+        });
+        dom.bind(document, 'input', '#component_groups_read .permissions-matrix__filter', e => {
+            this.filterMatrix(e.delegateTarget.value);
+        });
+        dom.bind(document, 'click', '#component_groups_read .permissions-matrix__select-all', e => {
+            e.preventDefault();
+            this.groupsPermissions.setVisible(true);
+            this.paintMatrix();
+        });
+        dom.bind(document, 'click', '#component_groups_read .permissions-matrix__select-none', e => {
+            e.preventDefault();
+            this.groupsPermissions.setVisible(false);
+            this.paintMatrix();
+        });
+        dom.bind(document, 'click', '#component_groups_read .permissions-matrix__discard', e => {
+            e.preventDefault();
+            this.groupsPermissions.discard();
+            this.groupsPermissions.sync();
+            this.updateGroupCount_();
+        });
+        dom.bind(document, 'click', '#component_groups_read .permissions-matrix__save', e => {
+            e.preventDefault();
+            this.saveMatrix(e.delegateTarget);
+        });
+        dom.bind(document, 'click', '#component_groups_read .group-detail__copy-btn', e => {
+            e.preventDefault();
+            this.stageCopyFrom(e);
+        });
 
         // ---- DATABASES ----
         dom.bind(document, 'click', '#component_databases_read .add', (e) => {
@@ -232,20 +291,6 @@ export class SettingsController extends BaseController{
                 submit.disabled = typed !== expected;
         });
 
-        // ---- PERMISSIONS ----
-        dom.bind(document, 'change', '#component_permissions_read select[name=id_group]', () => {
-            this.readPermissions();
-        });
-        dom.bind(document, 'click', '#component_permissions_read .add', (e) => {
-            e.preventDefault();
-            this.preAddPermission();
-        });
-        dom.bind(document, 'submit', '#component_permissions_add form', e => this.addPermission(e));
-        dom.bind(document, 'click', '#component_permissions_read table tbody tr', e => {
-            e.preventDefault();
-            this.preDeletePermission(e);
-        });
-        dom.bind(document, 'submit', '#component_permissions_delete form', e => this.deletePermission(e));
     }
 
     // --------------------------------------------------
@@ -513,7 +558,6 @@ export class SettingsController extends BaseController{
     // --------------------------------------------------
     // GROUPS
     // --------------------------------------------------
-
     initGroupSelect(selector, callback) {
         const select = new SelectOptions();
         this.group.readAll().then(response => {
@@ -531,6 +575,10 @@ export class SettingsController extends BaseController{
         });
     }
 
+    label_(key, fallback) {
+        return window.structbxI18n ? window.structbxI18n.t(key) : fallback;
+    }
+
     readGroups() {
         const wait = new ElementState('#component_groups_read .notifications', false, 'block', new WaitAnimation().for_block);
         this.group.readAll().then(response => {
@@ -541,15 +589,95 @@ export class SettingsController extends BaseController{
                 new Notification('SUCCESS', 0, '#component_groups_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('response.no_results') : 'No results.');
                 return;
             }
+
+            // The listing feeds the "copy from" and the comparison selects
+            this.groups = response.body.data;
+
             dom.empty('#component_groups_read .notifications');
             dom.empty('#component_groups_read table tbody');
+
             new UIElementsCreator('#component_groups_read table tbody', response.body.data).Build_(row => {
+                const name = dom.escapeHTML(row.group);
+                const count = row.permissions_count ?? 0;
+
                 const elements = [
-                    `<td scope="row">${row.group}</td>`
+                    `<td class="groups-table__expand">
+                        <button type="button" class="btn btn-sm btn-secondary groups-table__toggle"
+                                aria-expanded="false"
+                                title="${dom.escapeHTML(this.label_('settings.expand_group', 'Show permissions'))}">
+                            <i class="bi bi-chevron-right"></i>
+                        </button>
+                    </td>`,
+                    `<td class="groups-table__name">
+                        <span class="groups-table__name-value">${name}</span>
+                        <form class="groups-table__rename-form d-none">
+                            <input class="form-control form-control-sm groups-table__rename-input" type="text"
+                                   name="group" maxlength="100" value="${name}">
+                            <button type="submit" class="btn btn-sm btn-primary"
+                                    title="${dom.escapeHTML(this.label_('settings.save', 'Save'))}">
+                                <i class="bi bi-check-lg"></i>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-secondary groups-table__rename-cancel"
+                                    title="${dom.escapeHTML(this.label_('settings.cancel', 'Cancel'))}">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </form>
+                    </td>`,
+                    `<td class="groups-table__count">${count}</td>`,
+                    `<td>${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`,
+                    `<td class="groups-table__actions">
+                        <button type="button" class="btn btn-sm btn-secondary groups-table__rename"
+                                title="${dom.escapeHTML(this.label_('settings.rename_group', 'Rename group'))}">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-secondary groups-table__compare"
+                                title="${dom.escapeHTML(this.label_('settings.compare_title', 'Compare permissions'))}">
+                            <i class="bi bi-intersect"></i>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-danger groups-table__delete"
+                                title="${dom.escapeHTML(this.label_('settings.eliminar_grupo', 'Delete group'))}">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>`
                 ];
-                return new UIElementsPackage(`<tr group-identifier="${row.identifier}"></tr>`, elements).Pack_();
+
+                return new UIElementsPackage(
+                    `<tr class="groups-table__row" group-identifier="${dom.escapeHTML(row.identifier)}" group-name="${name}"></tr>`,
+                    elements
+                ).Pack_();
             });
         });
+    }
+
+    preAddGroup() {
+        // A group cannot be copied from itself, so every existing group is offered
+        const select = dom.qs('#component_groups_add select[name=copy_from]');
+        if (select) {
+            select.innerHTML = '';
+            for (const row of this.groups || []) {
+                const option = document.createElement('option');
+                option.value = row.identifier;
+                option.textContent = row.group;
+                select.append(option);
+            }
+        }
+
+        const preset_all = dom.qs('#component_groups_add input[name=preset][value=all]');
+        if (preset_all)
+            preset_all.checked = true;
+
+        this.togglePreset_();
+        dom.empty('#component_groups_add .notifications');
+        showModal('#component_groups_add');
+    }
+
+    togglePreset_() {
+        const checked = dom.qs('#component_groups_add input[name=preset]:checked');
+        const field = dom.qs('#group_add_copy_from_field');
+        if (!field)
+            return;
+
+        dom.toggleClass(field, 'd-none', !checked || checked.value !== 'copy');
     }
 
     addGroup(e) {
@@ -562,8 +690,12 @@ export class SettingsController extends BaseController{
             new Notification('WARNING', 5000, '#component_groups_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
-        const group = dom.value('#component_groups_add form input[name=group]');
-        this.group.add(group).then(response => {
+
+        const data = new FormData(e.target);
+        const preset = data.get('preset') || 'all';
+        const copy_from = preset === 'copy' ? (data.get('copy_from') || '') : '';
+
+        this.group.add(data.get('group'), preset, copy_from).then(response => {
             wait.Off_();
             const result = new ResponseManager(response, '#component_groups_add .notifications', 'target.groups_add');
             if (!result.Verify_()) return;
@@ -573,53 +705,331 @@ export class SettingsController extends BaseController{
             hideModal('#component_groups_add');
         });
     }
-    preModifyGroup(e){
-        const identifier = e.delegateTarget.getAttribute('group-identifier');
+
+    groupRow_(target) {
+        const element = target instanceof Element ? target : null;
+        return element ? element.closest('tr[group-identifier]') : null;
+    }
+
+    // --------------------------------------------------
+    // GROUPS: permission matrix
+    // --------------------------------------------------
+    closeMatrix() {
+        for (const detail of dom.qsa('#component_groups_read .groups-table__detail'))
+            detail.remove();
+
+        for (const toggle of dom.qsa('#component_groups_read .groups-table__toggle'))
+        {
+            toggle.setAttribute('aria-expanded', 'false');
+            const icon = dom.qs('i', toggle);
+            if (icon)
+                setIcon(icon, 'chevron-right');
+        }
+
+        this.groupsPermissions.close();
+    }
+
+    toggleGroupMatrix(e) {
+        const row = this.groupRow_(e.delegateTarget);
+        if (!row)
+            return;
+
+        const identifier = row.getAttribute('group-identifier');
+        if (this.groupsPermissions.isOpen(identifier)) {
+            this.closeMatrix();
+            return;
+        }
+
+        this.closeMatrix();
+
+        const toggle = dom.qs('.groups-table__toggle', row);
+        if (toggle) {
+            toggle.setAttribute('aria-expanded', 'true');
+            const icon = dom.qs('i', toggle);
+            if (icon)
+                setIcon(icon, 'chevron-down');
+        }
+
+        const detail = document.createElement('tr');
+        detail.className = 'groups-table__detail';
+        detail.setAttribute('group-detail', identifier);
+        detail.innerHTML = `<td colspan="5">
+            <div class="group-detail">
+                <div class="group-detail__head">
+                    <span class="group-detail__title">
+                        <i class="bi bi-shield-lock me-1"></i>${dom.escapeHTML(this.label_('settings.matrix_title', 'Endpoint permissions'))}
+                    </span>
+                    <div class="group-detail__copy">
+                        <select class="form-select form-select-sm group-detail__copy-select">
+                            ${(this.groups || []).filter(item => item.identifier !== identifier)
+                                .map(item => `<option value="${dom.escapeHTML(item.identifier)}">${dom.escapeHTML(item.group)}</option>`)
+                                .join('')}
+                        </select>
+                        <button type="button" class="btn btn-sm btn-secondary group-detail__copy-btn">
+                            <i class="bi bi-files me-1"></i>${dom.escapeHTML(this.label_('settings.copy_from', 'Copy from group'))}
+                        </button>
+                    </div>
+                </div>
+                <div class="group-detail__matrix"></div>
+            </div>
+        </td>`;
+        row.after(detail);
+
+        const wait = new ElementState('#component_groups_read .notifications', false, 'block', new WaitAnimation().for_block);
+        this.groupsPermissions.open(identifier).then(failed => {
+            wait.Off_();
+            if (failed) {
+                const result = new ResponseManager(failed, '#component_groups_read .notifications', 'target.permissions_read');
+                result.Verify_();
+                this.closeMatrix();
+                return;
+            }
+
+            this.paintMatrix();
+        });
+    }
+
+    paintMatrix() {
+        const slot = dom.qs('#component_groups_read .group-detail__matrix');
+        this.groupsPermissions.paint(slot);
+    }
+
+    filterMatrix(text) {
+        this.groupsPermissions.setFilter(text);
+        this.paintMatrix();
+    }
+
+    saveMatrix(button) {
+        const wait = new ElementState(button, true, 'button', new WaitAnimation().for_button);
+        this.groupsPermissions.save().then(response => {
+            wait.Off_();
+            if (!response)
+                return;
+
+            const result = new ResponseManager(response, '#component_groups_read .notifications', 'target.permissions_sync');
+            if (!result.Verify_()) {
+                this.paintMatrix();
+                return;
+            }
+
+            const body = response.body || {};
+            const granted = body.granted ? String(body.granted).split(',').filter(Boolean).length : 0;
+            const revoked = body.revoked ? String(body.revoked).split(',').filter(Boolean).length : 0;
+
+            new Notification('SUCCESS').Show_(window.structbxI18n
+                ? window.structbxI18n.t('settings.permissions_saved', { granted: granted, revoked: revoked })
+                : `${granted} endpoints granted and ${revoked} revoked.`);
+
+            this.updateGroupCount_();
+            this.paintMatrix();
+        });
+    }
+
+    updateGroupCount_() {
+        const row = dom.qs(`#component_groups_read tr[group-identifier="${this.groupsPermissions.id()}"]`);
+        if (!row)
+            return;
+
+        const cell = dom.qs('.groups-table__count', row);
+        if (cell)
+            cell.textContent = this.groupsPermissions.grantedCount();
+
+        const cached = (this.groups || []).find(item => item.identifier === this.groupsPermissions.id());
+        if (cached)
+            cached.permissions_count = this.groupsPermissions.grantedCount();
+    }
+
+    // Copies another group into the matrix without saving: the user reviews the
+    // pending diff and confirms it with the regular save button.
+    stageCopyFrom(e) {
+        const select = dom.qs('#component_groups_read .group-detail__copy-select');
+        const source = select ? select.value : '';
+        if (!source) {
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.no_copy_source') : 'Select the group to copy the permissions from.');
+            return;
+        }
+
+        const wait = new ElementState('#component_groups_read .notifications', false, 'block', new WaitAnimation().for_block);
+        this.permission.readByGroup(source).then(response => {
+            wait.Off_();
+            const result = new ResponseManager(response, '#component_groups_read .notifications', 'target.permissions_read');
+            if (!result.Verify_())
+                return;
+
+            this.groupsPermissions.stageFrom(response.body.data);
+            this.paintMatrix();
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.copy_staged') : 'Permissions copied. Review the changes and save them.');
+        });
+    }
+
+    // --------------------------------------------------
+    // GROUPS: comparison
+    // --------------------------------------------------
+    openCompare(e) {
+        const row = this.groupRow_(e.delegateTarget);
+
+        const fill = (selector, selected) => {
+            const select = dom.qs(selector);
+            if (!select)
+                return;
+
+            select.innerHTML = '';
+            for (const item of this.groups || []) {
+                const option = document.createElement('option');
+                option.value = item.identifier;
+                option.textContent = item.group;
+                option.selected = item.identifier === selected;
+                select.append(option);
+            }
+        };
+
+        const current = row ? row.getAttribute('group-identifier') : '';
+        const other = (this.groups || []).find(item => item.identifier !== current);
+
+        fill('#groups_compare_a', current);
+        fill('#groups_compare_b', other ? other.identifier : '');
+
+        dom.empty('#component_groups_compare .notifications');
+        showModal('#component_groups_compare');
+        this.readCompare();
+    }
+
+    readCompare() {
+        const id_a = dom.value('#groups_compare_a');
+        const id_b = dom.value('#groups_compare_b');
+        if (!id_a || !id_b)
+            return;
+
+        const empty = dom.qs('#component_groups_compare .compare-result__empty');
+        const lists = dom.qs('#component_groups_compare .compare-result__lists');
+        const same = dom.qs('#component_groups_compare .compare-result__same');
+
+        Promise.all([this.permission.readByGroup(id_a), this.permission.readByGroup(id_b)]).then(([response_a, response_b]) => {
+            const failed = [response_a, response_b].find(response =>
+                !response || response.error || !response.body || response.body.data === undefined);
+
+            if (failed) {
+                const result = new ResponseManager(failed, '#component_groups_compare .notifications', 'target.permissions_read');
+                result.Verify_();
+                return;
+            }
+
+            const { only_a, only_b } = comparePermissions_(response_a.body.data, response_b.body.data);
+
+            const item = (row) => `<li>
+                <span class="permissions-matrix__title">${dom.escapeHTML(row.title || row.endpoint)}</span>
+                <code class="permissions-matrix__endpoint">${dom.escapeHTML(row.endpoint)}</code>
+                <span class="method-badge method-badge--${(row.action === 'DEL' ? 'delete' : String(row.action || '').toLowerCase())}">${row.action === 'DEL' ? 'DELETE' : row.action}</span>
+            </li>`;
+
+            dom.setHTML('#component_groups_compare .compare-result__list--a', only_a.map(item).join(''));
+            dom.setHTML('#component_groups_compare .compare-result__list--b', only_b.map(item).join(''));
+
+            dom.addClass(empty, 'd-none');
+            const identical = only_a.length === 0 && only_b.length === 0;
+            dom.toggleClass(lists, 'd-none', identical);
+            dom.toggleClass(same, 'd-none', !identical);
+        });
+    }
+
+    // --------------------------------------------------
+    // GROUPS: rename and delete
+    // --------------------------------------------------
+    startRename(e) {
+        const row = this.groupRow_(e.delegateTarget);
+        if (!row)
+            return;
+
+        const form = dom.qs('.groups-table__rename-form', row);
+        const value = dom.qs('.groups-table__name-value', row);
+        if (!form || !value)
+            return;
+
+        dom.addClass(value, 'd-none');
+        dom.removeClass(form, 'd-none');
+
+        const input = dom.qs('.groups-table__rename-input', row);
+        if (input) {
+            input.focus();
+            input.select();
+        }
+    }
+
+    cancelRename(e) {
+        const element = e.target instanceof Element ? e.target : null;
+        const row = element ? element.closest('tr[group-identifier]') : null;
+        if (!row)
+            return;
+
+        const form = dom.qs('.groups-table__rename-form', row);
+        const value = dom.qs('.groups-table__name-value', row);
+
+        if (form) {
+            const input = dom.qs('.groups-table__rename-input', row);
+            if (input)
+                input.value = row.getAttribute('group-name') || '';
+            dom.addClass(form, 'd-none');
+        }
+        if (value)
+            dom.removeClass(value, 'd-none');
+    }
+
+    renameGroup(e) {
+        const form = e.target instanceof Element ? e.target.closest('form') : null;
+        const row = form ? form.closest('tr[group-identifier]') : null;
+        if (!row || !form)
+            return;
+
+        const input = dom.qs('.groups-table__rename-input', form);
+        const name = input ? input.value.trim() : '';
+        if (!name) {
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_name_empty') : 'The group name cannot be empty.');
+            return;
+        }
+
+        const identifier = row.getAttribute('group-identifier');
+        const wait = new ElementState(dom.qs('button[type=submit]', form), true, 'button', new WaitAnimation().for_button);
+
+        this.group.modify(identifier, name).then(response => {
+            wait.Off_();
+            const result = new ResponseManager(response, '#component_groups_read .notifications', 'target.groups_modify');
+            if (!result.Verify_())
+                return;
+
+            row.setAttribute('group-name', name);
+
+            const value = dom.qs('.groups-table__name-value', row);
+            if (value)
+                value.textContent = name;
+
+            if (input)
+                input.value = name;
+
+            dom.addClass(form, 'd-none');
+            if (value)
+                dom.removeClass(value, 'd-none');
+
+            const cached = (this.groups || []).find(item => item.identifier === identifier);
+            if (cached)
+                cached.group = name;
+
+            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_updated') : 'Group updated successfully.');
+        });
+    }
+
+    preDeleteGroup(e) {
+        const row = this.groupRow_(e.delegateTarget);
+        const identifier = row ? row.getAttribute('group-identifier') : '';
+        const name = row ? row.getAttribute('group-name') : '';
+
         if (!identifier) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_identifier_not_found') : 'Group identifier not found.');
             return;
         }
-        const wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
-        this.group.readByIdentifier(identifier).then(response => {
-            const result = new ResponseManager(response, '', 'target.groups_modify');
-            if (!result.Verify_()) return;
-            if (response.body.data.length < 1) {
-                new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
-                return;
-            }
-            Tools.CleanForm('#component_groups_modify form');
-            dom.value('#component_groups_modify input[name="identifier"]', response.body.data[0].identifier);
-            dom.value('#component_groups_modify input[name="group"]', response.body.data[0].group);
-            showModal('#component_groups_modify');
-            wait.Off_();
-        });
-    }
-    modifyGroup(e) {
-        e.preventDefault();
-        const wait = new ElementState('#component_groups_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
-        const check = new FormChecker(e.target).Check_();
-        if (!check) {
-            dom.empty('#component_groups_modify .notifications');
-            wait.Off_();
-            new Notification('WARNING', 5000, '#component_groups_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
-            return;
-        }
-        const identifier = dom.value('#component_groups_modify form input[name=identifier]');
-        const group = dom.value('#component_groups_modify form input[name=group]');
-        this.group.modify(identifier, group).then(response => {
-            wait.Off_();
-            const result = new ResponseManager(response, '#component_groups_modify .notifications', 'target.groups_modify');
-            if (!result.Verify_()) return;
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_updated') : 'Group updated successfully.');
-            this.readGroups();
-            hideModal('#component_groups_modify');
-        });
-    }
 
-    preDeleteGroup(){
-        const data = new FormData(dom.qs('#component_groups_modify form'));
-        dom.value('#component_groups_delete input[name=identifier]', data.get('identifier'));
-        dom.setHTML('#component_groups_delete strong.group', data.get('group'));
+        dom.value('#component_groups_delete input[name=identifier]', identifier);
+        dom.setHTML('#component_groups_delete strong.group', dom.escapeHTML(name));
+        dom.empty('#component_groups_delete .notifications');
         showModal('#component_groups_delete');
     }
 
@@ -632,8 +1042,8 @@ export class SettingsController extends BaseController{
             const result = new ResponseManager(response, '#component_groups_delete .notifications', 'target.groups_delete');
             if (!result.Verify_()) return;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.group_deleted') : 'Group deleted.');
-            hideModal('#component_groups_modify');
             hideModal('#component_groups_delete');
+            this.closeMatrix();
             this.readGroups();
         });
     }
@@ -922,154 +1332,6 @@ export class SettingsController extends BaseController{
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.user_deleted') : 'User deleted.');
             hideModal('#component_databases_users_delete');
             this.readDatabaseUsers();
-        });
-    }
-
-    // --------------------------------------------------
-    // PERMISSIONS
-    // --------------------------------------------------
-    initPermissionsGroupSelect() {
-        const select = new SelectOptions();
-        this.group.readAll().then(response => {
-            try {
-                const tmp = [];
-                for (const row of response.body.data) {
-                    tmp.push(new OptionValue(row.identifier, row.group));
-                }
-                select.options = tmp;
-                select.Build_('#component_permissions_read select[name="id_group"]');
-                this.readPermissions();
-            } catch (error) {
-                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.groups_read_failed') : 'Could not access groups.');
-            }
-        });
-    }
-
-    readPermissions() {
-        const wait = new ElementState('#component_permissions_read .notifications', false, 'block', new WaitAnimation().for_block);
-
-        const id_group = dom.value('#component_permissions_read select[name=id_group]');
-        if (!id_group) {
-            wait.Off_();
-            return;
-        }
-
-        this.permission.readByGroup(id_group).then(response => {
-            wait.Off_();
-
-            const result = new ResponseManager(response, '#component_permissions_read .notifications', 'target.permissions_read');
-            if(!result.Verify_())
-                return;
-
-            if(response.body.data.length < 1) {
-                dom.empty('#component_permissions_read table tbody');
-                dom.empty('#component_permissions_read .notifications');
-                new Notification('SUCCESS', 0, '#component_permissions_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
-                return;
-            }
-
-            dom.empty('#component_permissions_read .notifications');
-            dom.empty('#component_permissions_read table tbody');
-            new UIElementsCreator('#component_permissions_read table tbody', response.body.data).Build_(row => {
-                const elements = [
-                    `<td scope="row">${row.title}</td>`,
-                    `<td scope="row">${row.action}</td>`,
-                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
-                ];
-                return new UIElementsPackage(`<tr permission-endpoint="${row.endpoint}" permission-endpoint-name="${row.title}"></tr>`, elements).Pack_();
-            });
-        });
-    }
-
-    preAddPermission() {
-        const id_group = dom.value('#component_permissions_read select[name=id_group]');
-        if (!id_group) {
-            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.select_group_first') : 'You must select a group first.');
-            return;
-        }
-
-        const select = new SelectOptions();
-        this.permission.readAvailableEndpoints(id_group).then(response => {
-            try {
-                const tmp = [];
-                if (response.body.data.length < 1) {
-                    tmp.push(new OptionValue("", window.structbxI18n ? window.structbxI18n.t('settings.no_endpoints_available') : 'No endpoints available.'));
-                } else {
-                    for (const row of response.body.data) {
-                        tmp.push(new OptionValue(row.endpoint, row.title));
-                    }
-                }
-                select.options = tmp;
-                select.Build_('#component_permissions_add select[name="endpoint"]');
-
-                dom.value('#component_permissions_add input[name=id_group]', id_group);
-                showModal('#component_permissions_add');
-            } catch (error) {
-                new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.endpoints_read_failed') : 'Could not access endpoints.');
-            }
-        });
-    }
-
-    addPermission(e) {
-        e.preventDefault();
-
-        const wait = new ElementState('#component_permissions_add form button[type=submit]', true, 'button', new WaitAnimation().for_button);
-
-        const check = new FormChecker(e.target).Check_();
-        if(!check) {
-            dom.empty('#component_permissions_add .notifications');
-            wait.Off_();
-            new Notification('WARNING', 5000, '#component_permissions_add .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
-            return;
-        }
-
-        const data = new FormData(e.target);
-
-        this.permission.add(data.get('id_group'), data.get('endpoint')).then(response => {
-            wait.Off_();
-
-            const result = new ResponseManager(response, '#component_permissions_add .notifications', 'target.permissions_add');
-            if(!result.Verify_())
-                return;
-
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.permission_added') : 'Permission added successfully.');
-            this.readPermissions();
-            Tools.CleanForm(e.target);
-            hideModal('#component_permissions_add');
-        });
-    }
-
-    preDeletePermission(e) {
-        const endpoint = e.delegateTarget.getAttribute('permission-endpoint');
-        const endpoint_name = e.delegateTarget.getAttribute('permission-endpoint-name');
-        if (!endpoint) {
-            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.permission_endpoint_not_found') : 'Permission endpoint not found.');
-            return;
-        }
-
-        dom.value('#component_permissions_delete input[name=endpoint]', endpoint);
-        dom.setHTML('#component_permissions_delete strong.value', endpoint_name);
-        showModal('#component_permissions_delete');
-    }
-
-    deletePermission(e) {
-        e.preventDefault();
-
-        const wait = new ElementState('#component_permissions_delete form button[type=submit]', true, 'button', new WaitAnimation().for_button);
-
-        const endpoint = dom.value('#component_permissions_delete input[name=endpoint]');
-        const id_group = dom.value('#component_permissions_read select[name=id_group]');
-
-        this.permission.delete(endpoint, id_group).then(response => {
-            wait.Off_();
-
-            const result = new ResponseManager(response, '#component_permissions_delete .notifications', 'target.permissions_delete');
-            if(!result.Verify_())
-                return;
-
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.permission_deleted') : 'Permission deleted.');
-            hideModal('#component_permissions_delete');
-            this.readPermissions();
         });
     }
 

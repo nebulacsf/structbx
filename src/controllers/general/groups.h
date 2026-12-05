@@ -43,6 +43,9 @@ class StructBX::Controllers::General::Groups : public Tools::FunctionData
 
             void VerifyGroupNameNotTaken(StructBX::Functions::Action::Ptr action);
             void InsertGroup(StructBX::Functions::Action::Ptr action);
+            void VerifyCopySourceGroup(StructBX::Functions::Action::Ptr action);
+            void GrantAllEndpoints(StructBX::Functions::Action::Ptr action);
+            void CopyGroupPermissions(StructBX::Functions::Action::Ptr action);
         };
         struct Modify : public Tools::FunctionData
         {
@@ -57,6 +60,7 @@ class StructBX::Controllers::General::Groups : public Tools::FunctionData
             Delete(Tools::FunctionData& function_data);
 
             void CountGroups(StructBX::Functions::Action::Ptr action);
+            void DeleteGroupPermissions(StructBX::Functions::Action::Ptr action);
             void DeleteGroup(StructBX::Functions::Action::Ptr action);
         };
 

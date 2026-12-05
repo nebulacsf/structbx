@@ -11,6 +11,7 @@ Permissions::Permissions(Tools::FunctionData& function_data) :
     ,struct_read_out_group_(function_data)
     ,struct_add_(function_data)
     ,struct_delete_(function_data)
+    ,struct_sync_(function_data)
 {
     
 }
@@ -294,4 +295,127 @@ void Permissions::Delete::RemovePermission(StructBX::Functions::Action::Ptr acti
     action->set_sql_code("DELETE FROM permissions WHERE endpoint = ? AND id_group = ?");
     action->AddParameter_("endpoint", "", true);
     action->AddParameter_("id_group", "", true);
+}
+
+Permissions::Sync::Sync(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function PUT /api/general/permissions/sync
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/sync", HTTP::EnumMethods::kHTTP_PUT);
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Verify the target group exists
+    auto action1 = function->AddAction_("verify_sync_group_exists");
+    VerifyGroupExists(action1);
+
+    // Remove the revoked endpoints
+    auto action2 = function->AddAction_("remove_revoked_permissions");
+    RemoveRevokedPermissions(action2);
+
+    // Grant the added endpoints
+    auto action3 = function->AddAction_("insert_granted_permissions");
+    InsertGrantedPermissions(action3);
+
+    // Setup Custom Process
+    function->SetupCustomProcess_([action1, action2, action3](StructBX::Functions::Function& self)
+    {
+        // Execute actions
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+        if(!action2->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action2->get_custom_error(), action2->get_custom_error_code());
+            return;
+        }
+        if(!action3->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action3->get_custom_error(), action3->get_custom_error_code());
+            return;
+        }
+
+        // A single reload covers the whole batch
+        StructBX::Security::PermissionsManager::LoadPermissions_();
+
+        auto revoked = self.GetParameter_("remove");
+        auto granted = self.GetParameter_("add");
+
+        Poco::JSON::Object::Ptr json = new Poco::JSON::Object();
+        json->set("revoked", revoked != self.get_parameters().end() ? revoked->get()->ToString_() : "");
+        json->set("granted", granted != self.get_parameters().end() ? granted->get()->ToString_() : "");
+
+        self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json, "OK.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Permissions::Sync::VerifyGroupExists(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "SELECT identifier "
+        "FROM groups "
+        "WHERE identifier = ?"
+    );
+    action->SetupCondition_("condition-group-exists", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() < 1)
+        {
+            self.set_custom_error("The group you are trying to synchronize does not exist.");
+            self.set_custom_error_code(ERR_PER_SYNC_GROUP_NOT_FOUND);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("id_group", "", true)
+    ->SetupCondition_("condition-id_group", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->ToString_() == "")
+        {
+            param->set_error("The group ID cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+}
+
+void Permissions::Sync::RemoveRevokedPermissions(StructBX::Functions::Action::Ptr action)
+{
+    // An empty list resolves to an empty set, so FIND_IN_SET matches nothing
+    action->set_sql_code(
+        "DELETE FROM permissions "
+        "WHERE id_group = ? "
+        "AND FIND_IN_SET(endpoint, ?) "
+        "AND ? != ''"
+    );
+    action->AddParameter_("id_group", "", true);
+    action->AddParameter_("remove", "", true);
+    action->AddParameter_("remove", "", true);
+}
+
+void Permissions::Sync::InsertGrantedPermissions(StructBX::Functions::Action::Ptr action)
+{
+    // The endpoints table is the source of truth for the action of each route,
+    // so an unknown endpoint is silently ignored instead of failing the batch.
+    // The already granted rows are discarded with a LEFT JOIN and not with a
+    // subquery: MySQL forbids selecting from the table it is inserting into
+    // inside a subquery, but allows it in the FROM clause.
+    action->set_sql_code(
+        "INSERT INTO permissions (endpoint, action, id_group) "
+        "SELECT e.endpoint, e.action, ? "
+        "FROM endpoints e "
+        "LEFT JOIN permissions p ON p.endpoint = e.endpoint AND p.id_group = ? "
+        "WHERE FIND_IN_SET(e.endpoint, ?) "
+        "AND ? != '' "
+        "AND p.id IS NULL"
+    );
+    action->AddParameter_("id_group", "", true);
+    action->AddParameter_("id_group", "", true);
+    action->AddParameter_("add", "", true);
+    action->AddParameter_("add", "", true);
 }

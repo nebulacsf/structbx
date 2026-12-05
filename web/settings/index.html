@@ -147,12 +147,6 @@
                                         <span class="ms-2" data-i18n="settings.menu_groups">Groups</span>
                                     </a>
                                 </div>
-                                <div class="nav-item" permission-endpoint="/api/general/permissions/read">
-                                    <a class="menu_permissions nav-link mb-2" href="#permissions" menu="permissions">
-                                        <i class="bi bi-shield-lock"></i>
-                                        <span class="ms-2" data-i18n="settings.menu_permissions">Permissions</span>
-                                    </a>
-                                </div>
                             </nav>
                         </aside>
 
@@ -846,10 +840,16 @@
 
                                             <div class="notifications"></div>
                                             <div class="table-responsive">
-                                                <table class="table table-hover table-bordered">
+                                                <table class="table table-hover table-bordered groups-table">
                                                     <thead class="text-center align-middle text-nowrap">
                                                         <tr>
+                                                            <th scope="col" class="groups-table__expand">
+                                                                <span class="visually-hidden" data-i18n="settings.expand_group">Expand permissions</span>
+                                                            </th>
                                                             <th scope="col" data-i18n="settings.group">Group</th>
+                                                            <th scope="col" data-i18n="settings.permissions_column">Permissions</th>
+                                                            <th scope="col" data-i18n="settings.created">Created</th>
+                                                            <th scope="col" data-i18n="settings.actions">Actions</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -877,9 +877,30 @@
                                             <div class="modal-body">
                                                 <div class="notifications"></div>
                                                 <div class="app-form app-form--inline">
-                                                    <div class="app-field">
+                                                    <div class="app-field app-field--full">
                                                         <label class="app-field__label" for="group_add_name" data-i18n="settings.name">Name</label>
                                                         <input class="form-control" type="text" id="group_add_name" name="group" required maxlength="100">
+                                                    </div>
+                                                    <div class="app-field app-field--full">
+                                                        <span class="app-field__label" data-i18n="settings.preset_label">Starting permissions</span>
+                                                        <div class="preset-options">
+                                                            <div class="form-check">
+                                                                <input class="form-check-input" type="radio" name="preset" id="group_add_preset_all" value="all" checked>
+                                                                <label class="form-check-label" for="group_add_preset_all" data-i18n="settings.preset_all">Grant every endpoint</label>
+                                                            </div>
+                                                            <div class="form-check">
+                                                                <input class="form-check-input" type="radio" name="preset" id="group_add_preset_none" value="none">
+                                                                <label class="form-check-label" for="group_add_preset_none" data-i18n="settings.preset_none">Start empty</label>
+                                                            </div>
+                                                            <div class="form-check">
+                                                                <input class="form-check-input" type="radio" name="preset" id="group_add_preset_copy" value="copy">
+                                                                <label class="form-check-label" for="group_add_preset_copy" data-i18n="settings.preset_copy">Copy from another group</label>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                    <div class="app-field app-field--full d-none" id="group_add_copy_from_field">
+                                                        <label class="app-field__label" for="group_add_copy_from" data-i18n="settings.copy_from_select">Source group</label>
+                                                        <select class="form-select" id="group_add_copy_from" name="copy_from"></select>
                                                     </div>
                                                 </div>
                                             </div>
@@ -896,42 +917,52 @@
                                 </div>
                                 <!-- /Groups: Add -->
 
-                                <!-- Groups: Modify -->
-                                <div id="component_groups_modify" class="modal right-side-modal fade" tabindex="-1" aria-hidden="true">
+                                <!-- Groups: Compare -->
+                                <div class="modal right-side-modal fade" id="component_groups_compare" tabindex="-1" aria-hidden="true">
                                     <div class="modal-dialog modal-lg">
-                                        <form class="modal-content" novalidate>
+                                        <div class="modal-content">
                                             <div class="modal-header">
-                                                <h5 class="modal-title" data-i18n="settings.modal_edit_group">
-                                                    <i class="bi bi-pencil me-2"></i>Edit group
+                                                <h5 class="modal-title" data-i18n="settings.compare_title">
+                                                    <i class="bi bi-intersect me-2"></i>Compare permissions
                                                 </h5>
                                                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                             </div>
                                             <div class="modal-body">
-
                                                 <div class="notifications"></div>
-                                                <input type="hidden" name="identifier" required>
                                                 <div class="app-form app-form--inline">
                                                     <div class="app-field">
-                                                        <label class="app-field__label" for="group_modify_name" data-i18n="settings.name">Name</label>
-                                                        <input class="form-control" type="text" id="group_modify_name" name="group" required maxlength="100">
+                                                        <label class="app-field__label" for="groups_compare_a" data-i18n="settings.compare_group_a">Group A</label>
+                                                        <select class="form-select" id="groups_compare_a"></select>
                                                     </div>
+                                                    <div class="app-field">
+                                                        <label class="app-field__label" for="groups_compare_b" data-i18n="settings.compare_group_b">Group B</label>
+                                                        <select class="form-select" id="groups_compare_b"></select>
+                                                    </div>
+                                                </div>
+                                                <div class="compare-result mt-3">
+                                                    <div class="compare-result__empty text-muted" data-i18n="settings.compare_hint">Pick two groups to see what one has and the other does not.</div>
+                                                    <div class="compare-result__lists d-none">
+                                                        <div class="compare-result__column">
+                                                            <h6 class="compare-result__title" data-i18n="settings.only_in_a">Only in A</h6>
+                                                            <ul class="compare-result__list compare-result__list--a"></ul>
+                                                        </div>
+                                                        <div class="compare-result__column">
+                                                            <h6 class="compare-result__title" data-i18n="settings.only_in_b">Only in B</h6>
+                                                            <ul class="compare-result__list compare-result__list--b"></ul>
+                                                        </div>
+                                                    </div>
+                                                    <div class="compare-result__same alert alert-success d-none" data-i18n="settings.no_differences">Both groups have the same permissions.</div>
                                                 </div>
                                             </div>
                                             <div class="modal-footer">
-                                                <button type="button" class="delete btn btn-danger me-auto" data-i18n="settings.eliminar_grupo">
-                                                    <i class="bi bi-x-lg me-2"></i>Delete group
-                                                </button>
-                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="settings.cancel">
-                                                    <i class="bi bi-arrow-left me-2"></i>Cancel
-                                                </button>
-                                                <button type="submit" class="btn btn-primary" data-i18n="settings.modal_edit_group">
-                                                    <i class="bi bi-pencil me-2"></i>Modify
+                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="settings.close">
+                                                    <i class="bi bi-x-lg me-2"></i>Close
                                                 </button>
                                             </div>
-                                        </form>
+                                        </div>
                                     </div>
                                 </div>
-                                <!-- /Groups: Modify -->
+                                <!-- /Groups: Compare -->
 
                                 <!-- Groups: Delete -->
                                 <div class="modal right-side-modal fade" id="component_groups_delete" tabindex="-1" aria-hidden="true">
@@ -963,122 +994,6 @@
 
                             </section>
                             <!-- /Groups section -->
-
-                            <!-- Permissions section -->
-                            <section class="section_permissions d-none" permission-endpoint="/api/general/permissions/read">
-                                <div class="app-toolbar">
-                                    <ol class="breadcrumb">
-                                        <li class="breadcrumb-item" data-i18n="settings.breadcrumb">Settings</li>
-                                        <li class="breadcrumb-item active" aria-current="page" data-i18n="settings.menu_permissions">Permissions</li>
-                                    </ol>
-                                </div>
-
-                                <!-- Permissions: Read -->
-                                <section id="component_permissions_read">
-                                    <article class="app-card">
-                                        <!-- Card header -->
-                                        <header class="app-card__head">
-                                            <div class="app-card__heading">
-                                                <h2 class="app-card__title" data-i18n="settings.menu_permissions">Permissions</h2>
-                                                <p class="app-card__desc" data-i18n="settings.permissions_hint">Each endpoint a group is allowed to call.</p>
-                                            </div>
-                                            <div class="app-card__actions">
-                                                <select class="form-select app-card__select" name="id_group" required data-i18n-aria-label="settings.group"></select>
-                                                <button class="btn btn-primary add" data-i18n-title="settings.modal_add_permission" title="Add new permission">
-                                                    <i class="bi bi-plus-lg me-1"></i>
-                                                    <span data-i18n="settings.new_permission">New permission</span>
-                                                </button>
-                                            </div>
-                                        </header>
-                                        <!-- /Card header -->
-                                        <!-- Contents -->
-                                        <div class="app-card__body">
-
-                                            <div class="notifications"></div>
-                                            <div class="table-responsive">
-                                                <table class="table table-hover table-bordered">
-                                                    <thead class="text-center align-middle text-nowrap">
-                                                        <tr>
-                                                            <th scope="col" data-i18n="settings.permission_col">Permission</th>
-                                                            <th scope="col" data-i18n="settings.action_col">Action</th>
-                                                            <th scope="col" data-i18n="settings.created">Created</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                    </tbody>
-                                                </table>
-                                            </div>
-
-                                        </div>
-                                        <!-- /Contents -->
-
-                                    </article>
-                                </section>
-                                <!-- /Permissions: Read -->
-
-                                <!-- Permissions: Add -->
-                                <div id="component_permissions_add" class="modal right-side-modal fade" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog">
-                                        <form class="modal-content" novalidate>
-                                            <div class="modal-header">
-                                                <h5 class="modal-title" data-i18n="settings.modal_add_permission">
-                                                    <i class="bi bi-plus-circle me-2"></i>Add new permission
-                                                </h5>
-                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            <div class="modal-body">
-                                                <div class="notifications"></div>
-                                                <input type="hidden" name="id_group" required>
-                                                <div class="app-form app-form--inline">
-                                                    <div class="app-field">
-                                                        <label class="app-field__label" for="permission_add_endpoint" data-i18n="settings.modal_endpoint">Endpoint</label>
-                                                        <select class="form-select" id="permission_add_endpoint" name="endpoint" required></select>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <div class="modal-footer">
-                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="settings.cancel">
-                                                    <i class="bi bi-arrow-left me-2"></i>Cancel
-                                                </button>
-                                                <button type="submit" class="btn btn-primary" data-i18n="settings.add">
-                                                    <i class="bi bi-plus-circle me-2"></i>Add
-                                                </button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                                <!-- /Permissions: Add -->
-
-                                <!-- Permissions: Delete -->
-                                <div class="modal right-side-modal fade" id="component_permissions_delete" tabindex="-1" aria-hidden="true">
-                                    <div class="modal-dialog">
-                                        <form class="modal-content" novalidate>
-                                            <div class="modal-header">
-                                                <h5 class="modal-title" data-i18n="settings.modal_delete_permission">
-                                                    <i class="bi bi-x-lg me-2"></i>Delete permission
-                                                </h5>
-                                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
-                                            </div>
-                                            <div class="modal-body">
-                                                <div class="notifications"></div>
-                                                <input type="hidden" name="endpoint" required>
-                                                <p data-i18n="settings.confirm_delete_permission">Are you sure you want to delete the permission <strong class="value"></strong></p>
-                                            </div>
-                                            <div class="modal-footer">
-                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="settings.cancel">
-                                                    <i class="bi bi-arrow-left me-2"></i>Cancel
-                                                </button>
-                                                <button type="submit" class="btn btn-danger" data-i18n="settings.borrar">
-                                                    <i class="bi bi-x-lg me-2"></i>Delete
-                                                </button>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
-                                <!-- /Permissions: Delete -->
-
-                            </section>
-                            <!-- /Permissions section -->
 
                 </div>
                 <!-- /app-content -->

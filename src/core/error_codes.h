@@ -68,12 +68,17 @@
 #define ERR_GRP_DUP_NAME ERR_CODE("groups.cpp", "Create_", "validate_uniqueness", "duplicate_name")
 #define ERR_GRP_CREATE_FAIL ERR_CODE("groups.cpp", "Create_", "execute_create", "create_failed")
 #define ERR_GRP_LAST_DELETE ERR_CODE("groups.cpp", "deleteGroup", "validate_last", "cannot_delete_last")
+#define ERR_GRP_PRESET_INVALID ERR_CODE("groups.cpp", "Add", "validate_input", "preset_invalid")
+#define ERR_GRP_COPY_FROM_NOT_FOUND ERR_CODE("groups.cpp", "Add", "validate_existence", "copy_from_not_found")
 
 // Permissions controller
 #define ERR_PER_ENDPOINT_EMPTY ERR_CODE("permissions.cpp", "Create_", "validate_input", "endpoint_empty")
 #define ERR_PER_DUP_IN_GROUP ERR_CODE("permissions.cpp", "Create_", "validate_uniqueness", "duplicate_in_group")
 #define ERR_PER_NOT_OWNED ERR_CODE("permissions.cpp", "Create_", "validate_ownership", "user_not_owner")
 #define ERR_PER_CREATE_FAIL ERR_CODE("permissions.cpp", "Create_", "execute_create", "create_failed")
+#define ERR_PER_SYNC_GROUP_EMPTY ERR_CODE("permissions.cpp", "Sync", "validate_input", "group_empty")
+#define ERR_PER_SYNC_GROUP_NOT_FOUND ERR_CODE("permissions.cpp", "Sync", "validate_existence", "group_not_found")
+#define ERR_PER_SYNC_FAIL ERR_CODE("permissions.cpp", "Sync", "execute_sync", "sync_failed")
 
 // Tables controller
 #define ERR_TBL_ID_EMPTY ERR_CODE("tables.cpp", "readTable", "validate_input", "id_empty")
