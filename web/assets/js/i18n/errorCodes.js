@@ -219,6 +219,18 @@ export const errorCodes = {
         en: "The new column could not be created.",
         es: "No se pudo crear la columna nueva."
     },
+    "data.cpp:duplicateRecords:validate_input:record_identifier_empty": {
+        en: "Select at least one record to duplicate.",
+        es: "Selecciona al menos un registro para duplicar."
+    },
+    "data.cpp:duplicateRecords:validate_existence:record_not_found": {
+        en: "The record to duplicate no longer exists.",
+        es: "El registro que se quiere duplicar ya no existe."
+    },
+    "data.cpp:duplicateRecords:execute_duplicate:duplicate_failed": {
+        en: "The record could not be duplicated. Check the unique values of the table.",
+        es: "No se pudo duplicar el registro. Revisa los valores únicos de la tabla."
+    },
 
     // Columns
     "columns.cpp:deleteColumn:validate_last:cannot_delete_last": {

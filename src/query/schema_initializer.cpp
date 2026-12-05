@@ -439,7 +439,11 @@ ENGINE = InnoDB;)"
 
         {"011_grant_permissions_sync_to_managers",
          "Grant the batch permissions endpoint to every group that can already read permissions, so existing managers keep the ability to edit a matrix after it replaced the Permissions section.",
-         "INSERT INTO `permissions` (`endpoint`, `action`, `id_group`) SELECT '/api/general/permissions/sync', 'PUT', p.`id_group` FROM `permissions` p LEFT JOIN `permissions` x ON x.`id_group` = p.`id_group` AND x.`endpoint` = '/api/general/permissions/sync' WHERE p.`endpoint` = '/api/general/permissions/read' AND x.`id` IS NULL"}
+         "INSERT INTO `permissions` (`endpoint`, `action`, `id_group`) SELECT '/api/general/permissions/sync', 'PUT', p.`id_group` FROM `permissions` p LEFT JOIN `permissions` x ON x.`id_group` = p.`id_group` AND x.`endpoint` = '/api/general/permissions/sync' WHERE p.`endpoint` = '/api/general/permissions/read' AND x.`id` IS NULL"},
+
+        {"012_add_tables_data_duplicate_endpoint",
+         "Register the record duplication endpoint on existing installations, because the seed data only runs on a fresh database.",
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/data/duplicate', 'Data: Duplicate', 'POST')"}
     };
 
     const std::string kSeedEndpoints = R"(INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES
@@ -453,6 +457,7 @@ ENGINE = InnoDB;)"
 ('/api/tables/data/add', 'Data: Add', 'POST'),
 ('/api/tables/data/columns/read', 'Data: Columns: Read', 'GET'),
 ('/api/tables/data/delete', 'Data: Delete', 'DEL'),
+('/api/tables/data/duplicate', 'Data: Duplicate', 'POST'),
 ('/api/tables/data/file/read', 'Data: File: Read', 'GET'),
 ('/api/tables/data/modify', 'Data: Modify', 'PUT'),
 ('/api/tables/data/modify/changeInt', 'Data: Changes: Modify', 'PUT'),

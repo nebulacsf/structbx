@@ -98,6 +98,9 @@
 #define ERR_DATA_IMPORT_COLUMN_NAME_TOO_LONG ERR_CODE("data.cpp", "importData", "validate_new_columns", "column_name_too_long")
 #define ERR_DATA_IMPORT_COLUMN_NAME_DUPLICATE ERR_CODE("data.cpp", "importData", "validate_new_columns", "column_name_duplicate")
 #define ERR_DATA_IMPORT_COLUMN_CREATE_FAILED ERR_CODE("data.cpp", "importData", "create_new_columns", "column_create_failed")
+#define ERR_DATA_DUPLICATE_IDENTIFIER_EMPTY ERR_CODE("data.cpp", "duplicateRecords", "validate_input", "record_identifier_empty")
+#define ERR_DATA_DUPLICATE_RECORD_NOT_FOUND ERR_CODE("data.cpp", "duplicateRecords", "validate_existence", "record_not_found")
+#define ERR_DATA_DUPLICATE_FAIL ERR_CODE("data.cpp", "duplicateRecords", "execute_duplicate", "duplicate_failed")
 
 // Columns controller
 #define ERR_COL_TABLE_ID_EMPTY ERR_CODE("columns.cpp", "readColumns", "validate_input", "table_id_empty")

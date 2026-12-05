@@ -19,6 +19,9 @@ export class TableData{
     async modify(data){
         return await new Request("/api/tables/data/modify", "PUT", data, false).Exec_();
     }
+    async duplicate(data){
+        return await new Request("/api/tables/data/duplicate", "POST", data, false).Exec_();
+    }
     async delete(identifier, table_identifier){
         return await new Request(`/api/tables/data/delete?identifier=${identifier}&table-identifier=${table_identifier}`, "DEL").Exec_();
     }

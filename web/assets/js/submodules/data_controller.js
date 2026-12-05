@@ -53,6 +53,12 @@ export class DataController extends BaseController{
         this.users_in_database = {};
         this.read_mutex = false;
         this.selectedRecords = new Set();
+        // Identifiers of the records created by the batch duplicate action. The
+        // set is consumed after the rows are rendered, so the highlight works
+        // both when the reload is triggered by the action itself and when it
+        // arrives through the long-poll.
+        this.pendingHighlight = new Set();
+        this._highlightTimer = null;
         this.batchEditIdentifiers = [];
         this.columnWidths = {};
         this.isDraggingCells = false;
@@ -397,6 +403,12 @@ export class DataController extends BaseController{
             this.copySelectedCells();
         });
 
+        // Batch Duplicate button
+        dom.on('#batchActionsBar .batch-duplicate', 'click', (e) => {
+            e.preventDefault();
+            this.batchDuplicate();
+        });
+
         // ── Cell drag-selection events ──────────────────────────────────────
 
         let dragStartPos = null;
@@ -577,6 +589,17 @@ export class DataController extends BaseController{
         this._renderedRowMarkup.clear();
         this._clearCellSelection();
         this._updateRecordsCounter();
+        // Nothing rendered means nothing to highlight, so a hard reset drops the
+        // pending copies instead of painting rows of another context later.
+        this._clearPendingHighlight_();
+    }
+
+    _clearPendingHighlight_(){
+        this.pendingHighlight.clear();
+        if(this._highlightTimer){
+            clearTimeout(this._highlightTimer);
+            this._highlightTimer = null;
+        }
     }
 
     // Number every rendered row after the checkbox column (#175).
@@ -1063,6 +1086,11 @@ export class DataController extends BaseController{
         if(scroll_top > 0 && wrapper)
             wrapper.scrollTop = scroll_top;
 
+        // The copies of the batch duplicate action are painted once the rows are
+        // rendered and the scroll is restored, so the highlight and its scroll
+        // are not undone. Works on both reload routes (action or long-poll).
+        this._highlightNewRows_();
+
         // Pagination state for the infinite scroll: the next request continues
         // right after the last page that was fetched.
         const last_page = page_indexes.length > 0 ? page_indexes[page_indexes.length - 1] : 0;
@@ -1277,6 +1305,7 @@ export class DataController extends BaseController{
         const editBtn = dom.qs('.batch-edit-mass', bar);
         const deleteBtn = dom.qs('.batch-delete-mass', bar);
         const copyBtn = dom.qs('.batch-copy', bar);
+        const duplicateBtn = dom.qs('.batch-duplicate', bar);
         const countEl = dom.qs('.batch-count-num', bar);
 
         if(countEl) countEl.textContent = displayCount;
@@ -1285,11 +1314,13 @@ export class DataController extends BaseController{
             if(editBtn) editBtn.disabled = (rowCount === 0);
             if(deleteBtn) deleteBtn.disabled = (rowCount === 0);
             if(copyBtn) copyBtn.disabled = (cellCount === 0);
+            if(duplicateBtn) duplicateBtn.disabled = (rowCount === 0);
         } else {
             bar.classList.add('d-none');
             if(editBtn) editBtn.disabled = true;
             if(deleteBtn) deleteBtn.disabled = true;
             if(copyBtn) copyBtn.disabled = true;
+            if(duplicateBtn) duplicateBtn.disabled = true;
         }
     }
 
@@ -1677,6 +1708,129 @@ export class DataController extends BaseController{
         };
 
         processNext(0);
+    }
+
+    // ── Batch Duplicate ─────────────────────────────────────────────────────
+
+    batchDuplicate(){
+        const identifiers = [...this.selectedRecords];
+        if(identifiers.length < 1)
+            return;
+
+        const i18n = window.structbxI18n;
+        const button = dom.qs('#batchActionsBar .batch-duplicate');
+        const wait = new ElementState('#batchActionsBar .batch-duplicate', true, 'button', new WaitAnimation().for_button);
+        dom.empty('#component_data_read .notifications');
+
+        // One request for the whole selection: the backend copies every record
+        // with a single INSERT ... SELECT and answers the new identifiers.
+        const data = new FormData();
+        data.append('table-identifier', this.getTableIdentifier());
+        for(const identifier of identifiers)
+            data.append('identifier', identifier);
+
+        this.tableData.duplicate(data).then((response_data) => {
+            wait.Off_();
+            if(button) button.disabled = this.selectedRecords.size < 1;
+
+            const result = new ResponseManager(response_data, '#component_data_read .notifications', 'target.data_duplicate');
+            if(!result.Verify_())
+                return;
+
+            const body = response_data.body || {};
+            const created = Array.isArray(body.identifiers) ? body.identifiers : [];
+            const failed = parseInt(body.failed, 10) || 0;
+            const missing = parseInt(body.missing, 10) || 0;
+            const success = created.length;
+
+            if(success > 0){
+                for(const identifier of created)
+                    this.pendingHighlight.add(String(identifier));
+
+                new Notification('SUCCESS').Show_(i18n
+                    ? i18n.t('table.batch_duplicate_success', {success: success})
+                    : `${success} records duplicated.`);
+            }
+            if(failed > 0 || missing > 0){
+                const key = success > 0 ? 'table.batch_duplicate_partial' : 'table.batch_duplicate_error';
+                const message = i18n
+                    ? i18n.t(key, {success: success, failed: failed + missing})
+                    : `${success} records duplicated, ${failed + missing} failed.`;
+                new Notification('WARNING', 8000, '#component_data_read .notifications').Show_(message);
+            }
+
+            this.deselectAll();
+
+            // The reload renders the copies, so the highlight can point at them
+            // without waiting for the long-poll.
+            if(success > 0)
+                this.read(true);
+        });
+    }
+
+    // Paints and reveals the records created by the batch duplicate action. It
+    // runs after the rows of a reload are reconciled, so it finds the nodes that
+    // were just painted.
+    _highlightNewRows_(){
+        if(this.pendingHighlight.size < 1)
+            return;
+
+        const body = dom.qs('#component_data_read #tableBody');
+        if(!body)
+            return;
+
+        const nodes = [];
+        const missing = [];
+        for(const identifier of this.pendingHighlight){
+            const row = document.getElementById(identifier);
+            if(!row || !body.contains(row)){
+                missing.push(identifier);
+                continue;
+            }
+            nodes.push(row);
+        }
+
+        const i18n = window.structbxI18n;
+        if(nodes.length < 1){
+            // None of the copies is on screen: they were filtered out, moved away
+            // by the active sort or live in a page that is not loaded yet.
+            this.pendingHighlight.clear();
+            new Notification('WARNING', 8000, '#component_data_read .notifications').Show_(i18n
+                ? i18n.t('table.batch_duplicate_hidden')
+                : 'The copies are outside the current view.');
+            return;
+        }
+
+        // Everything found is painted now, so the set is emptied before the
+        // animation ends to avoid painting the same rows again on the next read.
+        this.pendingHighlight.clear();
+
+        for(const row of nodes){
+            row.classList.remove('row-highlight');
+            // Reflow so the animation restarts when the same row is highlighted
+            // twice in a row.
+            void row.offsetWidth;
+            row.classList.add('row-highlight');
+        }
+
+        // The copies may be out of the loaded pages, hidden by a filter or moved
+        // away by the active sort. In that case the table is not scrolled.
+        nodes[0].scrollIntoView({block: 'center', behavior: 'smooth'});
+
+        if(this._highlightTimer)
+            clearTimeout(this._highlightTimer);
+        this._highlightTimer = setTimeout(() => {
+            for(const row of nodes)
+                row.classList.remove('row-highlight');
+            this._highlightTimer = null;
+        }, 1400);
+
+        // Part of the copies is on screen, the rest is out of the loaded pages.
+        if(missing.length > 0){
+            new Notification('WARNING', 8000, '#component_data_read .notifications').Show_(i18n
+                ? i18n.t('table.batch_duplicate_hidden')
+                : 'The copies are outside the current view.');
+        }
     }
 
     setupColumn(row, elements, first, target, value = undefined, id_column_display = ''){

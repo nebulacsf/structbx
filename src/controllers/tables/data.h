@@ -48,6 +48,15 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
             ,const std::string& id_database
             ,Functions::Action::Ptr add_permissions
         );
+        // Duplicates a list of records of the same table. Every record is copied
+        // with a single INSERT ... SELECT, so multi-value and formatted columns
+        // keep their exact value and the new identifiers can be returned to the
+        // client for highlighting.
+        static void DuplicateRows_(
+            Functions::Function& self
+            ,const std::string& id_database
+            ,Functions::Action::Ptr add_permissions
+        );
 
     protected:
         struct ParameterConfiguration
@@ -231,6 +240,10 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
             static void GetTableInfo(StructBX::Functions::Action::Ptr action);
             static void GetTableColumnsInfo(StructBX::Functions::Action::Ptr action);
         };
+        struct Duplicate : public Tools::FunctionData
+        {
+            Duplicate(Tools::FunctionData& function_data);
+        };
         struct Import : public Tools::FunctionData
         {
             Import(Tools::FunctionData& function_data);
@@ -304,6 +317,7 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
         ReadChangeInt struct_read_change_int_;
         ReadFile struct_read_file_;
         Add struct_add_;
+        Duplicate struct_duplicate_;
         Import struct_import_;
         Modify struct_modify_;
         Delete struct_delete_;

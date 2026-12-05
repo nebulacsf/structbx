@@ -115,6 +115,10 @@ export const uiTexts = {
         en: "Data: Delete",
         es: "Data: Eliminar"
     },
+    "target.data_duplicate": {
+        en: "Data: Duplicate",
+        es: "Data: Duplicar"
+    },
     "target.data_import": {
         en: "Data: Import",
         es: "Data: Importar"
@@ -1712,6 +1716,11 @@ export const uiTexts = {
     "table.batch_delete_success": { en: "${success} records deleted.", es: "${success} registros eliminados." },
     "table.batch_edit_error": { en: "Error updating record ${identifier}: ${error}", es: "Error al actualizar el registro ${identifier}: ${error}" },
     "table.batch_delete_error": { en: "Error deleting record ${identifier}: ${error}", es: "Error al eliminar el registro ${identifier}: ${error}" },
+    "table.duplicate_selected": { en: "Duplicate Selected", es: "Duplicar seleccionados" },
+    "table.batch_duplicate_success": { en: "${success} records duplicated.", es: "${success} registros duplicados." },
+    "table.batch_duplicate_error": { en: "The records could not be duplicated.", es: "No se pudieron duplicar los registros." },
+    "table.batch_duplicate_partial": { en: "${success} records duplicated, ${failed} failed.", es: "${success} registros duplicados, ${failed} fallaron." },
+    "table.batch_duplicate_hidden": { en: "The copies are outside the current view (filter, sort or page not loaded).", es: "Las copias están fuera de la vista actual (filtro, orden o página no cargada)." },
 
     // Settings page
     "settings.page_title": { en: "Settings - StructBX", es: "Configuraciones - StructBX" },

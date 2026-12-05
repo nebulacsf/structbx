@@ -309,6 +309,34 @@
     }
 }
 
+/* Copies created by the batch duplicate action. The flash is transient: the
+   class is removed once the animation ends so a later reload paints the row
+   with its normal colors. */
+#component_data_read .data-row.row-highlight {
+    animation: td-row-highlight 1200ms var(--ease);
+    outline: 2px solid var(--td-selected-row-border);
+    outline-offset: -2px;
+}
+
+@keyframes td-row-highlight {
+    0% {
+        background: var(--td-selected-row-bg);
+    }
+    50% {
+        background: var(--td-selected-row-bg);
+    }
+    100% {
+        background: var(--td-row-bg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #component_data_read .data-row.row-highlight {
+        animation: none;
+        background: var(--td-selected-row-bg);
+    }
+}
+
 /* Data cells */
 #component_data_read .data-cell {
     flex: 0 0 auto;

@@ -73,6 +73,7 @@ Tables::Data::Data(Tools::FunctionData& function_data) :
     ,struct_read_change_int_(function_data)
     ,struct_read_file_(function_data)
     ,struct_add_(function_data)
+    ,struct_duplicate_(function_data)
     ,struct_import_(function_data)
     ,struct_modify_(function_data)
     ,struct_delete_(function_data)
@@ -1693,6 +1694,236 @@ void Tables::Data::Add::GetTableColumnsInfo(StructBX::Functions::Action::Ptr act
         }
         return true;
     });
+}
+
+Tables::Data::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function POST /api/tables/data/duplicate
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/duplicate", HTTP::EnumMethods::kHTTP_POST);
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Table permissions verifications. Duplicating creates records, so the add
+    // permission is the one that applies.
+    auto fpv = function->AddAction_("fpv");
+    VerifyPermissionsAdd(function_data).CheckAddPermission(fpv);
+
+    // Setup Custom Process
+    auto id_database = get_database_id();
+    function->SetupCustomProcess_([id_database, fpv](StructBX::Functions::Function& self)
+    {
+        DuplicateRows_(self, id_database, fpv);
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Tables::Data::DuplicateRows_(
+    Functions::Function& self
+    ,const std::string& id_database
+    ,Functions::Action::Ptr add_permissions
+)
+{
+    // Action: Get Table info
+    auto table_info = self.AddAction_("table_info");
+    Add::GetTableInfo(table_info);
+
+    // Action: Get table columns
+    auto table_columns = self.AddAction_("table_columns");
+    Add::GetTableColumnsInfo(table_columns);
+
+    // The actions are created in process, so their editable parameters are
+    // copied from the function by hand before executing them
+    self.IdentifyParameters_(table_info);
+    self.IdentifyParameters_(table_columns);
+
+    // Execute actions
+    if(!table_info->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
+        return;
+    }
+    if(!table_columns->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
+        return;
+    }
+    if(add_permissions != nullptr && !add_permissions->Work_())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, add_permissions->get_custom_error(), add_permissions->get_custom_error_code());
+        return;
+    }
+
+    // Get table IDENTIFIER
+    auto table_identifier = self.GetParameter_("table-identifier");
+    if(table_identifier == self.get_parameters().end())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
+        return;
+    }
+
+    const std::string table_name = table_identifier->get()->ToString_();
+
+    // Columns of the INSERT ... SELECT. Every metadata column is copied as it
+    // is, except the identifier (a new one is generated), the current-user
+    // column (the copy belongs to the authenticated user) and the date columns
+    // (a copy is a new record, so they are regenerated).
+    std::string insert_columns = "";
+    std::string select_values = "";
+
+    // Parameters of the SELECT list. They are added before the rest because
+    // their placeholders appear first in the statement.
+    std::vector<std::pair<std::string, std::string>> select_parameters;
+
+    for(auto it : *table_columns->get_results())
+    {
+        auto identifier = it.get()->ExtractField_("identifier");
+        auto column_type = it.get()->ExtractField_("column_type");
+
+        if(identifier->IsNull_())
+            continue;
+
+        const std::string column = identifier->ToString_();
+
+        // The identifier is regenerated for every copy
+        if(column == "identifier")
+            continue;
+
+        std::string select_value = column;
+
+        if(!column_type->IsNull_() && column_type->ToString_() == ColumnType::CurrentUser)
+        {
+            select_value = "?";
+            select_parameters.emplace_back(
+                "current_user_" + column
+                ,self.get_current_user().get_id()
+            );
+        }
+        else if(!column_type->IsNull_()
+            && (column_type->ToString_() == ColumnType::CreatedDate || column_type->ToString_() == ColumnType::UpdatedDate))
+        {
+            select_value = "NOW()";
+        }
+
+        if(insert_columns == "")
+        {
+            insert_columns = column;
+            select_values = select_value;
+        }
+        else
+        {
+            insert_columns += ", " + column;
+            select_values += ", " + select_value;
+        }
+    }
+
+    // Auto-managed columns that do not come from the metadata
+    auto append_column = [](std::string& target, const std::string& value)
+    {
+        if(!target.empty())
+            target += ", ";
+        target += value;
+    };
+    append_column(insert_columns, "identifier");
+    append_column(select_values, "?");
+    append_column(insert_columns, "_structbx_column_user_owner");
+    append_column(select_values, "?");
+    append_column(insert_columns, "_structbx_column_colorHeader");
+    append_column(select_values, "_structbx_column_colorHeader");
+
+    // Records to duplicate. The client may send the parameter once per record or
+    // as a comma separated list, so both forms are accepted.
+    std::vector<std::string> source_identifiers;
+    for(auto& param : self.get_parameters())
+    {
+        if(param->get_name() != "identifier")
+            continue;
+
+        std::istringstream stream(param->get_value()->ToString_());
+        std::string token;
+        while(std::getline(stream, token, ','))
+        {
+            const size_t start = token.find_first_not_of(" \t\r\n");
+            if(start == std::string::npos)
+                continue;
+            const size_t end = token.find_last_not_of(" \t\r\n");
+            source_identifiers.push_back(token.substr(start, end - start + 1));
+        }
+    }
+
+    if(source_identifiers.empty())
+    {
+        self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Select at least one record to duplicate.", ERR_DATA_DUPLICATE_IDENTIFIER_EMPTY);
+        return;
+    }
+
+    JSON::Array::Ptr created_identifiers = new JSON::Array();
+    int missing = 0;
+    int failed = 0;
+
+    const std::string sql_code =
+        "INSERT INTO " + id_database + "." + table_name + " "
+        "(" + insert_columns + ") "
+        "SELECT " + select_values + " "
+        "FROM " + id_database + "." + table_name + " "
+        "WHERE identifier = ?";
+
+    for(const auto& source_identifier : source_identifiers)
+    {
+        const std::string new_identifier = Tools::RandomGenerator().GenerateAlphanumericID_(20);
+
+        auto duplicate_record = self.AddAction_("duplicate_record_" + new_identifier);
+        duplicate_record->set_suppress_debug(true);
+        duplicate_record->set_sql_code(sql_code);
+
+        // The parameters are added in the same order their placeholders appear
+        // in the statement.
+        for(const auto& parameter : select_parameters)
+            duplicate_record->AddParameter_(parameter.first, parameter.second, false);
+        duplicate_record->AddParameter_("new_identifier", new_identifier, false);
+        duplicate_record->AddParameter_("user_owner", self.get_current_user().get_id(), false);
+        duplicate_record->AddParameter_("source_identifier", source_identifier, false);
+
+        if(!duplicate_record->Work_())
+        {
+            failed++;
+            continue;
+        }
+
+        // An INSERT ... SELECT that matches no row inserts nothing, which means
+        // the source record is gone.
+        if(duplicate_record->get_affected_rows_() < 1)
+        {
+            missing++;
+            continue;
+        }
+
+        created_identifiers->add(new_identifier);
+
+        // ChangeInt
+        ChangeInt().Change(new_identifier, "insert", table_name);
+    }
+
+    if(created_identifiers->size() < 1)
+    {
+        if(missing == static_cast<int>(source_identifiers.size()))
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The records to duplicate no longer exist.", ERR_DATA_DUPLICATE_RECORD_NOT_FOUND);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to duplicate the records.", ERR_DATA_DUPLICATE_FAIL);
+        return;
+    }
+
+    // Send the new identifiers so the frontend can highlight the copies
+    auto json_result = JSON::Object::Ptr(new JSON::Object());
+    json_result->set("identifiers", created_identifiers);
+    json_result->set("duplicated", static_cast<int>(created_identifiers->size()));
+    json_result->set("missing", missing);
+    json_result->set("failed", failed);
+    self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json_result, "Ok.");
 }
 
 Tables::Data::Import::Import(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
