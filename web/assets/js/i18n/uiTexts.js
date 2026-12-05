@@ -1455,6 +1455,11 @@ export const uiTexts = {
     "login.feature_views_desc": { en: "Create views with predefined filters for quick access", es: "Crea vistas con filtros predefinidos para un acceso rápido" },
     "login.feature_discover_html": { en: 'Don\'t know StructBX yet? <a href="https://structbx.com" class="text-white fw-bold">Discover more</a>', es: '¿Aún no conoces StructBX? <a href="https://structbx.com" class="text-white fw-bold">Descubre más</a>' },
     "login.brand_logo_alt": { en: "StructBX Logo", es: "StructBX Logo" },
+    "login.select_database_title": { en: "Choose a database", es: "Elige una base de datos" },
+    "login.select_database_message": { en: "Your account has access to more than one database. Pick the one you want to work on.", es: "Tu cuenta tiene acceso a más de una base de datos. Elige con la que quieres trabajar." },
+    "login.select_database_failed": { en: "Could not open the selected database.", es: "No se pudo abrir la base de datos seleccionada." },
+    "login.database_item_label": { en: "Open ${name}", es: "Abrir ${name}" },
+    "login.use_another_account": { en: "Log in with another account", es: "Iniciar sesión con otra cuenta" },
 
     // Home page (index.html)
     "index.page_title": { en: "Home - StructBX", es: "Inicio - StructBX" },

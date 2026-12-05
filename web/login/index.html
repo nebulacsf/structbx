@@ -28,7 +28,7 @@
                 <!-- Login Form -->
                 <div class="col-lg-6">
                     <div class="login-left">
-                        <div class="login-header">
+                        <div class="login-header" id="login_form_header">
                             <h2 data-i18n="login.welcome_back">Welcome back</h2>
                             <p data-i18n="login.welcome_message">Log in to build your No Code databases</p>
                         </div>
@@ -86,6 +86,22 @@
                                 </div>
                             </div>-->
                         </form>
+
+                        <!-- Second step: database selection -->
+                        <div id="component_login_databases" class="login-databases d-none">
+                            <div class="login-header">
+                                <h2 data-i18n="login.select_database_title">Choose a database</h2>
+                                <p data-i18n="login.select_database_message">Your account has access to more than one database. Pick the one you want to work on.</p>
+                            </div>
+
+                            <div class="notifications mb-3"></div>
+
+                            <ul id="login_databases_list" class="login-databases-list"></ul>
+
+                            <div class="login-links">
+                                <a href="#" id="login_use_another_account" data-i18n="login.use_another_account">Log in with another account</a>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
