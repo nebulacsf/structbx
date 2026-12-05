@@ -28,7 +28,7 @@ class StructBX::Handlers::BackendHandler : public RootHandler
 
         BackendHandler();
 
-        void AddFunctions_();
+        void SetupFunctionRegistry_();
 
     protected:
         // Outcome of resolving the database from the table identifier of the request

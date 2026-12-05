@@ -78,6 +78,10 @@ StructBX::Sessions::Session& SessionsManager::CreateSession_(std::string id_user
         // The sessions map is shared by every request thread
         std::lock_guard<std::mutex> lock(mutex_);
 
+        // The copy in memory only holds the live sessions: an instance running for
+        // weeks must not accumulate the entries of every historical login
+        PurgeExpired_();
+
         while(true)
         {
             id = new_session.get_id();
@@ -137,14 +141,23 @@ void SessionsManager::DeleteSession_(std::string id)
             action.AddParameter_("identifier", id, false);
 
         // Query process
-            action.ComposeQuery_();
-            if(action.get_error())
-                return;
-            action.ExecuteQuery_();
+            action.Work_();
     }
     catch(MySQL::MySQLException& error)
     {
         Tools::OutputLogger::Error_("Error on sessions_manager.cpp on DeleteSession_(): " + std::string(error.message()));
+    }
+}
+
+void SessionsManager::PurgeExpired_()
+{
+    // The caller holds the mutex
+    for(auto it = sessions_.begin(); it != sessions_.end();)
+    {
+        if(it->second.IsExpired_())
+            it = sessions_.erase(it);
+        else
+            ++it;
     }
 }
 

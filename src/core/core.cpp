@@ -68,14 +68,19 @@ int StructBX::Core::Core::Init_()
 void StructBX::Core::Core::AddBasicSettings_()
 {
     Tools::SettingsManager::AddSetting_("port", Tools::DValue::Type::kInteger, Tools::DValue(8080));
-    Tools::SettingsManager::AddSetting_("max_queued", Tools::DValue::Type::kInteger, Tools::DValue(1000));
+    Tools::SettingsManager::AddSetting_("max_queued", Tools::DValue::Type::kInteger, Tools::DValue(120));
     Tools::SettingsManager::AddSetting_("max_threads", Tools::DValue::Type::kInteger, Tools::DValue(16));
+    Tools::SettingsManager::AddSetting_("max_keep_alive", Tools::DValue::Type::kInteger, Tools::DValue(15));
+    Tools::SettingsManager::AddSetting_("malloc_arena_max", Tools::DValue::Type::kInteger, Tools::DValue(2));
     Tools::SettingsManager::AddSetting_("max_file_size", Tools::DValue::Type::kInteger, Tools::DValue(15));
     Tools::SettingsManager::AddSetting_("db_host", Tools::DValue::Type::kString, Tools::DValue("127.0.0.1"));
     Tools::SettingsManager::AddSetting_("db_port", Tools::DValue::Type::kString, Tools::DValue("3306"));
     Tools::SettingsManager::AddSetting_("db_name", Tools::DValue::Type::kString, Tools::DValue(""));
     Tools::SettingsManager::AddSetting_("db_user", Tools::DValue::Type::kString, Tools::DValue(""));
     Tools::SettingsManager::AddSetting_("db_password", Tools::DValue::Type::kString, Tools::DValue(""));
+    Tools::SettingsManager::AddSetting_("db_pool_min", Tools::DValue::Type::kInteger, Tools::DValue(2));
+    Tools::SettingsManager::AddSetting_("db_pool_max", Tools::DValue::Type::kInteger, Tools::DValue(16));
+    Tools::SettingsManager::AddSetting_("db_pool_idle_time", Tools::DValue::Type::kInteger, Tools::DValue(60));
     Tools::SettingsManager::AddSetting_("session_max_age", Tools::DValue::Type::kInteger, Tools::DValue(3600));
     Tools::SettingsManager::AddSetting_("directory_base", Tools::DValue::Type::kString, Tools::DValue("/var/www/structbx-web"));
     Tools::SettingsManager::AddSetting_("directory_for_temp_files", Tools::DValue::Type::kString, Tools::DValue("/tmp"));

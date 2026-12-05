@@ -62,6 +62,7 @@ set(
     ${PROJECT_SOURCE_DIR}/src/functions/action.cpp
     ${PROJECT_SOURCE_DIR}/src/functions/function.cpp
     ${PROJECT_SOURCE_DIR}/src/functions/functions_manager.cpp
+    ${PROJECT_SOURCE_DIR}/src/functions/function_registry.cpp
     ${PROJECT_SOURCE_DIR}/src/handlers/backend_handler.cpp
     ${PROJECT_SOURCE_DIR}/src/handlers/web_handler.cpp
     ${PROJECT_SOURCE_DIR}/src/handlers/login_handler.cpp

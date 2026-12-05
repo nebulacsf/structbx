@@ -1,6 +1,11 @@
 #include <iostream>
 #include <memory>
 
+#ifdef __linux__
+#include <malloc.h>
+#include <cstdlib>
+#endif
+
 #include <Poco/File.h>
 #include <Poco/Exception.h>
 
@@ -44,6 +49,38 @@ static void OverrideSetting_(const std::string& name, const std::string& value)
     {
         Tools::OutputLogger::Error_("Failed to override setting '" + name + "' with value '" + value + "'");
     }
+}
+
+static void SetupMallocArenaMax_()
+{
+#ifdef __linux__
+    // The glibc arena cap keeps the resident memory flat: each thread creates its
+    // own arena and the segments are never returned to the OS. The environment
+    // variable wins over the configuration file.
+    int arena_max = Tools::SettingsManager::GetSetting_("malloc_arena_max", 2);
+
+    const char* environment_arena_max = std::getenv("MALLOC_ARENA_MAX");
+    if(environment_arena_max != nullptr)
+    {
+        try
+        {
+            arena_max = std::stoi(environment_arena_max);
+        }
+        catch(...)
+        {
+            arena_max = Tools::SettingsManager::GetSetting_("malloc_arena_max", 2);
+        }
+    }
+
+    if(arena_max < 1)
+        return;
+
+    // A different libc (musl) answers 0 and keeps its own default, this is not fatal
+    if(mallopt(M_ARENA_MAX, arena_max) == 0)
+        Tools::OutputLogger::Debug_("malloc arena max not applied by this libc (requested: " + std::to_string(arena_max) + ")");
+    else
+        Tools::OutputLogger::Log_("Malloc arena max: " + std::to_string(arena_max));
+#endif
 }
 
 int main(int argc, char** argv)
@@ -138,6 +175,9 @@ int main(int argc, char** argv)
         app.set_no_ssl(true);
 
     app.SetupSettings_();
+
+    // Cap of the glibc malloc arenas, applied before any thread is started
+    SetupMallocArenaMax_();
 
     // DB
     StructBX::Query::DatabaseManager::StartMySQL_();

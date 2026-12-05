@@ -44,6 +44,11 @@ class StructBX::Query::Parameter
             auto& var = value_;
             return var;
         }
+        Tools::DValue::Ptr& get_default_value()
+        {
+            auto& var = default_value_;
+            return var;
+        }
         Query::Field::Position& get_field_position()
         {
             auto& var = field_position_;
@@ -62,7 +67,7 @@ class StructBX::Query::Parameter
         void set_editable(bool editable) { editable_ = editable; }
         void set_value(Tools::DValue::Ptr value) { value_ = value; }
         void set_related_action(std::string related_action) { related_action_ = related_action; }
-
+        void ResetValue_();
         std::string ToString_();
         std::string& StringValue_();
         int& IntValue_();
@@ -76,6 +81,7 @@ class StructBX::Query::Parameter
         std::string error_;
         bool editable_;
         Tools::DValue::Ptr value_;
+        Tools::DValue::Ptr default_value_;
         Query::Field::Position field_position_;
         std::string related_action_;
         Query::Condition<Ptr>::Ptr condition_;

@@ -9,6 +9,7 @@ Session::Session() :
     ,path_("/")
     ,id_user_("")
     ,max_age_(3600)
+    ,created_at_()
 {
     GenerateNewSessionID_();
 }

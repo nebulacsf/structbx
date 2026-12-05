@@ -100,7 +100,7 @@ bool RootHandler::SetupSSL_()
 
 StructBX::Functions::Function::Ptr RootHandler::AddFunction_(std::string endpoint, HTTP::EnumMethods method)
 {
-    return functions_manager_.AddFunction_(endpoint, method);
+    return get_functions_manager().AddFunction_(endpoint, method);
 }
 
 bool RootHandler::VerifySession_()
@@ -215,10 +215,9 @@ bool RootHandler::IdentifyRoute_()
             if(GetMethod_(properties_.method) != it.second->get_method())
                 continue;
 
-            // Copy function and reset actions results
+            // Copy function and reset the state of the previous request
             current_function_ = it.second;
-            for(auto& action : current_function_->get_actions())
-                action->get_results() = std::make_shared<Query::Results>();
+            current_function_->ResetForRequest_();
 
             return true;
         }
@@ -268,8 +267,14 @@ void RootHandler::IdentifyParameters_()
 {
     if(current_function_ == nullptr)
     {
-        auto function = AddFunction_("", HTTP::EnumMethods::kHTTP_GET);
-        current_function_ = function;
+        // The fallback function belongs to the handler: inserting it into the
+        // registry on every request would grow the map without limit
+        if(fallback_function_ == nullptr)
+            fallback_function_ = std::make_shared<Functions::Function>("", HTTP::EnumMethods::kHTTP_GET);
+        else
+            fallback_function_->ResetForRequest_();
+
+        current_function_ = fallback_function_;
     }
 
     switch(get_body_type())
@@ -401,13 +406,8 @@ void RootHandler::IdentifyParameters_(Files::FileManager& files_parameters)
             // Create parameter
             auto parameter = std::make_shared<Query::Parameter>(file.get_name(), Tools::DValue::Ptr(new Tools::DValue()), true);
 
-            // Copy the file to parameter value
-            std::ifstream istr; std::stringstream parameter_value;
-            istr.open(file.get_tmp_file()->path());
-            StreamCopier::copyStream(istr, parameter_value);
-            istr.close();
-
-            auto value = std::make_shared<Tools::DValue>(parameter_value.str());
+            // Read the temporary file once, directly into the parameter value
+            auto value = std::make_shared<Tools::DValue>(ReadTempFile_(file));
             parameter->set_value(value);
 
             current_function_->get_parameters().push_back(parameter);
@@ -423,6 +423,25 @@ void RootHandler::IdentifyParameters_(Files::FileManager& files_parameters)
         Tools::OutputLogger::Error_("Error on root_handler.cpp on IdentifyParameters_(): " + std::string(error.what()));
         return;
     }
+}
+
+std::string RootHandler::ReadTempFile_(Files::File& file)
+{
+    if(file.get_tmp_file() == nullptr)
+        return "";
+
+    std::ifstream istr(file.get_tmp_file()->path(), std::ios::binary);
+    if(!istr.is_open())
+        return "";
+
+    // The size of the temporary file is known, so the buffer is reserved once and
+    // filled directly instead of streaming into an intermediate std::stringstream
+    std::string content;
+    content.reserve(file.get_tmp_file()->getSize());
+    content.assign(std::istreambuf_iterator<char>(istr), std::istreambuf_iterator<char>());
+    istr.close();
+
+    return content;
 }
 
 void RootHandler::IdentifyParameters_(URI::QueryParameters& query_parameters)

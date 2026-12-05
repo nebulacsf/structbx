@@ -14,9 +14,14 @@ Server::Server(HandlerFactory* handler_factory) :
 void Server::SetupParams_(HTTPServerParams* params)
 {
     params->setServerName(server_name_);
-    params->setMaxQueued(Tools::SettingsManager::GetSetting_("max_queued", 1000));
+    params->setMaxQueued(Tools::SettingsManager::GetSetting_("max_queued", 120));
     params->setMaxThreads(Tools::SettingsManager::GetSetting_("max_threads", 16));
     params->setThreadPriority(Poco::Thread::PRIO_NORMAL);
+
+    // With HTTP keep-alive every idle connection holds a worker thread, so the
+    // connections are released quickly to keep the thread pool available
+    params->setKeepAlive(true);
+    params->setKeepAliveTimeout(Poco::Timespan(Tools::SettingsManager::GetSetting_("max_keep_alive", 15), 0));
 }
 
 void Server::initialize(Application& self)
@@ -58,7 +63,8 @@ int Server::main(const std::vector<std::string>&)
     Tools::OutputLogger::Log_(
         "Server started at port " + std::to_string(Tools::SettingsManager::GetSetting_("port", 8080))
         + " (Max threads: " + std::to_string(Tools::SettingsManager::GetSetting_("max_threads", 16))
-        + ", Max Queued: " + std::to_string(Tools::SettingsManager::GetSetting_("max_queued", 1000)) + ")"
+        + ", Max Queued: " + std::to_string(Tools::SettingsManager::GetSetting_("max_queued", 120))
+        + ", Keep alive: " + std::to_string(Tools::SettingsManager::GetSetting_("max_keep_alive", 15)) + "s)"
     );
     
     waitForTerminationRequest();

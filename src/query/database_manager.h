@@ -10,6 +10,7 @@
 
 #include "Poco/Exception.h"
 #include "Poco/Data/Session.h"
+#include "Poco/Data/SessionPool.h"
 #include "Poco/Data/MySQL/Connector.h"
 #include <Poco/Data/MySQL/MySQLException.h>
 #include <Poco/Data/Statement.h>
@@ -39,7 +40,12 @@ class StructBX::Query::DatabaseManager
         static std::shared_ptr<Data::Session> StartSessionMySQL_();
 
     private:
+        static std::string BuildConnectionString_();
+        static void StartPool_();
+
         static bool initialized_;
+        static std::mutex mutex_;
+        static std::shared_ptr<Data::SessionPool> pool_;
 
 };
 

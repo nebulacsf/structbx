@@ -1,6 +1,9 @@
 
 #include "files/file_manager.h"
 
+#include <fstream>
+#include <vector>
+
 using namespace StructBX::Files;
 
 FileManager::FileManager() :
@@ -18,6 +21,7 @@ FileManager::FileManager(FileManager& file_manager)
     directory_base_ = file_manager.get_directory_base();
     directory_for_temp_files_ = file_manager.get_directory_for_temp_files();
     files_ = file_manager.get_files();
+    temp_paths_ = file_manager.temp_paths_;
 }
 
 FileManager::FileManager(OperationType operation_type) :
@@ -30,7 +34,21 @@ FileManager::FileManager(OperationType operation_type) :
 
 FileManager::~FileManager()
 {
-
+    // Every multipart part leaves a file in the temp directory; when the manager is
+    // destroyed the ones that were not moved or read are removed
+    for(auto& temp_path : temp_paths_)
+    {
+        try
+        {
+            Poco::File temp_file(temp_path);
+            if(temp_file.exists())
+                temp_file.remove();
+        }
+        catch(std::exception& error)
+        {
+            Tools::OutputLogger::Debug_("Error on file_manager.cpp on ~FileManager(): " + temp_path + ": " + std::string(error.what()));
+        }
+    }
 }
 
 void FileManager::handlePart(const MessageHeader& header, std::istream& stream)
@@ -65,6 +83,7 @@ void FileManager::handlePart(const MessageHeader& header, std::istream& stream)
     // Add new file and its temporal file
         current_file.get_requested_file().reset(new Poco::File(*current_file.get_requested_path()));
         current_file.get_tmp_file().reset(new Poco::File(*tmp_file.get_requested_path()));
+        temp_paths_.push_back(tmp_file.get_requested_path()->toString());
         files_.push_back(current_file);
 }
 
@@ -194,6 +213,12 @@ void FileManager::ProcessFiles_(Files::File& file, Files::FileProperties propert
     ProcessFileType_();
 }
 
+void FileManager::MarkTempFilesConsumed_()
+{
+    // The temporary files were moved to their final address, there is nothing to clean
+    temp_paths_.clear();
+}
+
 void FileManager::ProcessContentLength_()
 {
     for(auto& file_it : files_)
@@ -210,22 +235,22 @@ void FileManager::ProcessContentLength_()
 
 bool FileManager::VerifyMaxFileSize_()
 {
-    auto max_file_size = Tools::SettingsManager::GetSetting_("max_file_size", 15);
-    for(auto& file_it : files_)
-    {
-        int content_length = file_it.get_content_length();
-        if(content_length > max_file_size)
-            return false;
-    }
-    return true;
+    return VerifyMaxFileSize_(Tools::SettingsManager::GetSetting_("max_file_size", 15));
 }
 
 bool FileManager::VerifyMaxFileSize_(int max_file_size)
 {
+    // The setting is expressed in megabytes, the same unit used by the request handler
+    std::size_t max_bytes = static_cast<std::size_t>(max_file_size) * 1000000;
+
     for(auto& file_it : files_)
     {
-        int content_length = file_it.get_content_length();
-        if(content_length > max_file_size)
+        // The temporary file holds the real size before the file is moved to its destiny
+        std::size_t file_size = file_it.get_content_length();
+        if(file_it.get_tmp_file() != nullptr && file_it.get_tmp_file()->exists())
+            file_size = file_it.get_tmp_file()->getSize();
+
+        if(file_size > max_bytes)
             return false;
     }
     return true;
@@ -239,15 +264,27 @@ void FileManager::DownloadFile_(std::ostream& out_response)
         return;
     }
 
-    std::ifstream requested_file(files_.front().get_requested_file()->path(), std::ios::binary | std::ios::ate);
-
-    std::size_t content_length = requested_file.tellg();
-    std::string text_line(content_length, '\0');
-    requested_file.seekg(0);
-
-    if(requested_file.read(&text_line[0], content_length))
+    std::ifstream requested_file(files_.front().get_requested_file()->path(), std::ios::binary);
+    if(!requested_file.is_open())
     {
-        out_response << text_line;
+        out_response << "";
+        return;
+    }
+
+    // Fixed size buffer: the file is never materialized in memory, so a download
+    // does not grow the resident memory with the size of the requested file
+    static const std::size_t kBufferSize = 64 * 1024;
+    std::vector<char> buffer(kBufferSize);
+
+    while(true)
+    {
+        requested_file.read(&buffer[0], static_cast<std::streamsize>(buffer.size()));
+        auto read_bytes = requested_file.gcount();
+        if(read_bytes > 0)
+            out_response.write(&buffer[0], read_bytes);
+
+        if(!requested_file)
+            break;
     }
     requested_file.close();
 }
@@ -265,6 +302,7 @@ void FileManager::UploadFile_()
 
             auto tmp_file = Poco::File(Path(target));
             tmp_file.moveTo(destiny);
+            MarkTempFilesConsumed_();
             ProcessContentLength_();
 
             object->set("name", file_it.get_name());

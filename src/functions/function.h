@@ -103,6 +103,8 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
         void SetupCustomProcess_(std::function<void(Function&)> custom_process);
         void IdentifyParameters_(Functions::Action::Ptr action);
         void IdentifyParameters_(Functions::Action::Ptr action, std::vector<Query::Parameter::Ptr> parameters);
+        void ResetForRequest_();
+        void CaptureBlueprint_();
 
     protected:
         void Setup_(HTTP::Request::HTTPServerRequestPtr request, HTTP::Request::HTTPServerResponsePtr response);
@@ -121,6 +123,7 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
         std::function<void(Function&)> custom_process_;
         bool custom_process_set_ = false;
         std::vector<Query::Parameter::Ptr> parameters_;
+        std::size_t blueprint_actions_ = 0;
         JSON::Array::Ptr json_array_;
         JSON::Object::Ptr json_object_;
         JSON::Array::Ptr data_;

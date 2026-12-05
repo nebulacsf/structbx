@@ -124,6 +124,8 @@ class StructBX::Functions::Action
         Query::Parameter::Ptr AddParameter_(std::string name, Tools::DValue::Ptr value, bool editable);
         Query::Parameter::Ptr AddParameter_(std::string name, Query::Field::Position field_position, std::string related_action, bool editable);
         void SetupCondition_(std::string identifier, Query::ConditionType type, Query::Condition<Action&>::Functor functor);
+        void CaptureBlueprint_();
+        void ResetForRequest_();
         bool ComposeQuery_();
         void ExecuteQuery_();
         void MakeResults_();
@@ -139,6 +141,7 @@ class StructBX::Functions::Action
 
     private:
         bool InitializeQuery_();
+        void ReleaseSession_();
         void ExtractResults_(Data::RecordSet& results_dataquery, Query::Results::Ptr& results);
         bool IsInsertStatement_() const;
 
@@ -161,6 +164,11 @@ class StructBX::Functions::Action
         std::shared_ptr<Data::Session> session_;
         std::shared_ptr<Data::Statement> query_;
         bool suppress_debug_ = false;
+        bool blueprint_captured_ = false;
+        std::size_t blueprint_parameters_ = 0;
+        std::string default_custom_error_;
+        std::string default_custom_error_code_;
+        bool default_final_ = true;
         
 };
 

@@ -9,6 +9,7 @@ Parameter::Parameter(std::string name, Tools::DValue::Ptr value, bool editable) 
     ,error_("")
     ,editable_(editable)
     ,value_(value)
+    ,default_value_(new Tools::DValue(*value))
     ,field_position_(0, 0)
     ,related_action_("")
 {
@@ -21,10 +22,21 @@ Parameter::Parameter(std::string name, Query::Field::Position field_position, st
     ,error_("")
     ,editable_(editable)
     ,value_(new Tools::DValue())
+    ,default_value_(new Tools::DValue())
     ,field_position_(field_position)
     ,related_action_(related_action)
 {
     
+}
+
+void Parameter::ResetValue_()
+{
+    // The blueprint value is restored so a reused action does not keep the value
+    // of the previous request
+    if(default_value_.get() == nullptr)
+        return;
+
+    value_ = std::make_shared<Tools::DValue>(*default_value_);
 }
 
 std::string Parameter::ToString_()

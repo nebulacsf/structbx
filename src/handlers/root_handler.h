@@ -106,6 +106,10 @@ class StructBX::Handlers::RootHandler :
         }
         Functions::FunctionsManager& get_functions_manager()
         {
+            // The backend handler points this to the per thread registry
+            if(functions_manager_external_ != nullptr)
+                return *functions_manager_external_;
+
             auto& var = functions_manager_;
             return var;
         }
@@ -116,6 +120,7 @@ class StructBX::Handlers::RootHandler :
         }
 
         void set_current_function(Functions::Function::Ptr function) {current_function_ = function; }
+        void set_functions_manager(Functions::FunctionsManager* functions_manager) { functions_manager_external_ = functions_manager; }
 
         virtual void handleRequest(HTTPServerRequest& request, HTTPServerResponse& response);
         bool SetupSSL_();
@@ -132,6 +137,7 @@ class StructBX::Handlers::RootHandler :
         void SetupProperties_();
         void IdentifyParameters_(std::shared_ptr<Net::HTMLForm> form);
         void IdentifyParameters_(Files::FileManager& files_parameters);
+        std::string ReadTempFile_(Files::File& file);
         void IdentifyParameters_(JSON::Array::Ptr json_array);
         void IdentifyParameters_(URI::QueryParameters& query_parameters);
 
@@ -140,6 +146,8 @@ class StructBX::Handlers::RootHandler :
         std::list<std::string> targets_;
         std::shared_ptr<StructBX::Tools::Route> requested_route_;
         Functions::FunctionsManager functions_manager_;
+        Functions::FunctionsManager* functions_manager_external_ = nullptr;
+        Functions::Function::Ptr fallback_function_;
         Functions::Function::Ptr current_function_;
 };
 

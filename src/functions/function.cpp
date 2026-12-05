@@ -247,6 +247,38 @@ void Function::DownloadProcess_(std::string& filepath)
     file_manager_->DownloadFile_(out_reponse);
 }
 
+void Function::ResetForRequest_()
+{
+    // The function is reused by the next request served by this thread, so every
+    // value that belongs to a single request is cleared here
+    error_ = false;
+    error_message_ = "";
+    error_code_ = "";
+
+    parameters_.clear();
+    json_array_ = new JSON::Array();
+    json_object_ = new JSON::Object();
+    data_ = new JSON::Array();
+    file_manager_ = std::make_shared<Files::FileManager>();
+
+    // Actions created while serving a request (row policies, duplicate records,
+    // selection values) belong to that request only
+    if(actions_.size() > blueprint_actions_)
+        actions_.erase(actions_.begin() + static_cast<std::ptrdiff_t>(blueprint_actions_), actions_.end());
+
+    for(auto& action : actions_)
+        action->ResetForRequest_();
+}
+
+void Function::CaptureBlueprint_()
+{
+    // The state right after the controller setup is the reference that every
+    // request restores from
+    blueprint_actions_ = actions_.size();
+    for(auto& action : actions_)
+        action->CaptureBlueprint_();
+}
+
 void Function::SetupCustomProcess_(std::function<void(Function&)> custom_process)
 {
     custom_process_ = custom_process;

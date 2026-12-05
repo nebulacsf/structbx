@@ -1,6 +1,7 @@
 port: 3001
-max_queued : 4096
-max_threads : 4096
+max_queued : 120
+max_threads : 16
+max_keep_alive : 15
 max_file_size: 5
 db_host : "127.0.0.1"
 db_port : "3306"
@@ -8,11 +9,15 @@ db_name : "db"
 db_user : "root"
 db_password : "pass"
 session_max_age : 2592000
+db_pool_min : 2
+db_pool_max : 16
+db_pool_idle_time : 60
+malloc_arena_max : 2
 directory_base : "/usr/share/structbx-web"
 directory_for_temp_file : "/tmp"
 certificate: "/etc/structbx/cert.pem"
 key: "/etc/structbx/key.pem"
 rootcert: ""
 logger_output_file: "/var/log/structbx/structbx.log"
-debug: true
+debug: false
 directory_for_uploaded_files : "/var/www/structbx-web-uploaded"

@@ -103,6 +103,7 @@ class StructBX::Files::FileManager: public Net::PartHandler
         Files::File CreateTempFile_(std::string uri);
         Files::File CreateTempFileFromAddress_(std::string address);
         void ProcessContentLength_();
+        void MarkTempFilesConsumed_();
         bool VerifyMaxFileSize_();
         bool VerifyMaxFileSize_(int max_file_size);
         bool ChangePathAndFilename_(Files::File& file, std::string directory, bool change_filename = true);
@@ -120,6 +121,7 @@ class StructBX::Files::FileManager: public Net::PartHandler
         std::string directory_for_temp_files_;
         JSON::Object::Ptr result_;
         std::vector<Files::File> files_;
+        std::vector<std::string> temp_paths_;
 };
 
 #endif // STRUCTBX_FILES_FILEMANAGER

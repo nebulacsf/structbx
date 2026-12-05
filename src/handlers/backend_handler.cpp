@@ -1,5 +1,6 @@
 
 #include "handlers/backend_handler.h"
+#include "functions/function_registry.h"
 #include "core/error_codes.h"
 
 using namespace StructBX;
@@ -14,17 +15,14 @@ BackendHandler::BackendHandler() :
 
 }
 
-void BackendHandler::AddFunctions_()
+void BackendHandler::SetupFunctionRegistry_()
 {
-    // Functions
-    auto general = General::General(function_data_);
-    auto databases = Databases::Databases(function_data_);
-    auto tables = Tables::Tables(function_data_);
-    auto forms = Forms::Forms(function_data_);
-
-    // Add all functions
-    for(auto it : *function_data_.get_functions())
-        get_functions_manager().get_functions().insert(std::make_pair(it->get_endpoint(), it));
+    // The tree of functions is built once per thread and user/database pair
+    // instead of once per request
+    set_functions_manager
+    (
+        &Functions::FunctionRegistry::Get_(function_data_.get_id_user(), function_data_.get_database_id())
+    );
 }
 
 void BackendHandler::Process_()
@@ -57,7 +55,7 @@ void BackendHandler::Process_()
     }
 
     // Add functions
-    AddFunctions_();
+    SetupFunctionRegistry_();
 
     // Route identification
     if(!IdentifyRoute_())

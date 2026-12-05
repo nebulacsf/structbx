@@ -6,6 +6,7 @@
 #include <string>
 
 #include "Poco/Random.h"
+#include "Poco/Timestamp.h"
 #include <Poco/Net/HTTPCookie.h>
 #include <Poco/DateTime.h>
 #include "Poco/DigestStream.h"
@@ -48,6 +49,10 @@ class StructBX::Sessions::Session
         {
             return max_age_;
         }
+        bool IsExpired_() const
+        {
+            return created_at_.elapsed() > static_cast<long long>(max_age_) * 1000000;
+        }
         
         void set_id(std::string id)
         {
@@ -73,6 +78,7 @@ class StructBX::Sessions::Session
         std::string path_;
         std::string id_user_;
         int max_age_;
+        Poco::Timestamp created_at_;
 };
 
 

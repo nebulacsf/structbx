@@ -59,6 +59,53 @@ void Action::SetupCondition_(std::string identifier, Query::ConditionType type, 
     condition_ = std::make_shared<Query::Condition<Action&>>(identifier, type, functor);
 }
 
+void Action::CaptureBlueprint_()
+{
+    // The controller setup is the blueprint: the configuration values written while
+    // the action is built are restored on every request reuse
+    blueprint_captured_ = true;
+    blueprint_parameters_ = parameters_.size();
+    default_custom_error_ = custom_error_;
+    default_custom_error_code_ = custom_error_code_;
+    default_final_ = final_;
+}
+
+void Action::ResetForRequest_()
+{
+    // Runtime state of the previous request
+    status_ = "OK.";
+    message_ = "OK.";
+    error_ = false;
+    affected_rows_ = 0;
+    last_insert_id_ = 0;
+    json_result_valid_ = false;
+    json_result_ = nullptr;
+    actions_container_.clear();
+
+    // The statement and the borrowed session are released: the pooled session
+    // returns to the pool instead of being kept alive by the action
+    ReleaseSession_();
+
+    // A new container, the previous results must not be appended again
+    results_ = std::make_shared<Query::Results>();
+
+    // Parameters added while serving a request are not part of the blueprint, so
+    // they are dropped instead of being accumulated by the next request
+    if(blueprint_captured_ && parameters_.size() > blueprint_parameters_)
+        parameters_.erase(parameters_.begin() + static_cast<std::ptrdiff_t>(blueprint_parameters_), parameters_.end());
+
+    for(auto& parameter : parameters_)
+        parameter->ResetValue_();
+
+    // Configuration values written by the controller setup
+    if(blueprint_captured_)
+    {
+        custom_error_ = default_custom_error_;
+        custom_error_code_ = default_custom_error_code_;
+        final_ = default_final_;
+    }
+}
+
 Query::Parameter::Ptr Action::AddParameter_(std::string name, std::string value_string, bool editable)
 {
     Tools::DValue::Ptr value = std::make_shared<Tools::DValue>(value_string);
@@ -113,25 +160,25 @@ bool Action::Work_()
 
     // Compose query
     ComposeQuery_();
-    if(error_) return false;
+    if(error_) { ReleaseSession_(); return false; }
 
     // Execute query
     ExecuteQuery_();
-    if(error_) return false;
+    if(error_) { ReleaseSession_(); return false; }
 
     // Make results
     MakeResults_();
-    if(error_) return false;
+    if(error_) { ReleaseSession_(); return false; }
 
     // Get LAST_INSERT_ID (only INSERT statements generate one)
     if(IsInsertStatement_())
     {
         GetLastInsertID_();
-        if(error_) return false;
+        if(error_) { ReleaseSession_(); return false; }
     }
 
-    // Close session
-    session_->close();
+    // Release session
+    ReleaseSession_();
     if(error_) return false;
     
     // Verify condition
@@ -491,8 +538,36 @@ void Action::NotifyError_(std::string message)
     set_error(true);
 }
 
+void Action::ReleaseSession_()
+{
+    // The statement holds the prepared mysql_stmt of the connection: it has to be
+    // destroyed while the session still belongs to this action, otherwise its
+    // destructor touches a connection that the pool already gave to another thread
+    query_ = nullptr;
+
+    if(session_.get() == nullptr)
+        return;
+
+    try
+    {
+        // In a pooled session close() returns the connection to the pool
+        session_->close();
+    }
+    catch(std::exception& error)
+    {
+        // A failing close must never abort the request, the session is dropped
+        NotifyError_("Error on action.cpp on ReleaseSession_(): " + std::string(error.what()));
+    }
+
+    session_ = nullptr;
+}
+
 bool Action::InitializeQuery_()
 {
+    // A statement left over from a previous failed cycle is destroyed while its
+    // connection is still ours
+    ReleaseSession_();
+
     try
     {
         session_ = Query::DatabaseManager::StartSessionMySQL_();
