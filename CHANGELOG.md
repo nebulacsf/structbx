@@ -1,3 +1,11 @@
+# Changelog - StructBX v0.6.1
+
+## Bug Fixes (Fixed)
+
+* Keep the resident memory flat under load (#219).
+
+---
+
 # Changelog - StructBX v0.6.0
 
 ## New Features & Enhancements (Added)
