@@ -9,6 +9,7 @@ import { Table } from '../models/Table.js';
 import { TableColumn } from '../models/TableColumn.js';
 
 import { ColumnType } from '../constants/column_types.js';
+import { COLUMN_TYPE_OPTIONS } from '../constants/column_type_options.js';
 import { Request } from '../core/http.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
@@ -50,6 +51,18 @@ const DATE_INPUT_FORMATS = [
 function isDateInputType(column_type)
 {
     return [ColumnType.Date, ColumnType.Timestamp, ColumnType.CreatedDate, ColumnType.UpdatedDate].includes(column_type);
+}
+
+// Icon of a column type, without the margin and the muted colour that
+// TableElements.GetIcon_() appends: the option layout places the icon with its
+// own gap and lets it inherit the colour of the label.
+function columnTypeIcon_(column_type)
+{
+    return new TableElements(column_type, undefined, '')
+        .GetIcon_()
+        .replace(' me-2 text-secondary', '')
+        .replace(' me-2 text-white', '')
+        .replace('class="bi ', 'class="custom-select-option-icon bi ');
 }
 
 export class ColumnsController extends BaseController{
@@ -101,6 +114,20 @@ export class ColumnsController extends BaseController{
         this.options_column_type.Build_('#component_columns_add select[name="column_type"]');
         this.options_column_type.Build_('#component_columns_modify select[name="column_type"]');
 
+        // Visible selectors of the type, one per modal. The native <select> is
+        // only the hidden mirror of their value, so the rest of the controller
+        // keeps reading it exactly as before.
+        this.column_type_selects = {
+            '#component_columns_add': this.buildColumnTypeSelect_(
+                '#component_columns_add_column_type',
+                '#component_columns_add select[name="column_type"]'
+            ),
+            '#component_columns_modify': this.buildColumnTypeSelect_(
+                '#component_columns_modify_column_type',
+                '#component_columns_modify select[name="column_type"]'
+            )
+        };
+
         this.options_link_to = new SelectOptions();
         this.options_link_to_init = (options, callback) => this.table.readAll().then((response_data) =>
         {
@@ -138,6 +165,76 @@ export class ColumnsController extends BaseController{
 
     build(){
 
+    }
+
+    // Builds the searchable selector of the column type: every option shows the
+    // icon of the type, its name and a hint that explains what it is for. The
+    // native <select> stays in the form as a hidden mirror of the value: the
+    // visible control writes it and fires a change, so every read and every
+    // handler of this controller keeps working unchanged.
+    buildColumnTypeSelect_(container_selector, mirror_selector)
+    {
+        const container = dom.qs(container_selector);
+        if(!container)
+            return null;
+
+        const select = new DOME.CustomSelect(container, {minWidth: 340, maxHeight: 320});
+
+        // The value submitted by the form is the mirror, never an extra field.
+        select.hiddenInput.removeAttribute('name');
+
+        for(const option of COLUMN_TYPE_OPTIONS)
+        {
+            const label = window.structbxI18n ? window.structbxI18n.t(option.labelKey) : option.label;
+            const hint = window.structbxI18n ? window.structbxI18n.t(option.hintKey) : option.hint;
+            const icon = columnTypeIcon_(option.value);
+
+            select.AddOption_(
+                option.value
+                ,`<span class="custom-select-option">
+                    ${icon}
+                    <span class="custom-select-option-text">
+                        <span class="custom-select-option-label">${dom.escapeHTML(label)}</span>
+                        <span class="custom-select-option-hint">${dom.escapeHTML(hint)}</span>
+                    </span>
+                </span>`
+                ,{
+                    // The hint is the help the user asked for, and it is also
+                    // searchable because the filter reads the whole item.
+                    title: `${label}: ${hint}`,
+                    // The trigger keeps the icon and the name, so it stays on one
+                    // line while the panel shows the hint under it.
+                    displayHtml: `<span class="custom-select-option">
+                        ${icon}
+                        <span class="custom-select-option-label">${dom.escapeHTML(label)}</span>
+                    </span>`
+                }
+            );
+        }
+
+        select.container.addEventListener('customselect:change', () => {
+            const mirror = dom.qs(mirror_selector);
+            if(!mirror)
+                return;
+
+            mirror.value = select.getValue();
+            mirror.dispatchEvent(new Event('change', {bubbles: true}));
+        });
+
+        select.setValue(ColumnType.Text);
+        return select;
+    }
+
+    // Writes the type into both controls without it being a user choice. The
+    // visible selector owns the value, so it falls back to the mirror only when
+    // the type is not one of the offered ones.
+    setColumnType_(target, column_type)
+    {
+        const select = this.column_type_selects ? this.column_type_selects[target] : null;
+        if(select && select.setValue(column_type))
+            return;
+
+        dom.value(`${target} select[name="column_type"]`, column_type);
     }
 
     bindEvents(){
@@ -246,6 +343,9 @@ export class ColumnsController extends BaseController{
         const read_table_columns_add = () => {
             dom.empty('#component_columns_add .notifications');
             dom.value('#component_columns_add form select[name="id_column_type"]', "1");
+            // A new column always starts as text, so the visible selector never
+            // keeps the type of the previous attempt.
+            this.setColumnType_('#component_columns_add', ColumnType.Text);
             const link_to_add = dom.qs('#component_columns_add form select[name="link_to"]');
             if(link_to_add)
             {
@@ -435,6 +535,7 @@ export class ColumnsController extends BaseController{
                 this.notification.ok.Show_(window.structbxI18n ? window.structbxI18n.t('columns.column_created') : 'Column created successfully.');
                 hideModal('#component_columns_add');
                 Tools.CleanForm('#component_columns_add form');
+                this.setColumnType_('#component_columns_add', ColumnType.Text);
                 this._reloadLinkOptions();
                 this.read();
                 this.onChanged();
@@ -575,7 +676,7 @@ export class ColumnsController extends BaseController{
             const type_select = dom.qs('#component_columns_modify select[name="column_type"]');
             if(type_select)
                 type_select.dataset.oldType = response_data.body.data[0].column_type;
-            dom.value('#component_columns_modify select[name="column_type"]', response_data.body.data[0].column_type);
+            this.setColumnType_('#component_columns_modify', response_data.body.data[0].column_type);
             dom.value('#component_columns_modify select[name="multiple"]', response_data.body.data[0].multiple == 1 ? "1" : "0");
             dom.value('#component_columns_modify textarea[name="options"]', response_data.body.data[0].options || "");
             dom.value('#component_columns_modify select[name="link_to"]', response_data.body.data[0].link_to);

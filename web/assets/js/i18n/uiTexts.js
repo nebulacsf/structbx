@@ -874,6 +874,66 @@ export const uiTexts = {
     "columns.type_current_user": { en: "Current User", es: "Usuario actual" },
     "columns.type_created_at": { en: "Created At", es: "Fecha de creación" },
     "columns.type_updated_at": { en: "Updated At", es: "Fecha de actualización" },
+    "columns.type_text_hint": {
+        en: "Short text of up to 500 characters.",
+        es: "Texto corto de hasta 500 caracteres."
+    },
+    "columns.type_long_text_hint": {
+        en: "Long text without a fixed limit.",
+        es: "Texto largo sin un límite fijo."
+    },
+    "columns.type_integer_hint": {
+        en: "Whole number, without decimals.",
+        es: "Número entero, sin decimales."
+    },
+    "columns.type_decimal_hint": {
+        en: "Number with decimals.",
+        es: "Número con decimales."
+    },
+    "columns.type_date_hint": {
+        en: "Calendar date, stored as YYYY-MM-DD.",
+        es: "Fecha del calendario, guardada como AAAA-MM-DD."
+    },
+    "columns.type_time_hint": {
+        en: "Time of day, without a date.",
+        es: "Hora del día, sin fecha."
+    },
+    "columns.type_timestamp_hint": {
+        en: "A date and a time together.",
+        es: "Una fecha y una hora juntas."
+    },
+    "columns.type_file_hint": {
+        en: "Keeps a file attached to the record.",
+        es: "Guarda un archivo adjunto al registro."
+    },
+    "columns.type_image_hint": {
+        en: "Keeps an image and shows it in the record.",
+        es: "Guarda una imagen y la muestra en el registro."
+    },
+    "columns.type_select_hint": {
+        en: "Values taken from records of another table.",
+        es: "Valores tomados de registros de otra tabla."
+    },
+    "columns.type_simple_selection_hint": {
+        en: "Fixed list of values defined in this column.",
+        es: "Lista fija de valores definida en esta columna."
+    },
+    "columns.type_user_hint": {
+        en: "Links the record to a user of the instance.",
+        es: "Enlaza el registro con un usuario de la instancia."
+    },
+    "columns.type_current_user_hint": {
+        en: "Written automatically with the user who saves the record.",
+        es: "Se escribe automáticamente con el usuario que guarda el registro."
+    },
+    "columns.type_created_at_hint": {
+        en: "Written automatically when the record is created.",
+        es: "Se escribe automáticamente al crear el registro."
+    },
+    "columns.type_updated_at_hint": {
+        en: "Written automatically every time the record is updated.",
+        es: "Se escribe automáticamente cada vez que se actualiza el registro."
+    },
     "columns.link_tables_failed": {
         en: "Could not access tables to link.",
         es: "No se pudo acceder a los tabla a enlazar."

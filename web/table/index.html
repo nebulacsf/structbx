@@ -352,7 +352,10 @@
                                                 <tr>
                                                     <th scope="row" data-i18n="table.modal_column_type">Type</th>
                                                     <td>
-                                                        <select class="form-select" name="column_type" required>
+                                                        <!-- Visible selector: search, icon and hint per type -->
+                                                        <div id="component_columns_add_column_type"></div>
+                                                        <!-- Hidden mirror of the value, read by the controller -->
+                                                        <select class="d-none" name="column_type" tabindex="-1" aria-hidden="true">
                                                         </select>
                                                     </td>
                                                 </tr>
@@ -463,7 +466,10 @@
                                                 <tr>
                                                     <th scope="row" data-i18n="table.modal_column_type">Type</th>
                                                     <td>
-                                                        <select class="form-select" name="column_type">
+                                                        <!-- Visible selector: search, icon and hint per type -->
+                                                        <div id="component_columns_modify_column_type"></div>
+                                                        <!-- Hidden mirror of the value, read by the controller -->
+                                                        <select class="d-none" name="column_type" tabindex="-1" aria-hidden="true">
                                                         </select>
                                                     </td>
                                                 </tr>

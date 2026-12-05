@@ -31,6 +31,12 @@ export class CustomSelect
         this.searchText = options.searchText || (i18n ? i18n.t('custom_select.search') : 'Search options...');
         this.emptyText = options.emptyText || (i18n ? i18n.t('custom_select.no_options') : 'No options available');
 
+        // Size of the panel. The defaults keep the previous behaviour (as wide as
+        // the trigger, 250px prefetched); an explicit minWidth is needed by the
+        // selects whose options carry a hint under the label.
+        this.minWidth = options.minWidth || 0;
+        this.maxHeight = options.maxHeight || 250;
+
         // Free-value mode: the typed text can be accepted as a new record of the
         // linked table. The callback resolves the created value (#177).
         this.onFreeValue = options.onFreeValue || null;
@@ -40,6 +46,10 @@ export class CustomSelect
         // Original innerHTML of every option, needed to undo the search
         // highlighting and to keep the display free of <mark> fragments.
         this.originalHTML = new WeakMap();
+
+        // Reduced markup of an option (icon and label only), used as the text of
+        // the trigger when the option shows more than that, like a hint line.
+        this.displayHTML = new WeakMap();
 
         // 2. Save the original selector/element
         this.originalElement = element;
@@ -228,14 +238,19 @@ export class CustomSelect
         const rect = this.display.getBoundingClientRect();
         const gap = 2;
         const margin = 8;
-        const preferred = 250;
+        const preferred = this.maxHeight;
         const spaceBelow = window.innerHeight - rect.bottom - gap - margin;
         const spaceAbove = rect.top - gap - margin;
         // Flip upwards only when there is clearly more room there.
         const openUp = spaceBelow < 160 && spaceAbove > spaceBelow;
         const maxHeight = Math.max(96, Math.min(preferred, openUp ? spaceAbove : spaceBelow));
 
-        const width = rect.width;
+        // The panel is never narrower than the trigger, but an option with a hint
+        // needs more room than the trigger usually has.
+        const width = Math.min(
+            Math.max(rect.width, this.minWidth),
+            window.innerWidth - margin * 2
+        );
         const left = Math.max(margin, Math.min(rect.left, window.innerWidth - width - margin));
 
         this.dropdown.style.width = `${width}px`;
@@ -487,8 +502,16 @@ export class CustomSelect
         // b) Update hidden field for form submission
         this.hiddenInput.value = selectedValue;
 
-        // c) Update visible display text with HTML content
-        this.selectedText.innerHTML = selectedHtml;
+        // c) Update visible display text with HTML content. An option may declare
+        // a reduced markup for the trigger, so a hint line never leaks into it.
+        this.selectedText.innerHTML = this.displayHTML.get(item) ?? selectedHtml;
+
+        // The native tooltip of the option explains the choice on the trigger too.
+        const selectedTitle = item.getAttribute('title');
+        if (selectedTitle)
+            this.display.setAttribute('title', selectedTitle);
+        else
+            this.display.removeAttribute('title');
 
         // d) Mark item as selected (visual + ARIA state)
         for (const option of this.allItems_())
@@ -638,6 +661,16 @@ export class CustomSelect
             newItem.classList.add(...String(data.class).trim().split(/\s+/).filter(Boolean));
         if (data.icon)
             newItem.prepend(dom.createFromHTML(`<i class="${data.icon} me-2"></i>`));
+
+        // Native tooltip of the option, so the panel and the trigger can explain
+        // the choice without loading a tooltip runtime.
+        if (data.title)
+            newItem.setAttribute('title', data.title);
+
+        // Reduced markup used as the text of the trigger. An option that shows a
+        // second line (a hint) declares here the icon and the label only.
+        if (data.displayHtml !== undefined && data.displayHtml !== null)
+            this.displayHTML.set(newItem, data.displayHtml);
 
         // Keep the empty-state entry as the only placeholder
         if (this.emptyState && this.emptyState.parentNode === this.options)
