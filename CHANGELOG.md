@@ -1,3 +1,26 @@
+# Changelog - StructBX v0.6.0
+
+## New Features & Enhancements (Added)
+
+* Mark a view as the default view of a table (#207).
+* Create missing columns from the data import and rebuild the import (#209).
+* Phantom Column Migration (#75).
+* Migrate column type changes through a phantom column (#75, #208, #210).
+* Choose the source format of a date column change and add the (#75, #208, #212).
+* Add per-column options menu to the table header (#215).
+* Add searchable custom select for the column type (#211).
+* Add database selector step to the login (#213).
+* Manage the permissions of a group as a single batch matrix (#216).
+* Duplicate selected records from the batch actions bar (#217).
+
+---
+
+## Bug Fixes (Fixed)
+
+* Reuse the modify button wait state.
+
+---
+
 # Changelog - StructBX v0.5.0
 
 ## New Features & Enhancements (Added)
