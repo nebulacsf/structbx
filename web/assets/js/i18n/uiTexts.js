@@ -801,6 +801,26 @@ export const uiTexts = {
         en: "Error downloading file: ${error}.",
         es: "Error al descargar el archivo: ${error}."
     },
+    "data.linked_detail_title": {
+        en: "Linked record",
+        es: "Registro enlazado"
+    },
+    "data.linked_detail_loading": {
+        en: "Loading record...",
+        es: "Cargando registro..."
+    },
+    "data.linked_detail_from": {
+        en: "From ${table}",
+        es: "De ${table}"
+    },
+    "data.linked_preview_hint": {
+        en: "Click the value to see the full record",
+        es: "Haz clic en el valor para ver el registro completo"
+    },
+    "data.linked_detail_unavailable": {
+        en: "This record cannot be shown. It may have been deleted or you do not have permission to read the linked table.",
+        es: "No se puede mostrar este registro. Puede haber sido eliminado o no tener permiso para leer la tabla enlazada."
+    },
 
     // Color names (for data_controller.js color picker)
     "color.primary_blue": { en: "Primary Blue", es: "Azul Principal" },

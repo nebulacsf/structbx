@@ -1069,6 +1069,14 @@ void Tables::Data::ProcessTableRead_(
             if(!export_data)
                 column += ", " + current_alias + "._structbx_column_colorHeader AS '_structbx_column_" + identifier->ToString_() + "_colorHeader'";
 
+            // The identifier of the linked record travels with every row as an
+            // internal column, so the client can request that record on demand
+            // (hover card and read-only detail). It is left out of the column
+            // options payload (from=link) and of the exported files, which must
+            // keep their original shape.
+            if(!export_data && !from_link)
+                column += ", " + current_alias + ".identifier AS '_structbx_link_" + identifier->ToString_() + "'";
+
             joins += accumulated_joins;
         }
         else if(!column_type->IsNull_() && (column_type->ToString_() == ColumnType::User || column_type->ToString_() == ColumnType::CurrentUser))

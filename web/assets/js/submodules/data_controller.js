@@ -19,6 +19,7 @@ import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 import { createEdgeAutoScroller, nearestScrollable } from '../core/auto_scroll.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
+import { LinkedRecordDetail } from '../core/linked_record_detail.js';
 
 // Sentinel used by the batch edit color selector to mean "keep the color each
 // record already has", which is different from an empty value (clear) (#186).
@@ -261,6 +262,41 @@ export class DataController extends BaseController{
                 this.basic_row(elements, row, column, undefined, columnIdentifier);
         };
 
+        // Selection <td> row - shows the display value of the linked record and
+        // keeps the identifier of that record in the cell, so the preview card
+        // and the read-only detail can load the whole record on demand. The
+        // value is the only part of the row that opens a different dialog, so
+        // it is the only one that carries the linked record data attributes.
+        this.selection_row = (elements, row, column, columnMeta, link_color = undefined, is_header = false) => {
+            const record_identifier = row[`_structbx_link_${columnMeta.identifier}`];
+
+            // A value with no record behind it (an unresolved link or a
+            // payload without the internal alias) keeps the plain cell.
+            if(record_identifier == undefined || record_identifier === ''){
+                if(is_header)
+                    this.header_row(elements, row, column, columnMeta.identifier);
+                else
+                    this.basic_row(elements, row, column, link_color, columnMeta.identifier);
+                return;
+            }
+
+            const color = is_header ? row["_structbx_column_colorHeader"] : link_color;
+            const hint = window.structbxI18n ? window.structbxI18n.t('data.linked_preview_hint') : 'Click the value to see the full record';
+            const classes = is_header ? 'selection-link-cell row-header' : 'selection-link-cell';
+
+            let contents = `<span class="${classes}"`
+                + ` data-linked-table="${dom.escapeHTML(columnMeta.link_to || '')}"`
+                + ` data-linked-record="${dom.escapeHTML(record_identifier)}"`
+                + ` data-linked-table-name="${dom.escapeHTML(columnMeta.link_to_table_name || '')}"`
+                + ` title="${dom.escapeHTML(hint)}"`
+                + ` role="button" tabindex="0">${dom.escapeHTML(row[column])}</span>`;
+
+            if(color != undefined && color != "")
+                contents = tools.headerRowColor(color, contents);
+
+            elements.push(this.row_cell(contents, columnMeta.identifier));
+        };
+
         this.build();
     }
 
@@ -309,13 +345,59 @@ export class DataController extends BaseController{
             this.add(e);
         });
 
-        // Read columns and data to modify (ignore checkbox clicks and cell drag selection)
+        // Read columns and data to modify (ignore checkbox clicks, cell drag
+        // selection and the value of a selection cell, which opens the detail
+        // of the linked record instead)
         dom.on(document, 'click', '#component_data_read .data-row', (e) => {
-            if(e.target instanceof Element && e.target.closest('.row-selector, .checkbox-cell'))
+            if(e.target instanceof Element && e.target.closest('.row-selector, .checkbox-cell, .selection-link-cell'))
                 return;
             if(this._justDraggedCells) return;
             e.preventDefault();
             this.preModify(e);
+        });
+
+        // ── Linked record preview and detail ────────────────────────────────
+
+        // Hovering a selection value opens a preview card after a short delay.
+        // mouseover/mouseout bubble, unlike mouseenter/mouseleave, so they can
+        // be delegated from the document like the rest of the table events.
+        dom.on(document, 'mouseover', '#component_data_read .selection-link-cell', (e) => {
+            if(this.isDraggingCells) return;
+            LinkedRecordDetail.showCard(e.delegateTarget);
+        });
+
+        dom.on(document, 'mouseout', '#component_data_read .selection-link-cell', (e) => {
+            // Moving inside the same value, or into the card itself, must not
+            // close the preview.
+            const related = e.relatedTarget;
+            if(related instanceof Element &&
+                (e.delegateTarget.contains(related) || related.closest('.linked-record-card')))
+                return;
+
+            LinkedRecordDetail.scheduleHide();
+        });
+
+        // Clicking the value opens the read-only dialog of the linked record.
+        // The drag guard keeps a cell selection from opening it.
+        dom.on(document, 'click', '#component_data_read .selection-link-cell', (e) => {
+            if(this._justDraggedCells) return;
+            e.preventDefault();
+            LinkedRecordDetail.openModal(
+                e.delegateTarget.getAttribute('data-linked-table')
+                ,e.delegateTarget.getAttribute('data-linked-record')
+                ,e.delegateTarget.getAttribute('data-linked-table-name')
+            );
+        });
+
+        // The value is focusable, so the dialog is also reachable from the keyboard.
+        dom.on(document, 'keydown', '#component_data_read .selection-link-cell', (e) => {
+            if(e.key !== 'Enter' && e.key !== ' ') return;
+            e.preventDefault();
+            LinkedRecordDetail.openModal(
+                e.delegateTarget.getAttribute('data-linked-table')
+                ,e.delegateTarget.getAttribute('data-linked-record')
+                ,e.delegateTarget.getAttribute('data-linked-table-name')
+            );
         });
 
         // Modify record
@@ -710,8 +792,10 @@ export class DataController extends BaseController{
         // Loop through each column in the response_data.body.columns array.
         let key = 0;
         for(let column of response_data.body.columns){
-            // Skip columns that start with "_structbx_column_" or are named "id".
-            if(column.includes("_structbx_column") || column == "identifier")
+            // Skip the internal aliases added by the read endpoint
+            // (_structbx_column_* and the linked record identifiers) and the
+            // identifier column, which is rendered by its own cell.
+            if(column.includes("_structbx_column") || column.includes("_structbx_link") || column == "identifier")
                 continue;
 
             // Get the metadata for this column. It is matched by name instead
@@ -737,6 +821,11 @@ export class DataController extends BaseController{
                     this.file_row(elements, row, column, colId);
                 else if(column_meta.column_type == ColumnType.User || column_meta.column_type == ColumnType.CurrentUser)
                     this.user_row(elements, row, column, colId);
+                else if(column_meta.column_type == ColumnType.Selection)
+                    // Evaluated before the header branch: a selection column can
+                    // also be the display column of the table, and it keeps the
+                    // header style while gaining the clickable affordance.
+                    this.selection_row(elements, row, column, column_meta, link_color, key == 0);
                 else if(key == 0)
                     this.header_row(elements, row, column, colId);
                 else
@@ -920,6 +1009,10 @@ export class DataController extends BaseController{
 
             // Set mutex
             this.read_mutex = true;
+
+            // A reload refreshes records, so cached linked records may be
+            // outdated: the preview card must not reuse them.
+            LinkedRecordDetail.clearCache();
 
             // Exit if end of results and no reload
             if(this.data_read_page_end && reload == false){

@@ -834,6 +834,39 @@
                         </div>
                         <!-- /Data: Delete -->
 
+                        <!-- Data: Linked record detail (read-only) -->
+                        <div class="modal right-side-modal fade" id="component_data_linked_detail" tabindex="-1" aria-labelledby="component_data_linked_detail_label" aria-hidden="true">
+                            <div class="modal-dialog">
+                                <div class="modal-content">
+                                    <div class="modal-header">
+                                        <div>
+                                            <h5 class="modal-title" id="component_data_linked_detail_label" data-i18n="data.linked_detail_title">
+                                                <i class="bi bi-link-45deg me-2"></i>Linked record
+                                            </h5>
+                                            <small class="linked-detail-subtitle text-muted" data-linked-table-name></small>
+                                        </div>
+                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <div class="linked-detail-loading text-muted d-none">
+                                            <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                                            <span data-i18n="data.linked_detail_loading">Loading record...</span>
+                                        </div>
+                                        <dl class="linked-detail-list"></dl>
+                                        <p class="linked-detail-empty text-muted d-none" data-i18n="data.linked_detail_unavailable">
+                                            This record cannot be shown.
+                                        </p>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="table.close">
+                                            <i class="bi bi-arrow-left me-2"></i>Close
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- /Data: Linked record detail -->
+
                         <!-- Data: Batch Edit -->
                         <div class="modal right-side-modal fade" id="component_data_batch_edit" tabindex="-1" aria-labelledby="component_data_batch_edit_label" aria-hidden="true">
                             <div class="modal-dialog">

@@ -687,3 +687,113 @@
     color: var(--text-primary);
     overflow-wrap: anywhere;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SELECTION CELLS: PREVIEW CARD AND READ-ONLY DETAIL
+   A selection cell only shows the display column of the linked record, which
+   is often a numeric identifier. The value itself is the affordance: hovering
+   it opens a preview card and clicking it opens the full read-only dialog.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+#component_data_read .selection-link-cell {
+    cursor: pointer;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+}
+
+#component_data_read .selection-link-cell:focus-visible {
+    outline: 2px solid var(--focus-ring, var(--accent, #4c8dff));
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+}
+
+/* Floating preview card. Positioned with fixed coordinates taken from the
+   cell rectangle, so the table scroll never drags it away. */
+.linked-record-card {
+    position: fixed;
+    z-index: 1080;
+    width: min(320px, calc(100vw - 16px));
+    max-height: 320px;
+    overflow-y: auto;
+    padding: var(--space-3);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: var(--modal-body-bg);
+    color: var(--text-color);
+    box-shadow: var(--elev-3);
+    font-size: var(--text-xs);
+    pointer-events: auto;
+}
+
+.linked-record-card-header {
+    margin-bottom: var(--space-2);
+    padding-bottom: var(--space-2);
+    border-bottom: 1px solid var(--border-subtle);
+    font-size: var(--text-2xs);
+    font-weight: var(--weight-medium);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted);
+}
+
+.linked-record-card-list {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.linked-record-card-list li {
+    display: contents;
+}
+
+.linked-record-card-label {
+    color: var(--text-muted);
+    font-weight: var(--weight-medium);
+}
+
+.linked-record-card-value {
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.linked-record-card-footer {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: var(--text-2xs);
+}
+
+/* Definition list of the read-only dialog. */
+#component_data_linked_detail .linked-detail-subtitle {
+    display: block;
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+#component_data_linked_detail .linked-detail-list {
+    display: grid;
+    grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+    font-size: var(--text-sm);
+}
+
+#component_data_linked_detail .linked-detail-list dt {
+    color: var(--text-muted);
+    font-weight: var(--weight-medium);
+}
+
+#component_data_linked_detail .linked-detail-list dd {
+    margin: 0;
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+#component_data_linked_detail .linked-detail-image {
+    max-width: 100%;
+    border-radius: var(--radius-sm);
+}
