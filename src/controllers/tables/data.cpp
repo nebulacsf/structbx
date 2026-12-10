@@ -846,7 +846,7 @@ Tables::Data::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDa
 {
     // Function GET /api/tables/data/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/read", HTTP::EnumMethods::kHTTP_GET, "Data: Read");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -1355,7 +1355,7 @@ Tables::Data::ReadChangeInt::ReadChangeInt(Tools::FunctionData& function_data) :
 {
     // Function GET /api/tables/data/read/changeInt
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/read/changeInt", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/read/changeInt", HTTP::EnumMethods::kHTTP_GET, "Data: Changes: Read");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -1434,7 +1434,7 @@ Tables::Data::ReadFile::ReadFile(Tools::FunctionData& function_data) : Tools::Fu
 {
     // Function GET /api/tables/data/file/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/file/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/file/read", HTTP::EnumMethods::kHTTP_GET, "Data: File: Read");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -1520,7 +1520,7 @@ Tables::Data::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData
 {
     // Function GET /api/tables/data/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/add", HTTP::EnumMethods::kHTTP_POST, "Data: Add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -1718,7 +1718,7 @@ Tables::Data::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::
 {
     // Function POST /api/tables/data/duplicate
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/duplicate", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/duplicate", HTTP::EnumMethods::kHTTP_POST, "Data: Duplicate");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -1948,7 +1948,7 @@ Tables::Data::Import::Import(Tools::FunctionData& function_data) : Tools::Functi
 {
     // Function GET /api/tables/data/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/import", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/import", HTTP::EnumMethods::kHTTP_POST, "Data: Import");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -2480,7 +2480,7 @@ Tables::Data::Modify::Modify(Tools::FunctionData& function_data) : Tools::Functi
 {
     // Function GET /api/tables/data/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/modify", HTTP::EnumMethods::kHTTP_PUT, "Data: Modify");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -2635,7 +2635,7 @@ Tables::Data::Delete::Delete(Tools::FunctionData& function_data) : Tools::Functi
 {
     // Function GET /api/tables/data/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/data/delete", HTTP::EnumMethods::kHTTP_DEL);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/data/delete", HTTP::EnumMethods::kHTTP_DEL, "Data: Delete");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

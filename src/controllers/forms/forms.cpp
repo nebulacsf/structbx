@@ -109,7 +109,7 @@ Forms::ReadTableSpecific::ReadTableSpecific(Tools::FunctionData& function_data) 
 {
     // Function GET /api/forms/tables/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/forms/tables/read/identifier", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/forms/tables/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Forms: Tables: Read (1)");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -167,7 +167,7 @@ Forms::ReadTableData::ReadTableData(Tools::FunctionData& function_data) : Tools:
 {
     // Function GET /api/forms/tables/data/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/forms/tables/data/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/forms/tables/data/read", HTTP::EnumMethods::kHTTP_GET, "Forms: Tables: Data: Read");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -241,7 +241,7 @@ Forms::ReadColumns::ReadColumns(Tools::FunctionData& function_data) : Tools::Fun
 {
     // Function GET /api/forms/columns/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/forms/columns/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/forms/columns/read", HTTP::EnumMethods::kHTTP_GET, "Forms: Columns: Read");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -304,7 +304,7 @@ Forms::ReadDatabaseUsers::ReadDatabaseUsers(Tools::FunctionData& function_data) 
 {
     // Function GET /api/forms/databases/users/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/forms/databases/users/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/forms/databases/users/read", HTTP::EnumMethods::kHTTP_GET, "Forms: Databases Users: Read");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -369,7 +369,7 @@ Forms::AddData::AddData(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function GET /api/forms/tables/data/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/forms/tables/data/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/forms/tables/data/add", HTTP::EnumMethods::kHTTP_POST, "Forms: Tables: Data: Add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

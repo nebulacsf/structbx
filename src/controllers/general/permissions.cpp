@@ -20,7 +20,7 @@ Permissions::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function GET /api/general/permissions/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/read", HTTP::EnumMethods::kHTTP_GET, "Permissions: Read");
     
     auto action1 = function->AddAction_("read_group_permissions");
     ReadGroupPermissions(action1);
@@ -53,7 +53,7 @@ Permissions::ReadCurrent::ReadCurrent(Tools::FunctionData& function_data) : Tool
 {
     // Function GET /api/general/permissions/current/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/current/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/current/read", HTTP::EnumMethods::kHTTP_GET, "Permissions: Current: Read");
     
     auto action1 = function->AddAction_("read_current_user_permissions");
     ReadCurrentUserPermissions(action1);
@@ -85,7 +85,7 @@ Permissions::ReadOutGroup::ReadOutGroup(Tools::FunctionData& function_data) : To
 {
     // Function GET /api/general/permissions/out/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/out/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/out/read", HTTP::EnumMethods::kHTTP_GET, "Permissions: Out: Read");
     
     auto action1 = function->AddAction_("read_unassigned_endpoints");
     ReadUnassignedEndpoints(action1);
@@ -118,7 +118,7 @@ Permissions::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function POST /api/general/permissions/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/add", HTTP::EnumMethods::kHTTP_POST, "Permissions: Add");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -212,7 +212,7 @@ Permissions::Delete::Delete(Tools::FunctionData& function_data) : Tools::Functio
 {
     // Function PUT /api/general/permissions/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/delete", HTTP::EnumMethods::kHTTP_DEL);
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/delete", HTTP::EnumMethods::kHTTP_DEL, "Permissions: Delete");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -301,7 +301,7 @@ Permissions::Sync::Sync(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function PUT /api/general/permissions/sync
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/sync", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/sync", HTTP::EnumMethods::kHTTP_PUT, "Permissions: Sync");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

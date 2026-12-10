@@ -20,7 +20,7 @@ Views::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(func
 {
     // Function GET /api/tables/views/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/views/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/read", HTTP::EnumMethods::kHTTP_GET, "Views: Read");
 
     auto action = function->AddAction_("read_views_by_table");
     ReadViewsByTable(action);
@@ -57,7 +57,7 @@ Views::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : Tools::F
 {
     // Function GET /api/tables/views/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/views/read/identifier", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Views: Read (1)");
 
     auto action = function->AddAction_("read_view_by_identifier");
     ReadViewByIdentifier(action);
@@ -103,7 +103,7 @@ Views::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(functi
 {
     // Function POST /api/tables/views/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/views/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/add", HTTP::EnumMethods::kHTTP_POST, "Views: Add");
     
     // Action 1: Save the view
     auto action1 = function->AddAction_("insert_view");
@@ -178,7 +178,7 @@ Views::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function PUT /api/tables/views/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/views/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/modify", HTTP::EnumMethods::kHTTP_PUT, "Views: Modify");
     
     auto action1 = function->AddAction_("rename_view");
     RenameView(action1);
@@ -219,7 +219,7 @@ Views::ModifyDefault::ModifyDefault(Tools::FunctionData& function_data) : Tools:
 {
     // Function PUT /api/tables/views/default
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/views/default", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/default", HTTP::EnumMethods::kHTTP_PUT, "Views: Default");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -335,7 +335,7 @@ Views::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function DEL /api/tables/views/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/views/delete", HTTP::EnumMethods::kHTTP_DEL);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/delete", HTTP::EnumMethods::kHTTP_DEL, "Views: Delete");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

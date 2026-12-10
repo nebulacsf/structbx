@@ -53,6 +53,7 @@ set(
     ${PROJECT_SOURCE_DIR}/src/controllers/tables/filters.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/tables/sorts.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/forms/forms.cpp
+    ${PROJECT_SOURCE_DIR}/src/controllers/functions_catalog.cpp
     ${PROJECT_SOURCE_DIR}/src/core/core.cpp
     ${PROJECT_SOURCE_DIR}/src/core/handler_factory.cpp
     ${PROJECT_SOURCE_DIR}/src/core/server.cpp

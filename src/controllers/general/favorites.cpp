@@ -18,7 +18,7 @@ Favorites::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function GET /api/general/favorites/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/favorites/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/general/favorites/read", HTTP::EnumMethods::kHTTP_GET, "Favorites: Read");
 
     auto action1 = function->AddAction_("read_all_favorites");
     ReadAllFavorites(action1);
@@ -39,7 +39,7 @@ Favorites::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(fu
 {
     // Function POST /api/general/favorites/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/favorites/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/general/favorites/add", HTTP::EnumMethods::kHTTP_POST, "Favorites: Add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -104,7 +104,7 @@ Favorites::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionD
 {
     // Function DEL /api/general/favorites/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/favorites/delete", HTTP::EnumMethods::kHTTP_DEL);
+        std::make_shared<StructBX::Functions::Function>("/api/general/favorites/delete", HTTP::EnumMethods::kHTTP_DEL, "Favorites: Delete");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

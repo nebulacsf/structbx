@@ -41,8 +41,10 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
 
         Function();
         Function(std::string endpoint, HTTP::EnumMethods method, ResponseType response_type = ResponseType::kJSON);
+        Function(std::string endpoint, HTTP::EnumMethods method, std::string title, ResponseType response_type = ResponseType::kJSON);
 
         std::string get_endpoint() const { return endpoint_; }
+        std::string get_title() const { return title_; }
         std::string get_target() const { return target_; }
         bool get_error() const { return error_; }
         std::string get_error_message() const { return error_message_; }
@@ -86,6 +88,7 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
         }
 
         void set_endpoint(std::string endpoint) { endpoint_ = endpoint; }
+        void set_title(std::string title) { title_ = title; }
         void set_target(std::string target) { target_ = target; }
         void set_method(HTTP::EnumMethods type) { method_ = type; }
         void set_response_type(ResponseType response_type) { response_type_ = response_type; }
@@ -111,6 +114,7 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
 
     private:
         std::string endpoint_;
+        std::string title_;
         std::string target_;
         bool error_;
         std::string error_message_;

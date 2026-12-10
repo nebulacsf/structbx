@@ -8,6 +8,7 @@ using namespace StructBX::Functions;
 
 Function::Function() :
     endpoint_("")
+    ,title_("")
     ,target_("")
     ,error_(false)
     ,error_message_("")
@@ -25,6 +26,25 @@ Function::Function() :
 
 Function::Function(std::string endpoint, HTTP::EnumMethods method, ResponseType response_type) :
     endpoint_(endpoint)
+    ,title_("")
+    ,target_("")
+    ,error_(false)
+    ,error_message_("")
+    ,error_code_("")
+    ,response_type_(response_type)
+    ,method_(method)
+    ,file_manager_(new Files::FileManager())
+    ,custom_process_([](Function&){})
+    ,json_array_(new JSON::Array())
+    ,json_object_(new JSON::Object())
+    ,data_(new JSON::Array())
+{
+    
+}
+
+Function::Function(std::string endpoint, HTTP::EnumMethods method, std::string title, ResponseType response_type) :
+    endpoint_(endpoint)
+    ,title_(title)
     ,target_("")
     ,error_(false)
     ,error_message_("")

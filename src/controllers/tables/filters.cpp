@@ -21,7 +21,7 @@ Filters::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(fu
 {
     // Function GET /api/tables/filters/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/read", HTTP::EnumMethods::kHTTP_GET, "Filters: Read");
 
     auto action = function->AddAction_("read_filters_by_view");
     ReadFiltersByView(action);
@@ -66,7 +66,7 @@ Filters::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
 {
     // Function POST /api/tables/filters/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/add", HTTP::EnumMethods::kHTTP_POST, "Filters: Add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -241,7 +241,7 @@ Filters::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function POST /api/tables/filters/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/modify", HTTP::EnumMethods::kHTTP_PUT, "Filters: Modify");
 
     // Action 1: Update the filter
     auto action1 = function->AddAction_("update_filter");
@@ -329,7 +329,7 @@ Filters::ModifyPosition::ModifyPosition(Tools::FunctionData& function_data) : To
 {
     // Function GET /api/tables/filters/position/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/position/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/position/modify", HTTP::EnumMethods::kHTTP_PUT, "Filters: Position: Modify");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -443,7 +443,7 @@ Filters::ModifyVisible::ModifyVisible(Tools::FunctionData& function_data) : Tool
 {
     // Function GET /api/tables/columns/visible/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/visible/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/visible/modify", HTTP::EnumMethods::kHTTP_PUT, "Filters: Visible: Modify");
 
     // Action 1: Set visible
     auto action1 = function->AddAction_("toggle_filter_active");
@@ -496,7 +496,7 @@ Filters::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function GET /api/tables/filters/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/delete", HTTP::EnumMethods::kHTTP_DEL);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/filters/delete", HTTP::EnumMethods::kHTTP_DEL, "Filters: Delete");
 
     // Action 1: Delete filter
     auto action1 = function->AddAction_("delete_filter");

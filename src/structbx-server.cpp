@@ -11,6 +11,7 @@
 
 #include "core/core.h"
 #include "structbxConfig.h"
+#include "controllers/functions_catalog.h"
 #include "functions/action.h"
 #include "query/schema_initializer.h"
 #include "tools/route.h"
@@ -186,6 +187,7 @@ int main(int argc, char** argv)
     if(Tools::ArgumentParser::HasOption("db-init"))
     {
         StructBX::Query::SchemaInitializer::Initialize_();
+        StructBX::Controllers::FunctionsCatalog::Register_();
         StructBX::Query::DatabaseManager::StopMySQL_();
         return 0;
     }
@@ -194,9 +196,13 @@ int main(int argc, char** argv)
     if(Tools::ArgumentParser::HasOption("db-update"))
     {
         StructBX::Query::SchemaInitializer::Update_();
+        StructBX::Controllers::FunctionsCatalog::Register_();
         StructBX::Query::DatabaseManager::StopMySQL_();
         return 0;
     }
+
+    // Every endpoint declared in the controllers registers itself before serving
+    StructBX::Controllers::FunctionsCatalog::Register_();
 
     StructBX::Security::PermissionsManager::LoadPermissions_();
     StructBX::Sessions::SessionsManager::ReadSessions_();

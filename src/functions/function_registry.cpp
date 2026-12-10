@@ -3,10 +3,7 @@
 
 #include "tools/function_data.h"
 #include "tools/output_logger.h"
-#include "controllers/general/general.h"
-#include "controllers/databases/databases.h"
-#include "controllers/tables/tables.h"
-#include "controllers/forms/forms.h"
+#include "controllers/functions_catalog.h"
 
 using namespace StructBX;
 using namespace StructBX::Functions;
@@ -53,13 +50,10 @@ void FunctionRegistry::Build_(State& state, const std::string& id_user, const st
         function_data.get_functions()->clear();
 
         // Functions
-        auto general = General::General(function_data);
-        auto databases = Databases::Databases(function_data);
-        auto tables = Tables::Tables(function_data);
-        auto forms = Forms::Forms(function_data);
+        auto functions = Controllers::FunctionsCatalog::Build_(function_data);
 
         // Add all functions
-        for(auto it : *function_data.get_functions())
+        for(auto it : *functions)
         {
             // The configuration written by the controllers is the blueprint that
             // every request restores from

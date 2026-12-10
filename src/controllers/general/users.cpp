@@ -25,7 +25,7 @@ Users::Read::Read(Tools::FunctionData& function_data) :
 {
     // Function GET /api/general/users/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/read", HTTP::EnumMethods::kHTTP_GET, "Users: Read");
     
     auto action1 = function->AddAction_("read_all_users");
     action1->set_sql_code(
@@ -43,7 +43,7 @@ Users::ReadCurrent::ReadCurrent(Tools::FunctionData& function_data) :
 {
     // Function GET /api/general/users/current/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/current/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/current/read", HTTP::EnumMethods::kHTTP_GET, "Users: Current User: Read");
     
     auto action1 = function->AddAction_("read_current_user");
     action1->set_sql_code(
@@ -62,7 +62,7 @@ Users::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) :
 {
     // Function GET /api/general/users/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/read/identifier", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Users: Read (1)");
     auto action1 = function->AddAction_("read_user_by_identifier");
     action1->set_sql_code(
         "SELECT nu.identifier, nu.username, nu.status, nu.id_group, nu.created_at, ng.group AS 'group' "
@@ -89,7 +89,7 @@ Users::ModifyCurrentUsername::ModifyCurrentUsername(Tools::FunctionData& functio
 {
     // Function GET /api/general/users/current/username/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/current/username/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/current/username/modify", HTTP::EnumMethods::kHTTP_PUT, "Users: Current Username: Modify");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -197,7 +197,7 @@ Users::ModifyCurrentPassword::ModifyCurrentPassword(Tools::FunctionData& functio
 {
     // Function GET /api/general/users/current/password/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/current/password/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/current/password/modify", HTTP::EnumMethods::kHTTP_PUT, "Users: Current Password: Modify");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -318,7 +318,7 @@ Users::Add::Add(Tools::FunctionData& function_data) :
 {
     // Function GET /api/general/users/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/add", HTTP::EnumMethods::kHTTP_POST, "Users: Add");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -462,7 +462,7 @@ Users::Modify::Modify(Tools::FunctionData& function_data) :
 {
     // Function GET /api/general/users/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/modify", HTTP::EnumMethods::kHTTP_PUT, "Users: Modify");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -717,7 +717,7 @@ Users::Delete::Delete(Tools::FunctionData& function_data) :
 {
     // Function GET /api/general/users/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/delete", HTTP::EnumMethods::kHTTP_DEL);
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/delete", HTTP::EnumMethods::kHTTP_DEL, "Users: Delete");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

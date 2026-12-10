@@ -20,7 +20,7 @@ Sorts::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(func
 {
     // Function GET /api/tables/sorts/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/read", HTTP::EnumMethods::kHTTP_GET);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/read", HTTP::EnumMethods::kHTTP_GET, "Sorts: Read");
 
     auto action = function->AddAction_("read_sorts_by_view");
     ReadSortsByView(action);
@@ -65,7 +65,7 @@ Sorts::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(functi
 {
     // Function POST /api/tables/sorts/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/add", HTTP::EnumMethods::kHTTP_POST);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/add", HTTP::EnumMethods::kHTTP_POST, "Sorts: Add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -233,7 +233,7 @@ Sorts::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function PUT /api/tables/sorts/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/modify", HTTP::EnumMethods::kHTTP_PUT, "Sorts: Modify");
 
     // Action 1: Update the sort
     auto action1 = function->AddAction_("update_sort");
@@ -315,7 +315,7 @@ Sorts::ModifyPosition::ModifyPosition(Tools::FunctionData& function_data) : Tool
 {
     // Function PUT /api/tables/sorts/position/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/position/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/position/modify", HTTP::EnumMethods::kHTTP_PUT, "Sorts: Position: Modify");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -429,7 +429,7 @@ Sorts::ModifyVisible::ModifyVisible(Tools::FunctionData& function_data) : Tools:
 {
     // Function PUT /api/tables/sorts/visible/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/visible/modify", HTTP::EnumMethods::kHTTP_PUT);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/visible/modify", HTTP::EnumMethods::kHTTP_PUT, "Sorts: Visible: Modify");
 
     // Action 1: Set visible
     auto action1 = function->AddAction_("toggle_sort_active");
@@ -482,7 +482,7 @@ Sorts::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function DELETE /api/tables/sorts/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/delete", HTTP::EnumMethods::kHTTP_DEL);
+        std::make_shared<StructBX::Functions::Function>("/api/tables/sorts/delete", HTTP::EnumMethods::kHTTP_DEL, "Sorts: Delete");
 
     // Action 1: Delete sort
     auto action1 = function->AddAction_("delete_sort");

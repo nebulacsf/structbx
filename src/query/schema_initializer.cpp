@@ -446,98 +446,6 @@ ENGINE = InnoDB;)"
          "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/data/duplicate', 'Data: Duplicate', 'POST')"}
     };
 
-    const std::string kSeedEndpoints = R"(INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES
-('/api/tables/add', 'Tables: Add', 'POST'),
-('/api/tables/columns/add', 'Columns: Add', 'POST'),
-('/api/tables/columns/delete', 'Columns: Delete', 'DEL'),
-('/api/tables/columns/modify', 'Columns: Modify', 'PUT'),
-('/api/tables/columns/read', 'Columns: Read', 'GET'),
-('/api/tables/columns/read/identifier', 'Columns: Read (1)', 'GET'),
-('/api/tables/columns/types/read', 'Columns: Types: Read', 'GET'),
-('/api/tables/data/add', 'Data: Add', 'POST'),
-('/api/tables/data/columns/read', 'Data: Columns: Read', 'GET'),
-('/api/tables/data/delete', 'Data: Delete', 'DEL'),
-('/api/tables/data/duplicate', 'Data: Duplicate', 'POST'),
-('/api/tables/data/file/read', 'Data: File: Read', 'GET'),
-('/api/tables/data/modify', 'Data: Modify', 'PUT'),
-('/api/tables/data/modify/changeInt', 'Data: Changes: Modify', 'PUT'),
-('/api/tables/data/read', 'Data: Read', 'GET'),
-('/api/tables/data/read/changeInt', 'Data: Changes: Read', 'GET'),
-('/api/tables/data/read/identifier', 'Data: Read (1)', 'GET'),
-('/api/tables/delete', 'Tables: Delete', 'DEL'),
-('/api/tables/duplicate', 'Tables: Duplicate', 'POST'),
-('/api/tables/modify', 'Tables: Modify', 'PUT'),
-('/api/tables/permissions/add', 'Tables: Permissions: Add', 'POST'),
-('/api/tables/permissions/delete', 'Tables: Permissions: Delete', 'DEL'),
-('/api/tables/permissions/modify', 'Tables: Permissions: Modify', 'PUT'),
-('/api/tables/permissions/read', 'Tables: Permissions: Read', 'GET'),
-('/api/tables/permissions/read/identifier', 'Tables: Permissions: Read (1)', 'GET'),
-('/api/tables/permissions/users/out/read', 'Tables: Permissions: Users Out: Read', 'GET'),
-('/api/tables/read', 'Tables: Read', 'GET'),
-('/api/tables/read/identifier', 'Tables: Read (1)', 'GET'),
-('/api/general/groups/add', 'Groups: Add', 'POST'),
-('/api/general/groups/delete', 'Groups: Delete', 'DEL'),
-('/api/general/groups/modify', 'Groups: Modify', 'PUT'),
-('/api/general/groups/read', 'Groups: Read', 'GET'),
-('/api/general/groups/read/identifier', 'Groups: Read (1)', 'GET'),
-('/api/general/instanceName/modify', 'Instance: Name: Modify', 'PUT'),
-('/api/general/instanceName/read', 'Instance: Name: Read', 'GET'),
-('/api/general/permissions/add', 'Permissions: Add', 'POST'),
-('/api/general/permissions/delete', 'Permissions: Delete', 'DEL'),
-('/api/general/permissions/read', 'Permissions: Read', 'GET'),
-('/api/general/permissions/sync', 'Permissions: Sync', 'PUT'),
-('/api/general/users/add', 'Users: Add', 'POST'),
-('/api/general/users/current/password/modify', 'Users: Current Password: Modify', 'PUT'),
-('/api/general/users/current/read', 'Users: Current User: Read', 'GET'),
-('/api/general/users/current/username/modify', 'Users: Current Username: Modify', 'PUT'),
-('/api/general/users/delete', 'Users: Delete', 'DEL'),
-('/api/general/users/modify', 'Users: Modify', 'PUT'),
-('/api/general/users/read', 'Users: Read', 'GET'),
-('/api/general/users/read/identifier', 'Users: Read (1)', 'GET'),
-('/api/databases/add', 'Databases: Add', 'POST'),
-('/api/databases/change', 'Databases: Change', 'POST'),
-('/api/databases/delete', 'Databases: Delete', 'DEL'),
-('/api/databases/modify', 'Databases: Modify', 'PUT'),
-('/api/databases/read', 'Databases: Read', 'GET'),
-('/api/databases/read/identifier', 'Databases: Read (1)', 'GET'),
-('/api/databases/users/add', 'Databases: Users: Add', 'POST'),
-('/api/databases/users/delete', 'Databases: Users: Delete', 'DEL'),
-('/api/databases/users/out/read', 'Databases: Users Out: Read', 'GET'),
-('/api/databases/users/read', 'Databases: Users: Read', 'GET'),
-('/api/general/permissions/out/read', 'Permissions: Out: Read', 'GET'),
-('/api/general/instanceLogo/read', 'Instance: Logo: Read', 'GET'),
-('/api/general/instanceLogo/modify', 'Instance: Logo: Modify', 'PUT'),
-('/api/tables/data/import', 'Data: Import', 'POST'),
-('/api/tables/views/read', 'Views: Read', 'GET'),
-('/api/tables/views/add', 'Views: Add', 'POST'),
-('/api/tables/views/modify', 'Views: Modify', 'PUT'),
-('/api/tables/views/delete', 'Views: Delete', 'DEL'),
-('/api/tables/views/read/identifier', 'Views: Read (1)', 'GET'),
-('/api/tables/views/default', 'Views: Default', 'PUT'),
-('/api/databases/users/current/read', 'Databases: Users: Current: Read', 'GET'),
-('/api/forms/columns/read', 'Forms: Columns: Read', 'GET'),
-('/api/tables/permissions/current/read', 'Tables: Permissions: Current: Read', 'GET'),
-('/api/tables/columns/position/modify', 'Columns: Position: Modify', 'PUT'),
-('/api/tables/columns/visible/modify', 'Columns: Visible: Modify', 'PUT'),
-('/api/tables/filters/read', 'Filters: Read', 'GET'),
-('/api/tables/filters/add', 'Filters: Add', 'POST'),
-('/api/tables/filters/modify', 'Filters: Modify', 'PUT'),
-('/api/tables/filters/delete', 'Filters: Delete', 'DEL'),
-('/api/tables/filters/position/modify', 'Filters: Position: Modify', 'PUT'),
-('/api/tables/filters/visible/modify', 'Filters: Visible: Modify', 'PUT'),
-('/api/tables/sorts/read', 'Sorts: Read', 'GET'),
-('/api/tables/sorts/add', 'Sorts: Add', 'POST'),
-('/api/tables/sorts/modify', 'Sorts: Modify', 'PUT'),
-('/api/tables/sorts/delete', 'Sorts: Delete', 'DEL'),
-('/api/tables/sorts/position/modify', 'Sorts: Position: Modify', 'PUT'),
-('/api/tables/sorts/visible/modify', 'Sorts: Visible: Modify', 'PUT'),
-('/api/general/users/apikey/read', 'Users: API Key: Read', 'GET'),
-('/api/general/users/apikey/generate', 'Users: API Key: Generate', 'PUT'),
-('/api/general/users/apikey/revoke', 'Users: API Key: Revoke', 'PUT'),
-('/api/general/favorites/read', 'Favorites: Read', 'GET'),
-('/api/general/favorites/add', 'Favorites: Add', 'POST'),
-('/api/general/favorites/delete', 'Favorites: Delete', 'DEL');)";
-
     void InsertSeedData_(Poco::Data::Session& session)
     {
         int count = 0;
@@ -600,16 +508,6 @@ ENGINE = InnoDB;)"
         catch (Poco::Exception& e)
         {
             std::cerr << "[SchemaInitializer] Warning (seed databases_users): " << e.displayText() << std::endl;
-        }
-
-        try
-        {
-            session << kSeedEndpoints, Poco::Data::Keywords::now;
-            std::cout << "[SchemaInitializer] Seed: Endpoints inserted." << std::endl;
-        }
-        catch (Poco::Exception& e)
-        {
-            std::cerr << "[SchemaInitializer] Warning (seed endpoints): " << e.displayText() << std::endl;
         }
 
         try
