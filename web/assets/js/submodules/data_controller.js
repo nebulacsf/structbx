@@ -793,9 +793,10 @@ export class DataController extends BaseController{
         let key = 0;
         for(let column of response_data.body.columns){
             // Skip the internal aliases added by the read endpoint
-            // (_structbx_column_* and the linked record identifiers) and the
-            // identifier column, which is rendered by its own cell.
-            if(column.includes("_structbx_column") || column.includes("_structbx_link") || column == "identifier")
+            // (_structbx_column_*, the linked record identifiers and the
+            // usernames of the user columns) and the identifier column, which
+            // is rendered by its own cell.
+            if(column.includes("_structbx_column") || column.includes("_structbx_link") || column.includes("_structbx_user") || column == "identifier")
                 continue;
 
             // Get the metadata for this column. It is matched by name instead

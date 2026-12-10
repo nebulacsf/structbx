@@ -1081,16 +1081,26 @@ void Tables::Data::ProcessTableRead_(
         }
         else if(!column_type->IsNull_() && (column_type->ToString_() == ColumnType::User || column_type->ToString_() == ColumnType::CurrentUser))
         {
+            // The user table is joined in both branches: the visible value needs
+            // it when the whole grid is read, and the read-only detail of a
+            // linked record needs it when a single record is read.
+            std::string user_alias = "_users_" + identifier->ToString_();
+            joins += " LEFT JOIN users AS " + user_alias + " ON " + user_alias + ".identifier = _" +
+                table_identifier->get()->ToString_() + "." + identifier->ToString_();
+
             if(has_record_identifier)
             {
+                // The edit form needs the identifier to preselect the user of
+                // the dropdown, so the visible value keeps it. The username
+                // travels beside it in an internal column, which is what the
+                // read-only detail of a linked record shows.
                 column = "_" + table_identifier->get()->ToString_() + "." + identifier->ToString_() + " AS '" + name->ToString_() + "'";
+                if(!export_data)
+                    column += ", " + user_alias + ".username AS '_structbx_user_" + identifier->ToString_() + "'";
             }
             else
             {
-                std::string user_alias = "_users_" + identifier->ToString_();
                 column = user_alias + ".username AS '" + name->ToString_() + "'";
-                joins += " LEFT JOIN users AS " + user_alias + " ON " + user_alias + ".identifier = _" +
-                    table_identifier->get()->ToString_() + "." + identifier->ToString_();
             }
         }
 

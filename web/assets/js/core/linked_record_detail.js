@@ -75,7 +75,22 @@ function fieldsFrom_(response, table_identifier)
         if (meta.visible !== undefined && Number(meta.visible) === 0)
             continue;
 
-        const value = row[meta.name];
+        const type = meta.column_type || '';
+
+        let value = row[meta.name];
+
+        // A user column carries the identifier of the user, because the edit
+        // form needs it to preselect the option of its dropdown. The username
+        // travels beside it in an internal column, which is what this read-only
+        // view shows. The plain value stays as a fallback for a payload from a
+        // server that does not send the alias.
+        if (type === ColumnType.User || type === ColumnType.CurrentUser)
+        {
+            const username = row[`_structbx_user_${meta.identifier}`];
+
+            if (username !== undefined && username !== null && String(username) !== '')
+                value = username;
+        }
 
         if (value === undefined || value === null || String(value) === '')
             continue;
@@ -83,7 +98,7 @@ function fieldsFrom_(response, table_identifier)
         fields.push({
             label: meta.name,
             value: String(value),
-            type: meta.column_type || ''
+            type
         });
     }
 
