@@ -21,7 +21,7 @@ Permissions::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function GET /api/tables/permissions/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/read", HTTP::EnumMethods::kHTTP_GET, "Tables: Permissions: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.permissions.read");
 
     auto action1 = function->AddAction_("read_table_permissions");
     ReadTablePermissions(action1);
@@ -55,7 +55,7 @@ Permissions::Current::Current(Tools::FunctionData& function_data) : Tools::Funct
 {
     // Function GET /api/tables/permissions/tables/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/current/read", HTTP::EnumMethods::kHTTP_GET, "Tables: Permissions: Current: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/current/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.permissions.current.read");
 
     auto action1 = function->AddAction_("read_user_accessible_tables");
     ReadUserAccessibleTables(action1);
@@ -81,7 +81,7 @@ Permissions::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : To
 {
     // Function GET /api/tables/permissions/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Tables: Permissions: Read (1)");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/read/identifier", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.permissions.read.identifier");
 
     auto action1 = function->AddAction_("read_specific_permission");
     ReadSpecificPermission(action1);
@@ -126,7 +126,7 @@ Permissions::ReadUsersOut::ReadUsersOut(Tools::FunctionData& function_data) : To
 {
     // Function GET /api/tables/permissions/users/out/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/users/out/read", HTTP::EnumMethods::kHTTP_GET, "Tables: Permissions: Users Out: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/users/out/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.permissions.users.out.read");
     
     auto action1 = function->AddAction_("read_unassigned_table_users");
     ReadUnassignedTableUsers(action1);
@@ -164,7 +164,7 @@ Permissions::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function GET /api/tables/permissions/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/add", HTTP::EnumMethods::kHTTP_POST, "Tables: Permissions: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.tables.permissions.add");
     
     auto action1 = function->AddAction_("insert_table_permission");
     InsertTablePermission(action1);
@@ -247,7 +247,7 @@ Permissions::Modify::Modify(Tools::FunctionData& function_data) : Tools::Functio
 {
     // Function GET /api/tables/permissions/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/modify", HTTP::EnumMethods::kHTTP_PUT, "Tables: Permissions: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.permissions.modify");
     
     auto action1 = function->AddAction_("modify_table_permission");
     action1->set_sql_code(
@@ -325,7 +325,7 @@ Permissions::Delete::Delete(Tools::FunctionData& function_data) : Tools::Functio
 {
     // Function GET /api/tables/permissions/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/delete", HTTP::EnumMethods::kHTTP_DEL, "Tables: Permissions: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/permissions/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.permissions.delete");
     
     auto action1 = function->AddAction_("delete_table_permission");
     action1->set_sql_code(

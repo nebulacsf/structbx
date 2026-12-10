@@ -22,7 +22,7 @@ Databases::Read::Read(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/read", HTTP::EnumMethods::kHTTP_GET, "Databases: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.databases.read");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -144,7 +144,7 @@ Databases::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Databases: Read (1)");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/read/identifier", HTTP::EnumMethods::kHTTP_GET, "endpoint.databases.read.identifier");
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
     auto action = function->AddAction_("read_database_by_identifier");
@@ -182,7 +182,7 @@ Databases::Add::Add(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/add", HTTP::EnumMethods::kHTTP_POST, "Databases: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.databases.add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -346,7 +346,7 @@ Databases::Change::Change(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/change
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/change", HTTP::EnumMethods::kHTTP_POST, "Databases: Change");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/change", HTTP::EnumMethods::kHTTP_POST, "endpoint.databases.change");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -413,7 +413,7 @@ Databases::Modify::Modify(Tools::FunctionData& function_data) :
 {
     // Function PUT /api/databases/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/modify", HTTP::EnumMethods::kHTTP_PUT, "Databases: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.databases.modify");
 
     // Action 1: Verify that current user is in the database
     auto action1 = function->AddAction_("verify_user_database_membership");
@@ -540,7 +540,7 @@ Databases::Delete::Delete(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/delete", HTTP::EnumMethods::kHTTP_DEL, "Databases: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.databases.delete");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

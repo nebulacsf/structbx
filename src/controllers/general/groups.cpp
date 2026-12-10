@@ -21,7 +21,7 @@ Groups::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(fun
 {
     // Function GET /api/general/groups/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/groups/read", HTTP::EnumMethods::kHTTP_GET, "Groups: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/general/groups/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.groups.read");
     
     auto action1 = function->AddAction_("read_all_groups");
     ReadAllGroups(action1);
@@ -43,7 +43,7 @@ Groups::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : Tools::
 {
     // Function GET /api/general/groups/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/groups/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Groups: Read (1)");
+        std::make_shared<StructBX::Functions::Function>("/api/general/groups/read/identifier", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.groups.read.identifier");
     
     auto action1 = function->AddAction_("read_group_by_identifier");
     ReadGroupByIdentifier(action1);
@@ -75,7 +75,7 @@ Groups::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(funct
 {
     // Function POST /api/general/groups/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/groups/add", HTTP::EnumMethods::kHTTP_POST, "Groups: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/general/groups/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.general.groups.add");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -276,7 +276,7 @@ Groups::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData
 {
     // Function PUT /api/general/groups/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/groups/modify", HTTP::EnumMethods::kHTTP_PUT, "Groups: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/general/groups/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.general.groups.modify");
     
     // Verify if group don't exists
     auto action1 = function->AddAction_("verify_group_exists");
@@ -367,7 +367,7 @@ Groups::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData
 {
     // Function PUT /api/general/groups/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/groups/delete", HTTP::EnumMethods::kHTTP_DEL, "Groups: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/general/groups/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.general.groups.delete");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

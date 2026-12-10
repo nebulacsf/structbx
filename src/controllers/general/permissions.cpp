@@ -20,7 +20,7 @@ Permissions::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function GET /api/general/permissions/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/read", HTTP::EnumMethods::kHTTP_GET, "Permissions: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.permissions.read");
     
     auto action1 = function->AddAction_("read_group_permissions");
     ReadGroupPermissions(action1);
@@ -30,6 +30,8 @@ Permissions::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionDat
 
 void Permissions::Read::ReadGroupPermissions(StructBX::Functions::Action::Ptr action)
 {
+    // e.title is the i18n key of the endpoint ("endpoint.tables.add"), not the
+    // text: the browser resolves it, so the order here is the order of the keys
     action->set_sql_code(
         "SELECT ng.*, e.title AS title "
         "FROM permissions ng "
@@ -53,7 +55,7 @@ Permissions::ReadCurrent::ReadCurrent(Tools::FunctionData& function_data) : Tool
 {
     // Function GET /api/general/permissions/current/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/current/read", HTTP::EnumMethods::kHTTP_GET, "Permissions: Current: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/current/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.permissions.current.read");
     
     auto action1 = function->AddAction_("read_current_user_permissions");
     ReadCurrentUserPermissions(action1);
@@ -85,7 +87,7 @@ Permissions::ReadOutGroup::ReadOutGroup(Tools::FunctionData& function_data) : To
 {
     // Function GET /api/general/permissions/out/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/out/read", HTTP::EnumMethods::kHTTP_GET, "Permissions: Out: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/out/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.permissions.out.read");
     
     auto action1 = function->AddAction_("read_unassigned_endpoints");
     ReadUnassignedEndpoints(action1);
@@ -95,6 +97,7 @@ Permissions::ReadOutGroup::ReadOutGroup(Tools::FunctionData& function_data) : To
 
 void Permissions::ReadOutGroup::ReadUnassignedEndpoints(StructBX::Functions::Action::Ptr action)
 {
+    // e.title travels as an i18n key, the client translates it (see ReadGroupPermissions)
     action->set_sql_code(
         "SELECT e.* "
         "FROM endpoints e "
@@ -118,7 +121,7 @@ Permissions::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function POST /api/general/permissions/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/add", HTTP::EnumMethods::kHTTP_POST, "Permissions: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.general.permissions.add");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -212,7 +215,7 @@ Permissions::Delete::Delete(Tools::FunctionData& function_data) : Tools::Functio
 {
     // Function PUT /api/general/permissions/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/delete", HTTP::EnumMethods::kHTTP_DEL, "Permissions: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.general.permissions.delete");
     
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -301,7 +304,7 @@ Permissions::Sync::Sync(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function PUT /api/general/permissions/sync
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/sync", HTTP::EnumMethods::kHTTP_PUT, "Permissions: Sync");
+        std::make_shared<StructBX::Functions::Function>("/api/general/permissions/sync", HTTP::EnumMethods::kHTTP_PUT, "endpoint.general.permissions.sync");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

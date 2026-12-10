@@ -34,7 +34,7 @@ Tables::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(fun
 {
     // Function GET /api/tables/read
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/tables/read", HTTP::EnumMethods::kHTTP_GET, "Tables: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.read");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -122,7 +122,7 @@ Tables::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : Tools::
 {
     // Function GET /api/tables/read/identifier
     StructBX::Functions::Function::Ptr function1 =
-        std::make_shared<StructBX::Functions::Function>("/api/tables/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Tables: Read (1)");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/read/identifier", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.read.identifier");
 
     // Action1: Read specific table by identifier
     auto action1 = function1->AddAction_("read_table_by_identifier");
@@ -159,7 +159,7 @@ Tables::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(funct
 {
     // Function POST /api/tables/add
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/tables/add", HTTP::EnumMethods::kHTTP_POST, "Tables: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.tables.add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -443,7 +443,7 @@ Tables::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData
 {
     // Function PUT /api/tables/modify
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/tables/modify", HTTP::EnumMethods::kHTTP_PUT, "Tables: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.modify");
 
     // Action 1: Verify tables existence
     auto action1 = function->AddAction_("verify_table_exists");
@@ -607,7 +607,7 @@ Tables::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData
 {
     // Function DEL /api/tables/delete
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/tables/delete", HTTP::EnumMethods::kHTTP_DEL, "Tables: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.delete");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -729,7 +729,7 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
 {
     // Function POST /api/tables/duplicate
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/tables/duplicate", HTTP::EnumMethods::kHTTP_POST, "Tables: Duplicate");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/duplicate", HTTP::EnumMethods::kHTTP_POST, "endpoint.tables.duplicate");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 

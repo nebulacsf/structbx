@@ -147,18 +147,25 @@ The `endpoints` table is a mirror of the code, not a hand written list. Every
 `Functions::Function` declares its title next to its definition
 (`std::make_shared<Functions::Function>("<endpoint>", <method>, "<title>")`), and
 `Controllers::FunctionsCatalog::Register_()` runs at startup (and after
-`--db-init` / `--db-update`) issuing one `INSERT IGNORE INTO endpoints` per
+`--db-init` / `--db-update`) issuing one `INSERT ... ON DUPLICATE KEY UPDATE` per
 endpoint, before the server accepts the first request.
 
 - A new endpoint is registered automatically: **never** add a patch to insert a
   row in `endpoints`, and never add entries to a seed list.
-- `INSERT IGNORE` is deliberate: an existing row wins, so production
-  installations keep their current titles and their permissions. Renaming a
-  title in the code does not rewrite it on an existing database.
+- The code wins: the startup statement overwrites `title` and `action` of every
+  existing row, so renaming a title or changing the HTTP verb in a controller
+  reaches every installation on the next start. Editing a row by hand is
+  pointless, the next start reverts it.
+- `endpoints.title` stores an **i18n key** (`endpoint.tables.add`), never the
+  display text. The convention is `endpoint.` + the path without `/api/` and
+  with `/` replaced by `.` (dashes are kept). The browser resolves it with
+  `i18n.t()`, so every key declared in a controller **must** exist in
+  `web/assets/js/i18n/uiTexts.js` (section `// Endpoint titles`).
 - Rows are never deleted, so an endpoint removed from the code stays in the
   table (and visible in the permissions UI).
-- A function created without a title is registered anyway with a warning and a
-  title derived from its path, so a forgotten title never breaks startup.
+- A function created without a title is registered anyway, with a warning and
+  its path as the title; a title that does not start with `endpoint.` logs a
+  warning too. Neither case breaks startup.
 
 ### Rules
 

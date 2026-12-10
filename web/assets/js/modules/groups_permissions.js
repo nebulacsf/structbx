@@ -24,6 +24,17 @@ function t_(key, params = {}, fallback = '')
     return value && value !== key ? value : (fallback || value);
 }
 
+// The endpoints table stores an i18n key ("endpoint.tables.add"), never the text:
+// the key is kept for reference and resolved for display, sorting and filtering.
+export function endpointTitle_(row)
+{
+    const key = row && row.title ? String(row.title) : '';
+    if (key === '')
+        return String((row && row.endpoint) || '');
+
+    return t_(key, {}, key);
+}
+
 // The stored action keeps the historical "DEL" spelling, the badge shows the
 // HTTP verb everyone recognises.
 export function displayMethod_(action)
@@ -49,11 +60,12 @@ export function buildMatrix_(granted_rows, available_rows)
     const rows = [];
 
     for (const row of granted_rows || [])
-        rows.push({ endpoint: row.endpoint, title: row.title || row.endpoint, action: row.action, granted: true, original: true });
+        rows.push({ endpoint: row.endpoint, title_key: row.title || row.endpoint, title: endpointTitle_(row), action: row.action, granted: true, original: true });
 
     for (const row of available_rows || [])
-        rows.push({ endpoint: row.endpoint, title: row.title || row.endpoint, action: row.action, granted: false, original: false });
+        rows.push({ endpoint: row.endpoint, title_key: row.title || row.endpoint, title: endpointTitle_(row), action: row.action, granted: false, original: false });
 
+    // Sorted by the resolved text, so a Spanish matrix sorts in Spanish
     rows.sort((a, b) => a.title.localeCompare(b.title));
 
     for (const row of rows)
@@ -84,6 +96,9 @@ export function pendingDiff_(rows)
 // Endpoints one group has and the other does not.
 export function comparePermissions_(rows_a, rows_b)
 {
+    rows_a = (rows_a || []).map(row => ({ ...row, title: endpointTitle_(row) }));
+    rows_b = (rows_b || []).map(row => ({ ...row, title: endpointTitle_(row) }));
+
     const map_a = new Map((rows_a || []).map(row => [row.endpoint, row]));
     const map_b = new Map((rows_b || []).map(row => [row.endpoint, row]));
 

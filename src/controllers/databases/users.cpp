@@ -20,7 +20,7 @@ Users::Read::Read(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/users/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/users/read", HTTP::EnumMethods::kHTTP_GET, "Databases: Users: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/users/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.databases.users.read");
     
     auto action1 = function->AddAction_("read_database_users");
     action1->set_sql_code(
@@ -48,7 +48,7 @@ Users::ReadCurrent::ReadCurrent(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/users/current/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/users/current/read", HTTP::EnumMethods::kHTTP_GET, "Databases: Users: Current: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/users/current/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.databases.users.current.read");
     
     auto action1 = function->AddAction_("read_current_database_users");
     action1->set_sql_code(
@@ -67,7 +67,7 @@ Users::ReadUserOutDatabase::ReadUserOutDatabase(Tools::FunctionData& function_da
 {
     // Function GET /api/databases/users/out/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/users/out/read", HTTP::EnumMethods::kHTTP_GET, "Databases: Users Out: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/users/out/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.databases.users.out.read");
     
     auto action1 = function->AddAction_("read_users_out_database");
     action1->set_sql_code(
@@ -95,7 +95,7 @@ Users::Add::Add(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/users/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/users/add", HTTP::EnumMethods::kHTTP_POST, "Databases: Users: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/users/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.databases.users.add");
     
     auto action1 = function->AddAction_("add_user_to_database");
     AddUserToDatabase(action1);
@@ -136,7 +136,7 @@ Users::Delete::Delete(Tools::FunctionData& function_data) :
 {
     // Function GET /api/databases/users/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/databases/users/delete", HTTP::EnumMethods::kHTTP_DEL, "Databases: Users: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/databases/users/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.databases.users.delete");
     
     auto action1 = function->AddAction_("remove_user_from_database");
     RemoveUserFromDatabase(action1);

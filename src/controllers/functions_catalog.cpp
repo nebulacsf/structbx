@@ -53,13 +53,20 @@ void FunctionsCatalog::Register_()
             if(endpoint.empty())
                 continue;
 
-            // The title is required by the endpoints table, so a forgotten one is derived
+            // The title is the i18n key the frontend resolves, never the text itself
             std::string title = function->get_title();
             if(title.empty())
             {
-                title = DeriveTitle_(endpoint);
+                // A visible path is an evident bug, unlike an invented readable title
+                title = endpoint;
                 Tools::OutputLogger::Warning_(
-                    "The function '" + endpoint + "' does not declare a title. Using '" + title + "'.");
+                    "The function '" + endpoint + "' does not declare a title. Using its path as the title.");
+            }
+            else if(title.rfind("endpoint.", 0) != 0)
+            {
+                Tools::OutputLogger::Warning_(
+                    "The title of '" + endpoint + "' is not an i18n key ('" + title
+                    + "'). It must start with 'endpoint.' and exist in web/assets/js/i18n/uiTexts.js.");
             }
 
             auto method = function->get_method();
@@ -67,7 +74,9 @@ void FunctionsCatalog::Register_()
 
             try
             {
-                *session << "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES (?, ?, ?)",
+                // The code wins: renaming a title in a controller reaches every installation
+                *session << "INSERT INTO `endpoints` (`endpoint`, `title`, `action`) VALUES (?, ?, ?) "
+                    "ON DUPLICATE KEY UPDATE `title` = VALUES(`title`), `action` = VALUES(`action`)",
                     Poco::Data::Keywords::use(endpoint),
                     Poco::Data::Keywords::use(title),
                     Poco::Data::Keywords::use(action),
@@ -98,41 +107,3 @@ void FunctionsCatalog::Register_()
     }
 }
 
-std::string FunctionsCatalog::DeriveTitle_(const std::string& endpoint)
-{
-    // "/api/tables/columns/add" becomes "Tables: Columns: Add"
-    std::vector<std::string> parts;
-    std::string part;
-
-    for(char character : endpoint)
-    {
-        if(character == '/')
-        {
-            if(!part.empty())
-                parts.push_back(part);
-            part.clear();
-            continue;
-        }
-
-        part += character;
-    }
-
-    if(!part.empty())
-        parts.push_back(part);
-
-    // The first segment is the API prefix and adds nothing to the title
-    if(!parts.empty() && parts.front() == "api")
-        parts.erase(parts.begin());
-
-    std::string title;
-    for(auto& segment : parts)
-    {
-        if(!title.empty())
-            title += ": ";
-
-        segment.front() = static_cast<char>(std::toupper(static_cast<unsigned char>(segment.front())));
-        title += segment;
-    }
-
-    return title.empty() ? endpoint : title;
-}

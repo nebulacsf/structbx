@@ -23,11 +23,10 @@ class StructBX::Controllers::FunctionsCatalog
         // Builds every controller of the API over the given function data and returns its catalog
         static Tools::FunctionData::FunctionsList Build_(Tools::FunctionData& function_data);
 
-        // Registers every endpoint of the catalog in the endpoints table (INSERT IGNORE, never fatal)
+        // Mirrors every endpoint of the catalog into the endpoints table, never fatal.
+        // The title of a function is an i18n key ("endpoint.tables.add") that must
+        // exist in web/assets/js/i18n/uiTexts.js: the browser resolves it.
         static void Register_();
-
-    private:
-        static std::string DeriveTitle_(const std::string& endpoint);
 };
 
 #endif // STRUCTBX_CONTROLLERS_FUNCTIONSCATALOG

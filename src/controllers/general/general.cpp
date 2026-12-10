@@ -27,7 +27,7 @@ General::ReadInstanceName::ReadInstanceName(Tools::FunctionData& function_data) 
 {
     // Function GET /api/general/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/instanceName/read", HTTP::EnumMethods::kHTTP_GET, "Instance: Name: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/general/instanceName/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.instanceName.read");
     
     auto action1 = function->AddAction_("read_instance_name");
     action1->set_sql_code(
@@ -44,7 +44,7 @@ General::ModifyInstanceName::ModifyInstanceName(Tools::FunctionData& function_da
 {
     // Function GET /api/general/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/instanceName/modify", HTTP::EnumMethods::kHTTP_PUT, "Instance: Name: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/general/instanceName/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.general.instanceName.modify");
     
     auto action1 = function->AddAction_("modify_instance_name");
     action1->set_sql_code(
@@ -76,7 +76,7 @@ General::ApiKeyRead::ApiKeyRead(Tools::FunctionData& function_data) :
 {
     // Function GET /api/general/users/apikey/read
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/apikey/read", HTTP::EnumMethods::kHTTP_GET, "Users: API Key: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/apikey/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.users.apikey.read");
 
     auto action1 = function->AddAction_("read_api_key");
     action1->set_sql_code(
@@ -94,7 +94,7 @@ General::ApiKeyGenerate::ApiKeyGenerate(Tools::FunctionData& function_data) :
 {
     // Function PUT /api/general/users/apikey/generate
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/apikey/generate", HTTP::EnumMethods::kHTTP_PUT, "Users: API Key: Generate");
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/apikey/generate", HTTP::EnumMethods::kHTTP_PUT, "endpoint.general.users.apikey.generate");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -134,7 +134,7 @@ General::ApiKeyRevoke::ApiKeyRevoke(Tools::FunctionData& function_data) :
 {
     // Function PUT /api/general/users/apikey/revoke
     StructBX::Functions::Function::Ptr function =
-        std::make_shared<StructBX::Functions::Function>("/api/general/users/apikey/revoke", HTTP::EnumMethods::kHTTP_PUT, "Users: API Key: Revoke");
+        std::make_shared<StructBX::Functions::Function>("/api/general/users/apikey/revoke", HTTP::EnumMethods::kHTTP_PUT, "endpoint.general.users.apikey.revoke");
 
     auto action1 = function->AddAction_("revoke_api_key");
     action1->set_sql_code(
@@ -152,7 +152,7 @@ General::ReadInstanceLogo::ReadInstanceLogo(Tools::FunctionData& function_data) 
 {
         // Function GET /api/general/instanceLogo/read
     Functions::Function::Ptr function = 
-        std::make_shared<Functions::Function>("/api/general/instanceLogo/read", HTTP::EnumMethods::kHTTP_GET, "Instance: Logo: Read");
+        std::make_shared<Functions::Function>("/api/general/instanceLogo/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.instanceLogo.read");
     function->set_response_type(Functions::Function::ResponseType::kCustom);
 
     function->SetupCustomProcess_([](Functions::Function& self)
@@ -224,7 +224,7 @@ General::ModifyInstanceLogo::ModifyInstanceLogo(Tools::FunctionData& function_da
 {
     // Function PUT /api/general/instanceLogo/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/general/instanceLogo/modify", HTTP::EnumMethods::kHTTP_PUT, "Instance: Logo: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/general/instanceLogo/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.general.instanceLogo.modify");
     function->set_response_type(Functions::Function::ResponseType::kCustom);
 
     function->SetupCustomProcess_([](Functions::Function& self)

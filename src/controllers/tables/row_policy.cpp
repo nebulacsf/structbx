@@ -22,7 +22,7 @@ RowPolicy::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(
 {
     // Function GET /api/tables/row-policy/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/read", HTTP::EnumMethods::kHTTP_GET, "Tables: Row Policy: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.row-policy.read");
 
     auto action1 = function->AddAction_("read_table_row_policies");
     ReadPoliciesByTable(action1);
@@ -60,7 +60,7 @@ RowPolicy::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : Tool
 {
     // Function GET /api/tables/row-policy/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Tables: Row Policy: Read (1)");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/read/identifier", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.row-policy.read.identifier");
 
     auto action1 = function->AddAction_("read_specific_row_policy");
     ReadPolicyByIdentifier(action1);
@@ -97,7 +97,7 @@ RowPolicy::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(fu
 {
     // Function POST /api/tables/row-policy/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/add", HTTP::EnumMethods::kHTTP_POST, "Tables: Row Policy: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.tables.row-policy.add");
 
     auto action1 = function->AddAction_("insert_row_policy");
     InsertPolicy(action1);
@@ -190,7 +190,7 @@ RowPolicy::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionD
 {
     // Function PUT /api/tables/row-policy/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/modify", HTTP::EnumMethods::kHTTP_PUT, "Tables: Row Policy: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.row-policy.modify");
 
     auto action1 = function->AddAction_("update_row_policy");
     action1->set_sql_code(
@@ -291,7 +291,7 @@ RowPolicy::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionD
 {
     // Function DEL /api/tables/row-policy/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/delete", HTTP::EnumMethods::kHTTP_DEL, "Tables: Row Policy: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.row-policy.delete");
 
     auto action1 = function->AddAction_("delete_row_policy");
     action1->set_sql_code(

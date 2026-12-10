@@ -23,7 +23,7 @@ import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 import { initShell } from '../core/shell.js';
 import { initInlineEdit, commitInlineEdit, setInlineValue } from '../core/inline_edit.js';
-import { GroupsPermissions, comparePermissions_ } from './groups_permissions.js';
+import { GroupsPermissions, comparePermissions_, endpointTitle_ } from './groups_permissions.js';
 
 export class SettingsController extends BaseController{
     constructor() {
@@ -917,7 +917,7 @@ export class SettingsController extends BaseController{
             const { only_a, only_b } = comparePermissions_(response_a.body.data, response_b.body.data);
 
             const item = (row) => `<li>
-                <span class="permissions-matrix__title">${dom.escapeHTML(row.title || row.endpoint)}</span>
+                <span class="permissions-matrix__title">${dom.escapeHTML(endpointTitle_(row))}</span>
                 <code class="permissions-matrix__endpoint">${dom.escapeHTML(row.endpoint)}</code>
                 <span class="method-badge method-badge--${(row.action === 'DEL' ? 'delete' : String(row.action || '').toLowerCase())}">${row.action === 'DEL' ? 'DELETE' : row.action}</span>
             </li>`;

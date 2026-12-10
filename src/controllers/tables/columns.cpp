@@ -618,7 +618,7 @@ Columns::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(fu
 {
     // Function GET /api/tables/columns/read
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/read", HTTP::EnumMethods::kHTTP_GET, "Columns: Read");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.columns.read");
 
     // Action 1: Get table id
     auto action1 = function->AddAction_("read_columns_by_table");
@@ -662,7 +662,7 @@ Columns::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : Tools:
 {
     // Function GET /api/tables/columns/read/identifier
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/read/identifier", HTTP::EnumMethods::kHTTP_GET, "Columns: Read (1)");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/read/identifier", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.columns.read.identifier");
 
     auto action = function->AddAction_("read_column_by_identifier");
     ReadColumnByIdentifier(action);
@@ -710,7 +710,7 @@ Columns::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
 {
     // Function POST /api/tables/columns/add
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/add", HTTP::EnumMethods::kHTTP_POST, "Columns: Add");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.tables.columns.add");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -930,7 +930,7 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function POST /api/tables/columns/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/modify", HTTP::EnumMethods::kHTTP_PUT, "Columns: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.columns.modify");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -1759,7 +1759,7 @@ Columns::ModifyPosition::ModifyPosition(Tools::FunctionData& function_data) : To
 {
     // Function GET /api/tables/columns/position/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/position/modify", HTTP::EnumMethods::kHTTP_PUT, "Columns: Position: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/position/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.columns.position.modify");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -1922,7 +1922,7 @@ Columns::ModifyVisible::ModifyVisible(Tools::FunctionData& function_data) : Tool
 {
     // Function GET /api/tables/columns/visible/modify
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/visible/modify", HTTP::EnumMethods::kHTTP_PUT, "Columns: Visible: Modify");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/visible/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.columns.visible.modify");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
@@ -2035,7 +2035,7 @@ Columns::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionDat
 {
     // Function GET /api/tables/columns/delete
     StructBX::Functions::Function::Ptr function = 
-        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/delete", HTTP::EnumMethods::kHTTP_DEL, "Columns: Delete");
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/delete", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.columns.delete");
 
     function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
 
