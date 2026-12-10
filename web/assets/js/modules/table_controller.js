@@ -120,14 +120,11 @@ export class TableController extends BaseController {
             this.exitSelectionMode();
         });
 
-        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-activate', (e) => {
+        // One button per state of the shared vocabulary: the backend rejects any
+        // value outside it, so the bulk actions cannot send a free text status.
+        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-state', (e) => {
             e.preventDefault();
-            this.sidebarBulkState('active');
-        });
-
-        dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-deactivate', (e) => {
-            e.preventDefault();
-            this.sidebarBulkState('inactive');
+            this.sidebarBulkState(e.delegateTarget.getAttribute('data-bulk-state'));
         });
 
         dom.bind(document, 'click', '#sidebar_bulk_bar .sidebar-bulk-delete', (e) => {
@@ -247,7 +244,7 @@ export class TableController extends BaseController {
             count.textContent = selected.length;
 
         const disabled = selected.length < 1;
-        for(const button of dom.qsa('#sidebar_bulk_bar .sidebar-bulk-activate, #sidebar_bulk_bar .sidebar-bulk-deactivate, #sidebar_bulk_bar .sidebar-bulk-delete'))
+        for(const button of dom.qsa('#sidebar_bulk_bar .sidebar-bulk-state, #sidebar_bulk_bar .sidebar-bulk-delete'))
             button.disabled = disabled;
     }
 

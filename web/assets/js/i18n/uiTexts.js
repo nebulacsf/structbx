@@ -517,6 +517,48 @@ export const uiTexts = {
         en: "Inactive",
         es: "Inactivo"
     },
+
+    // Resource state (databases and tables)
+    "resource_state.label": {
+        en: "Status",
+        es: "Estado"
+    },
+    "resource_state.hint": {
+        en: "The status decides whether the records of this resource can be read and changed. The structure and the settings always stay editable, so the status can be reverted.",
+        es: "El estado decide si los registros de este recurso se pueden leer y modificar. La estructura y los ajustes siempre permanecen editables, de modo que el estado se puede revertir."
+    },
+    "resource_state.active": {
+        en: "Active",
+        es: "Activo"
+    },
+    "resource_state.active_hint": {
+        en: "The records can be read and changed.",
+        es: "Los registros se pueden leer y modificar."
+    },
+    "resource_state.read_only": {
+        en: "Read only",
+        es: "Solo lectura"
+    },
+    "resource_state.read_only_hint": {
+        en: "The records can be read, but nothing can be added, changed or deleted.",
+        es: "Los registros se pueden leer, pero no se puede agregar, modificar ni eliminar nada."
+    },
+    "resource_state.maintenance": {
+        en: "Maintenance",
+        es: "Mantenimiento"
+    },
+    "resource_state.maintenance_hint": {
+        en: "The records are unavailable, but the structure and the settings stay editable.",
+        es: "Los registros no están disponibles, pero la estructura y los ajustes permanecen editables."
+    },
+    "resource_state.archived": {
+        en: "Archived",
+        es: "Archivado"
+    },
+    "resource_state.archived_hint": {
+        en: "It is hidden from the listings and unreachable; open it by its link to restore it.",
+        es: "Queda oculto en los listados y no es accesible; ábrelo por su enlace para restaurarlo."
+    },
     "start.public_form_enabled": {
         en: "Public form enabled",
         es: "Formulario público habilitado"
@@ -1521,6 +1563,7 @@ export const uiTexts = {
     "table.records_counter_title": { en: "Records loaded in the current view", es: "Registros cargados en la vista actual" },
     "table.bulk_activate": { en: "Activate selected tables", es: "Activar tablas seleccionadas" },
     "table.bulk_deactivate": { en: "Deactivate selected tables", es: "Desactivar tablas seleccionadas" },
+    "table.bulk_state": { en: "Change the status of the selected tables", es: "Cambiar el estado de las tablas seleccionadas" },
     "table.bulk_delete": { en: "Delete selected tables", es: "Eliminar tablas seleccionadas" },
     "table.selection_enter": { en: "Select tables", es: "Seleccionar tablas" },
     "table.selection_exit": { en: "Exit selection", es: "Salir de la selección" },

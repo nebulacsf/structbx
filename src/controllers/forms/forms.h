@@ -31,7 +31,9 @@ class StructBX::Controllers::Forms::Forms : public Tools::FunctionData
         {
             VerifyPublicFormEnabled(Tools::FunctionData& function_data);
 
-            void CheckPublicFormEnabled(StructBX::Functions::Action::Ptr action);
+            // The required capability decides which states are accepted: a read
+            // stays available in read-only mode, a write never does.
+            void CheckPublicFormEnabled(StructBX::Functions::Action::Ptr action, bool requires_write = false);
         };
         struct VerifyLinkedTableReadable : public Tools::FunctionData
         {

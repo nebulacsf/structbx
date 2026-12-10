@@ -20,11 +20,12 @@ export class Database{
 
         return await new Request("/api/databases/add", "POST", data, false).Exec_();
     }
-    async modify(identifier, name, description){
+    async modify(identifier, name, description, state){
         const data = new FormData();
         data.append('identifier', identifier);
         data.append('name', name);
         data.append('description', description);
+        if(state != undefined) data.append('state', state);
 
         return await new Request("/api/databases/modify", "PUT", data).Exec_();
     }

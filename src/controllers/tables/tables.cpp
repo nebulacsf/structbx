@@ -7,6 +7,7 @@
 #include "tools/dvalue.h"
 #include "tools/random_generator.h"
 #include "core/error_codes.h"
+#include "core/resource_state.h"
 #include <Poco/JSON/Object.h>
 
 using namespace StructBX::Controllers::Tables;
@@ -109,11 +110,13 @@ Tables::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(fun
 
 void Tables::Read::ReadTablesByDatabase(StructBX::Functions::Action::Ptr action)
 {
+    // An archived table is left out of the listing: it stays reachable by its
+    // identifier only, which is the route used to restore it.
     action->set_sql_code(
         "SELECT identifier, name, state, public_form, description, id_column_display, created_at " \
         "FROM tables " \
         "WHERE " \
-            "id_database = ?"
+            "id_database = ? AND state != 'archived'"
     );
     action->AddParameter_("database_identifier", get_database_id(), false);
 }
@@ -385,7 +388,16 @@ void Tables::Add::InsertTableMetadata(StructBX::Functions::Action::Ptr action)
         }
         return true;
     });
-    action->AddParameter_("state", "active", true);
+    action->AddParameter_("state", std::string(Core::ResourceState::Active), true)
+    ->SetupCondition_("condition-state", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(!Core::ResourceState::IsValid_(param->ToString_()))
+        {
+            param->set_error("The table status is not valid.");
+            return false;
+        }
+        return true;
+    });
     action->AddParameter_("public_form", 0, true);
     action->AddParameter_("description", "", true);
     action->AddParameter_("id_database", get_database_id(), false);
@@ -558,7 +570,16 @@ void Tables::Modify::UpdateTableMetadata(StructBX::Functions::Action::Ptr action
         }
         return true;
     });
-    action->AddParameter_("state", "", true);
+    action->AddParameter_("state", std::string(Core::ResourceState::Active), true)
+    ->SetupCondition_("condition-state", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(!Core::ResourceState::IsValid_(param->ToString_()))
+        {
+            param->set_error("The table status is not valid.");
+            return false;
+        }
+        return true;
+    });
     action->AddParameter_("public_form", 0, true);
     action->AddParameter_("description", "", true);
     action->AddParameter_("id_column_display", Tools::DValue::Ptr(new Tools::DValue()), true)
@@ -860,7 +881,9 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
         );
         insert_table->AddParameter_("identifier", new_identifier, false);
         insert_table->AddParameter_("name", new_name, false);
-        insert_table->AddParameter_("state", source_state.empty() ? std::string("active") : source_state, false);
+        // The copy always starts active: copying the state of the source would
+        // produce an invisible duplicate when the source is archived or paused.
+        insert_table->AddParameter_("state", std::string(Core::ResourceState::Active), false);
         insert_table->AddParameter_("public_form", source_public_form.empty() ? std::string("0") : source_public_form, false);
         insert_table->AddParameter_("description", source_description, false);
 

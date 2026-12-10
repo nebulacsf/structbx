@@ -101,6 +101,9 @@
 #define ERR_DATA_DUPLICATE_IDENTIFIER_EMPTY ERR_CODE("data.cpp", "duplicateRecords", "validate_input", "record_identifier_empty")
 #define ERR_DATA_DUPLICATE_RECORD_NOT_FOUND ERR_CODE("data.cpp", "duplicateRecords", "validate_existence", "record_not_found")
 #define ERR_DATA_DUPLICATE_FAIL ERR_CODE("data.cpp", "duplicateRecords", "execute_duplicate", "duplicate_failed")
+#define ERR_DATA_RESOURCE_READ_ONLY ERR_CODE("data.cpp", "checkPermissions", "verify_state", "resource_read_only")
+#define ERR_DATA_RESOURCE_MAINTENANCE ERR_CODE("data.cpp", "checkPermissions", "verify_state", "resource_maintenance")
+#define ERR_DATA_RESOURCE_ARCHIVED ERR_CODE("data.cpp", "checkPermissions", "verify_state", "resource_archived")
 
 // Columns controller
 #define ERR_COL_TABLE_ID_EMPTY ERR_CODE("columns.cpp", "readColumns", "validate_input", "table_id_empty")
@@ -219,6 +222,7 @@
 #define ERR_FORM_LINK_REQUIRED ERR_CODE("forms.cpp", "readLinkedTableData", "validate_input", "link_origin_required")
 #define ERR_FORM_LINKED_TABLE_NOT_ALLOWED ERR_CODE("forms.cpp", "readLinkedTableData", "validate_link", "linked_table_not_allowed")
 #define ERR_FORM_REQUEST_FAILED ERR_CODE("forms.cpp", "readForm", "execute_request", "internal_request_failed")
+#define ERR_FORM_RESOURCE_UNAVAILABLE ERR_CODE("forms.cpp", "checkPublicFormEnabled", "verify_state", "resource_unavailable")
 
 // Database users
 #define ERR_DBUSR_ID_EMPTY ERR_CODE("database_users.cpp", "modifyDatabaseUser", "validate_input", "user_id_empty")

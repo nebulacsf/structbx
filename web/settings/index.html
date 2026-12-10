@@ -189,6 +189,7 @@
                                                     <thead class="text-center align-middle text-nowrap">
                                                         <tr>
                                                             <th scope="col" data-i18n="settings.database_name">Database</th>
+                                                            <th scope="col" data-i18n="resource_state.label">Status</th>
                                                             <th scope="col" data-i18n="settings.db_storage_db">DB Storage</th>
                                                             <th scope="col" data-i18n="settings.db_storage_disk">Disk Storage</th>
                                                             <th scope="col" data-i18n="settings.description">Description</th>
@@ -230,6 +231,11 @@
                                                     <div class="app-field app-field--full">
                                                         <label class="app-field__label" for="database_modify_description" data-i18n="settings.description">Description</label>
                                                         <textarea class="form-control" id="database_modify_description" name="description"></textarea>
+                                                    </div>
+                                                    <div class="app-field">
+                                                        <label class="app-field__label" for="database_modify_state" data-i18n="resource_state.label">Status</label>
+                                                        <select class="form-select" id="database_modify_state" name="state"></select>
+                                                        <p class="app-field__hint" data-i18n="resource_state.hint"></p>
                                                     </div>
                                                 </div>
                                             </div>

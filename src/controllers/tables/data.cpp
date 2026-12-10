@@ -11,6 +11,7 @@
 #include "controllers/tables/column_types.h"
 #include "controllers/tables/columns.h"
 #include "core/error_codes.h"
+#include "core/resource_state.h"
 
 using namespace StructBX::Controllers;
 using namespace StructBX::Controllers::Tables;
@@ -35,6 +36,53 @@ std::string NormalizeColumnName_(const std::string& value)
     });
 
     return result;
+}
+
+// Resource state matrix for the data plane.
+//
+// The permission queries read the state of the table and of its database in the
+// same statement, and the most restrictive of the two decides: an active table
+// inside a database under maintenance is under maintenance. Every data endpoint
+// already runs one of these verification actions, so the lock is applied once
+// here instead of once per controller.
+//
+// The metadata plane is deliberately left out: tables, columns and settings stay
+// reachable so the state can always be reverted.
+bool VerifyResourceState_(
+    StructBX::Functions::Action& action
+    ,bool requires_write
+    ,StructBX::Query::Row::Ptr row
+)
+{
+    using namespace StructBX::Core::ResourceState;
+
+    if(row == nullptr)
+        return true;
+
+    const std::string table_state = row->ExtractField_("state")->ToString_();
+    const std::string database_state = row->ExtractField_("database_state")->ToString_();
+    const std::string state = MostRestrictive_(table_state, database_state);
+
+    const bool denied = requires_write ? DeniesWrite_(state) : DeniesRead_(state);
+    if(!denied)
+        return true;
+
+    if(Severity_(state) >= 3)
+    {
+        action.set_custom_error("This resource is archived: its records are not available.");
+        action.set_custom_error_code(ERR_DATA_RESOURCE_ARCHIVED);
+        return false;
+    }
+    if(Severity_(state) == 2)
+    {
+        action.set_custom_error("This resource is under maintenance: its records are temporarily unavailable.");
+        action.set_custom_error_code(ERR_DATA_RESOURCE_MAINTENANCE);
+        return false;
+    }
+
+    action.set_custom_error("This resource is in read-only mode: its records can be read but not changed.");
+    action.set_custom_error_code(ERR_DATA_RESOURCE_READ_ONLY);
+    return false;
 }
 
 std::string BuildInClauseValues(const std::string& value)
@@ -89,9 +137,10 @@ Tables::Data::VerifyPermissionsRead::VerifyPermissionsRead(Tools::FunctionData& 
 void Tables::Data::VerifyPermissionsRead::CheckReadPermission(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
-        "SELECT f.identifier " \
+        "SELECT f.identifier, f.state AS state, d.state AS database_state " \
         "FROM tables f " \
         "JOIN tables_permissions fp ON fp.id_table = f.identifier " \
+        "JOIN `databases` d ON d.identifier = f.id_database " \
         "WHERE f.identifier = ? " \
             "AND fp.read = 1 AND fp.id_user = ?"
     );
@@ -104,7 +153,8 @@ void Tables::Data::VerifyPermissionsRead::CheckReadPermission(StructBX::Function
             return false;
         }
 
-        return true;
+        // The state of the table and of its database lock the data plane
+        return VerifyResourceState_(action, false, action.get_results()->at(0));
     });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -128,9 +178,10 @@ Tables::Data::VerifyPermissionsReadFromLink::VerifyPermissionsReadFromLink(Tools
 void Tables::Data::VerifyPermissionsReadFromLink::CheckReadViaLinkPermission(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
-        "SELECT f.identifier " \
+        "SELECT f.identifier, f.state AS state, d.state AS database_state " \
         "FROM tables f " \
         "JOIN tables_permissions fp ON fp.id_table = f.identifier " \
+        "JOIN `databases` d ON d.identifier = f.id_database " \
         "WHERE f.identifier = ? " \
             "AND fp.id_user = ? " \
             "AND (SELECT COUNT(1) FROM tables_columns fc WHERE fc.link_to = f.identifier) > 0"
@@ -144,7 +195,8 @@ void Tables::Data::VerifyPermissionsReadFromLink::CheckReadViaLinkPermission(Str
             return false;
         }
 
-        return true;
+        // The state of the table and of its database lock the data plane
+        return VerifyResourceState_(action, false, action.get_results()->at(0));
     });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -168,9 +220,10 @@ Tables::Data::VerifyPermissionsAdd::VerifyPermissionsAdd(Tools::FunctionData& fu
 void Tables::Data::VerifyPermissionsAdd::CheckAddPermission(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
-        "SELECT f.identifier " \
+        "SELECT f.identifier, f.state AS state, d.state AS database_state " \
         "FROM tables f " \
         "JOIN tables_permissions fp ON fp.id_table = f.identifier " \
+        "JOIN `databases` d ON d.identifier = f.id_database " \
         "WHERE f.identifier = ? " \
             "AND fp.add = 1 AND fp.id_user = ?"
     );
@@ -183,7 +236,8 @@ void Tables::Data::VerifyPermissionsAdd::CheckAddPermission(StructBX::Functions:
             return false;
         }
 
-        return true;
+        // The state of the table and of its database lock the data plane
+        return VerifyResourceState_(action, true, action.get_results()->at(0));
     });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -207,9 +261,10 @@ Tables::Data::VerifyPermissionsModify::VerifyPermissionsModify(Tools::FunctionDa
 void Tables::Data::VerifyPermissionsModify::CheckModifyPermission(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
-        "SELECT f.identifier " \
+        "SELECT f.identifier, f.state AS state, d.state AS database_state " \
         "FROM tables f " \
         "JOIN tables_permissions fp ON fp.id_table = f.identifier " \
+        "JOIN `databases` d ON d.identifier = f.id_database " \
         "WHERE f.identifier = ? " \
             "AND fp.modify = 1 AND fp.id_user = ?"
     );
@@ -222,7 +277,8 @@ void Tables::Data::VerifyPermissionsModify::CheckModifyPermission(StructBX::Func
             return false;
         }
 
-        return true;
+        // The state of the table and of its database lock the data plane
+        return VerifyResourceState_(action, true, action.get_results()->at(0));
     });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -246,9 +302,10 @@ Tables::Data::VerifyPermissionsDelete::VerifyPermissionsDelete(Tools::FunctionDa
 void Tables::Data::VerifyPermissionsDelete::CheckDeletePermission(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
-        "SELECT f.identifier " \
+        "SELECT f.identifier, f.state AS state, d.state AS database_state " \
         "FROM tables f " \
         "JOIN tables_permissions fp ON fp.id_table = f.identifier " \
+        "JOIN `databases` d ON d.identifier = f.id_database " \
         "WHERE f.identifier = ? " \
             "AND fp.delete = 1 AND fp.id_user = ?"
     );
@@ -261,7 +318,8 @@ void Tables::Data::VerifyPermissionsDelete::CheckDeletePermission(StructBX::Func
             return false;
         }
 
-        return true;
+        // The state of the table and of its database lock the data plane
+        return VerifyResourceState_(action, true, action.get_results()->at(0));
     });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)

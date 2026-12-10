@@ -2,6 +2,7 @@
 #include "controllers/forms/forms.h"
 #include "controllers/tables/data.h"
 #include "core/error_codes.h"
+#include "core/resource_state.h"
 #include "functions/action.h"
 #include "tools/random_generator.h"
 
@@ -41,16 +42,45 @@ Forms::VerifyPublicFormEnabled::VerifyPublicFormEnabled(Tools::FunctionData& fun
 
 }
 
-void Forms::VerifyPublicFormEnabled::CheckPublicFormEnabled(StructBX::Functions::Action::Ptr action)
+void Forms::VerifyPublicFormEnabled::CheckPublicFormEnabled(StructBX::Functions::Action::Ptr action, bool requires_write)
 {
+    // The state of the table and of its database are read with the form flag, so
+    // the public form follows the same matrix as the private data endpoints: an
+    // archived table disappears, a table under maintenance is temporarily
+    // unavailable and a read-only table only accepts reads.
     action->set_sql_code(
         "SELECT " \
             "f.public_form AS public_form, d.identifier AS database_id " \
+            ",f.state AS state, d.state AS database_state " \
         "FROM tables f " \
         "JOIN `databases` d ON d.identifier = f.id_database " \
         "WHERE f.identifier = ?"
     );
     action->set_final(false);
+
+    // The form endpoints answer with their own code, because a visitor of a
+    // public form never sees a permission error
+    action->SetupCondition_("verify-resource-state", Query::ConditionType::kError, [requires_write](StructBX::Functions::Action& self)
+    {
+        using namespace StructBX::Core::ResourceState;
+
+        auto row = self.get_results()->size() < 1 ? nullptr : self.get_results()->at(0);
+        if(row == nullptr)
+            return true;
+
+        const std::string state = MostRestrictive_(
+            row->ExtractField_("state")->ToString_()
+            ,row->ExtractField_("database_state")->ToString_()
+        );
+
+        const bool denied = requires_write ? DeniesWrite_(state) : DeniesRead_(state);
+        if(!denied)
+            return true;
+
+        self.set_custom_error("This form is temporarily unavailable.");
+        self.set_custom_error_code(ERR_FORM_RESOURCE_UNAVAILABLE);
+        return false;
+    });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
     {
@@ -88,11 +118,35 @@ void Forms::VerifyLinkedTableReadable::CheckLinkedTableReadable(StructBX::Functi
                 "ELSE 0 " \
             "END AS allowed " \
             ",d.identifier AS database_id " \
+            ",t.state AS state, d.state AS database_state " \
         "FROM tables t " \
         "JOIN `databases` d ON d.identifier = t.id_database " \
         "WHERE t.identifier = ?"
     );
     action->set_final(false);
+
+    // The options of a selection column are only filled while the linked table
+    // can be read: an archived or paused table stops being offered instead of
+    // failing the whole form when the visitor tries to submit it.
+    action->SetupCondition_("verify-linked-resource-state", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        using namespace StructBX::Core::ResourceState;
+
+        auto row = self.get_results()->size() < 1 ? nullptr : self.get_results()->at(0);
+        if(row == nullptr)
+            return true;
+
+        const std::string state = MostRestrictive_(
+            row->ExtractField_("state")->ToString_()
+            ,row->ExtractField_("database_state")->ToString_()
+        );
+        if(!DeniesRead_(state))
+            return true;
+
+        self.set_custom_error("The linked table is not available on this form.");
+        self.set_custom_error_code(ERR_FORM_RESOURCE_UNAVAILABLE);
+        return false;
+    });
     action->AddParameter_("table-identifier", "", true)
     ->SetupCondition_("condition-table-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
     {
@@ -376,7 +430,7 @@ Forms::AddData::AddData(Tools::FunctionData& function_data) : Tools::FunctionDat
     // Public form verification
     auto pfv = function->AddAction_("pfv");
     VerifyPublicFormEnabled struct_verify_public_form_enabled(function_data);
-    struct_verify_public_form_enabled.CheckPublicFormEnabled(pfv);
+    struct_verify_public_form_enabled.CheckPublicFormEnabled(pfv, true);
 
     // Setup custom process
     function->SetupCustomProcess_([pfv](StructBX::Functions::Function& self)

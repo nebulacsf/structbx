@@ -10,6 +10,7 @@ import { UIElementsPackage } from '../core/ui.js';
 import { MenuManager } from '../core/menu.js';
 import * as dom from '../core/dom.js';
 import { initShell } from '../core/shell.js';
+import { RESOURCE_STATE_OPTIONS, normalizeResourceState, stateBadgeClass, stateLabel } from '../constants/resource_states.js';
 
 export class StartController extends BaseController {
     constructor() {
@@ -55,11 +56,9 @@ export class StartController extends BaseController {
         const state_dot = dom.qs('.database_state_dot', card);
         const state_text = dom.qs('.database_state_text', card);
         if (state_dot)
-            state_dot.dataset.state = data.state == 'active' ? 'active' : 'inactive';
+            state_dot.dataset.state = normalizeResourceState(data.state);
         if (state_text)
-            state_text.textContent = data.state == 'active'
-                ? window.structbxI18n.t('start.state_active')
-                : window.structbxI18n.t('start.state_inactive');
+            state_text.textContent = stateLabel(data.state);
 
         const setFieldText = (selector, value) => {
             const field = dom.qs(selector, card);
@@ -84,11 +83,12 @@ export class StartController extends BaseController {
         super.bindEvents();
 
         // SELECT options
-        const options_states = new SelectOptions
-        ([
-            new OptionValue("activo", window.structbxI18n.t('start.active'), true)
-            ,new OptionValue("inactivo", window.structbxI18n.t('start.inactive'))
-        ]);
+        const options_states = new SelectOptions(
+            RESOURCE_STATE_OPTIONS.map(option => new OptionValue(
+                option.value
+                ,window.structbxI18n ? window.structbxI18n.t(option.labelKey) : option.label
+            ))
+        );
         options_states.Build_('#component_tables_add select[name="state"]');
         options_states.Build_('#component_tables_modify select[name="state"]');
 
@@ -213,10 +213,8 @@ export class StartController extends BaseController {
         let elements = []; let cont = 0;
         for(let row of this.sortFavoritesFirst_(rows, 'table'))
         {
-            const state_badge_class = row.state == 'active' ? 'bg-success' : 'bg-secondary';
-            const state_text = row.state == 'active'
-                ? window.structbxI18n.t('start.state_active')
-                : window.structbxI18n.t('start.state_inactive');
+            const state_badge_class = stateBadgeClass(row.state);
+            const state_text = stateLabel(row.state);
             const public_icon = row.public_form == 1
                 ? '<span class="badge bg-info ms-1" title="' + window.structbxI18n.t('start.public_form_enabled') + '"><i class="bi bi-globe"></i></span>'
                 : '';

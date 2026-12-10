@@ -158,7 +158,7 @@ bool BackendHandler::SetupFunctionData_()
             "SELECT s.identifier " \
             "FROM `databases` s " \
             "JOIN databases_users su ON su.id_database = s.identifier " \
-            "WHERE su.id_user = ? LIMIT 1"
+            "WHERE su.id_user = ? AND s.state != 'archived' LIMIT 1"
         );
         action.AddParameter_("id_user", function_data_.get_id_user(), false);
         if(action.Work_())
@@ -206,7 +206,7 @@ BackendHandler::DatabaseResolution BackendHandler::ResolveDatabaseFromTable_()
         ",(SELECT COUNT(1) FROM databases_users su " \
         "  WHERE su.id_database = s.id_database AND su.id_user = ?) AS user_access " \
         "FROM `tables` s " \
-        "WHERE s.identifier = ? LIMIT 1"
+        "WHERE s.identifier = ? AND s.state != 'archived' LIMIT 1"
     );
     action.AddParameter_("id_user", function_data_.get_id_user(), false);
     action.AddParameter_("table-identifier", table_identifier, false);

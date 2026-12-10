@@ -24,6 +24,7 @@ import { showModal, hideModal } from '../core/modal.js';
 import { initShell } from '../core/shell.js';
 import { initInlineEdit, commitInlineEdit, setInlineValue } from '../core/inline_edit.js';
 import { GroupsPermissions, comparePermissions_, endpointTitle_ } from './groups_permissions.js';
+import { RESOURCE_STATE_OPTIONS, normalizeResourceState, stateLabel, stateLabelKey, stateBadgeClass } from '../constants/resource_states.js';
 
 export class SettingsController extends BaseController{
     constructor() {
@@ -41,6 +42,7 @@ export class SettingsController extends BaseController{
         this.currentDatabaseIdentifier = null;
         this.currentDatabaseName = null;
         this.currentDatabaseDescription = null;
+        this.currentDatabaseState = null;
 
         // Notifications for each entity
         this.notifications = {
@@ -83,6 +85,16 @@ export class SettingsController extends BaseController{
         ]);
         this.options_user_status.Build_('#component_users_add select[name="status"]');
         this.options_user_status.Build_('#component_users_modify select[name="status"]');
+
+        // Database status. The options come from the shared list, so the form,
+        // the badges and the validation of the backend never drift apart.
+        this.options_database_state = new SelectOptions(
+            RESOURCE_STATE_OPTIONS.map(option => new OptionValue(
+                option.value
+                ,window.structbxI18n ? window.structbxI18n.t(option.labelKey) : option.label
+            ))
+        );
+        this.options_database_state.Build_('#component_databases_modify select[name="state"]');
 
     }
 
@@ -1069,14 +1081,16 @@ export class SettingsController extends BaseController{
             }
 
             new UIElementsCreator('#component_databases_read table tbody', response.body.data).Build_(row => {
+                const state = normalizeResourceState(row.state);
                 const elements = [
                     `<th scope="row">${row.name}</th>`,
+                    `<td scope="row"><span class="badge ${stateBadgeClass(state)}" data-i18n="${stateLabelKey(state)}">${stateLabel(state)}</span></td>`,
                     `<td scope="row">${row.size} MB</td>`,
                     `<td scope="row">${row.directory_size} MB</td>`,
                     `<td scope="row">${row.description}</td>`,
                     `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
                 ];
-                return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}" database-description="${row.description ?? ''}"></tr>`, elements).Pack_();
+                return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}" database-description="${row.description ?? ''}" database-state="${state}"></tr>`, elements).Pack_();
             });
         });
     }
@@ -1125,8 +1139,9 @@ export class SettingsController extends BaseController{
         const identifier = dom.value('#component_databases_modify input[name="identifier"]');
         const name = dom.value('#component_databases_modify input[name="name"]');
         const description = dom.value('#component_databases_modify textarea[name="description"]');
+        const state = normalizeResourceState(dom.value('#component_databases_modify select[name="state"]'));
 
-        this.database.modify(identifier, name, description).then(response => {
+        this.database.modify(identifier, name, description, state).then(response => {
             wait.Off_();
 
             const result = new ResponseManager(response, '#component_databases_modify .notifications', 'target.databases_modify');
@@ -1135,6 +1150,7 @@ export class SettingsController extends BaseController{
 
             this.currentDatabaseName = name;
             this.currentDatabaseDescription = description;
+            this.currentDatabaseState = state;
             const users_name = dom.qs('#component_databases_users_read .database-name');
             if (users_name)
                 users_name.textContent = name;
@@ -1216,6 +1232,9 @@ export class SettingsController extends BaseController{
         // The description travels as a row attribute, not as a column index:
         // the listing stays free to reorder or drop columns.
         const description = e.delegateTarget.getAttribute('database-description') ?? '';
+        // The status travels as a row attribute too, so the modal always opens
+        // with the state the listing is showing.
+        const state = normalizeResourceState(e.delegateTarget.getAttribute('database-state'));
         if (!identifier) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
             return;
@@ -1223,12 +1242,14 @@ export class SettingsController extends BaseController{
         this.currentDatabaseIdentifier = identifier;
         this.currentDatabaseName = name;
         this.currentDatabaseDescription = description;
+        this.currentDatabaseState = state;
         const modify_name = dom.qs('#component_databases_modify .database-name');
         if (modify_name)
             modify_name.textContent = name;
         dom.value('#component_databases_modify input[name="identifier"]', identifier);
         dom.value('#component_databases_modify input[name="name"]', name);
         dom.value('#component_databases_modify textarea[name="description"]', description);
+        dom.value('#component_databases_modify select[name="state"]', state);
         dom.empty('#component_databases_modify .notifications');
         const users_name = dom.qs('#component_databases_users_read .database-name');
         if (users_name)

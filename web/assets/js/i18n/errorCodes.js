@@ -231,6 +231,18 @@ export const errorCodes = {
         en: "The record could not be duplicated. Check the unique values of the table.",
         es: "No se pudo duplicar el registro. Revisa los valores únicos de la tabla."
     },
+    "data.cpp:checkPermissions:verify_state:resource_read_only": {
+        en: "This resource is in read-only mode: its records can be read but not changed.",
+        es: "Este recurso está en modo solo lectura: sus registros se pueden leer pero no modificar."
+    },
+    "data.cpp:checkPermissions:verify_state:resource_maintenance": {
+        en: "This resource is under maintenance: its records are temporarily unavailable.",
+        es: "Este recurso está en mantenimiento: sus registros no están disponibles temporalmente."
+    },
+    "data.cpp:checkPermissions:verify_state:resource_archived": {
+        en: "This resource is archived: its records are not available.",
+        es: "Este recurso está archivado: sus registros no están disponibles."
+    },
 
     // Columns
     "columns.cpp:deleteColumn:validate_last:cannot_delete_last": {
@@ -448,6 +460,10 @@ export const errorCodes = {
     "forms.cpp:readForm:execute_request:internal_request_failed": {
         en: "The form could not be processed.",
         es: "No se pudo procesar el formulario."
+    },
+    "forms.cpp:checkPublicFormEnabled:verify_state:resource_unavailable": {
+        en: "This form is temporarily unavailable.",
+        es: "Este formulario no está disponible temporalmente."
     },
 
     // Action/Function

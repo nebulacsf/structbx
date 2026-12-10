@@ -12,6 +12,7 @@ import { TableData } from '../models/TableData.js';
 import { DatabaseUser } from '../models/DatabaseUser.js';
 import { Table } from '../models/Table.js';
 import { Favorite } from '../models/Favorite.js';
+import { normalizeResourceState, stateBadgeClass, stateLabel } from '../constants/resource_states.js';
 import { getUrlSearchParam } from '../core/utils.js';
 import { getActiveView } from '../core/view_context.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
@@ -905,10 +906,8 @@ export class BaseController {
                 new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
                 window.location.href = "/";
             }else{
-                const state_badge_class = row.state == 'active' ? 'bg-success' : 'bg-secondary';
-                const state_text = row.state == 'active'
-                    ? window.structbxI18n.t('table.state_active')
-                    : window.structbxI18n.t('table.state_inactive');
+                const state_badge_class = stateBadgeClass(row.state);
+                const state_text = stateLabel(row.state);
                 dom.setHTML('.table_title', table_name + ' <span class="badge ' + state_badge_class + ' ms-1">' + state_text + '</span>');
                 dom.setHTML('.table_identifier', "(" + identifier + ")");
             }
@@ -978,7 +977,7 @@ export class BaseController {
             elements.push(`
                 <div class="sidebar-table-item d-flex align-items-center${this.isFavorite_('table', row.identifier) ? ' is-favorite' : ''}" table-identifier="${row.identifier}">
                     <input type="checkbox" class="form-check-input sidebar-table-select me-1" value="${row.identifier}" aria-label="${row.name}">
-                    <a class="menu_table nav-link mb-2 flex-grow-1 text-truncate ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${row.state || 'active'}">
+                    <a class="menu_table nav-link mb-2 flex-grow-1 text-truncate ${row.identifier == table_identifier ? "active" : ""}" href="/table?t=${row.identifier}" table-identifier="${row.identifier}" table-name="${row.name}" table-state="${normalizeResourceState(row.state)}">
                         <i class="bi bi-table"></i>
                         <span class="ms-2">${row.name}</span>
                     </a>

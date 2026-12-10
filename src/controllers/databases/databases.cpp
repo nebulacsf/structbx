@@ -1,6 +1,7 @@
 
 #include "controllers/databases/databases.h"
 #include "core/error_codes.h"
+#include "core/resource_state.h"
 
 using namespace StructBX::Controllers::Databases;
 
@@ -130,6 +131,9 @@ Databases::Read::Read(Tools::FunctionData& function_data) :
 
 void Databases::Read::ReadDatabases(StructBX::Functions::Action::Ptr action)
 {
+    // Archived databases stay listed on purpose: the settings modal is the only
+    // place where their status can be set, so hiding them would leave no route
+    // to restore them. The archived state is what removes them from the data.
     action->set_sql_code(
         "SELECT s.identifier, s.name, s.state, s.logo, s.description, s.created_at " \
         "FROM `databases` s " \
@@ -497,7 +501,7 @@ void Databases::Modify::UpdateDatabaseMetadata(StructBX::Functions::Action::Ptr 
     action->set_sql_code(
         "UPDATE `databases` s " \
         "JOIN databases_users su ON su.id_database = s.identifier " \
-        "SET s.name = ?, s.description = ? " \
+        "SET s.name = ?, s.description = ?, s.state = ? " \
         "WHERE su.id_user = ? AND s.identifier = ?"
     );
 
@@ -522,6 +526,20 @@ void Databases::Modify::UpdateDatabaseMetadata(StructBX::Functions::Action::Ptr 
         return true;
     });
     action->AddParameter_("description", "", true);
+
+    // Status of the database. Only a value of the shared vocabulary is accepted,
+    // so the column never stores a free text state again.
+    action->AddParameter_("state", std::string(Core::ResourceState::Active), true)
+    ->SetupCondition_("condition-state", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(!Core::ResourceState::IsValid_(param->ToString_()))
+        {
+            param->set_error("The database status is not valid.");
+            return false;
+        }
+        return true;
+    });
+
     action->AddParameter_("id_user", get_id_user(), false);
     action->AddParameter_("identifier", "", true)
     ->SetupCondition_("condition-id", Query::ConditionType::kError, [](Query::Parameter::Ptr param)

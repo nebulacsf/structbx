@@ -18,6 +18,7 @@ import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 import { Tabs } from '../core/tabs.js';
 import { ColumnType } from '../constants/column_types.js';
+import { RESOURCE_STATE_OPTIONS, normalizeResourceState } from '../constants/resource_states.js';
 
 // Mirrors jQuery's .text(value) on a collection that may be empty.
 function setText(target, text)
@@ -76,10 +77,14 @@ export class TableSettingsController extends BaseController{
         ]);
         this.options_public_form.Build_('#component_settings_general select[name="public_form"]');
 
-        this.options_state = new SelectOptions([
-            new OptionValue("active", window.structbxI18n ? window.structbxI18n.t('table_settings.state_active') : 'Active', true),
-            new OptionValue("inactive", window.structbxI18n ? window.structbxI18n.t('table_settings.state_inactive') : 'Inactive')
-        ]);
+        // The status decides whether the records can be read and written, so the
+        // options come from the shared list used by the backend validation.
+        this.options_state = new SelectOptions(
+            RESOURCE_STATE_OPTIONS.map(option => new OptionValue(
+                option.value
+                ,window.structbxI18n ? window.structbxI18n.t(option.labelKey) : option.label
+            ))
+        );
         this.options_state.Build_('#component_settings_general select[name="state"]');
     }
 
@@ -205,7 +210,7 @@ export class TableSettingsController extends BaseController{
             dom.value('#component_settings_general input[name="name"]', row.name);
             dom.value('#component_settings_general select[name="public_form"]', row.public_form);
             dom.value('#component_settings_general textarea[name="description"]', row.description);
-            dom.value('#component_settings_general select[name="state"]', row.state || 'active');
+            dom.value('#component_settings_general select[name="state"]', normalizeResourceState(row.state));
             dom.value('#component_settings_general select[name="date_format"]', row.date_format || 'locale');
             setText('#component_settings_general .table_identifier_display', row.identifier);
             setText('#component_settings_general .table_created_at_display', row.created_at ? formatDateTime(row.created_at) : '-');
@@ -248,7 +253,7 @@ export class TableSettingsController extends BaseController{
             table: {
                 identifier: row.identifier || '',
                 name: row.name || '',
-                state: row.state || 'active',
+                state: normalizeResourceState(row.state),
                 public_form: Number(row.public_form) === 1,
                 description: row.description || '',
                 display_column: row.id_column_display || null

@@ -43,7 +43,7 @@ ENGINE = InnoDB;)",
   `id` INT AUTO_INCREMENT NOT NULL,
   `identifier` VARCHAR(100) NOT NULL,
   `name` VARCHAR(100) NOT NULL,
-  `state` VARCHAR(100) NULL DEFAULT NULL ,
+  `state` VARCHAR(100) NOT NULL DEFAULT 'active' ,
   `logo` TEXT NULL DEFAULT NULL ,
   `description` TEXT NULL DEFAULT NULL ,
   `created_at` DATETIME NOT NULL DEFAULT current_timestamp() ,
@@ -443,7 +443,35 @@ ENGINE = InnoDB;)"
 
         {"012_add_tables_data_duplicate_endpoint",
          "Register the record duplication endpoint on existing installations, because the seed data only runs on a fresh database.",
-         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/data/duplicate', 'Data: Duplicate', 'POST')"}
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/tables/data/duplicate', 'Data: Duplicate', 'POST')"},
+
+        // Resource state (databases and tables). The column already existed as a
+        // free text field that nothing read; these patches turn it into the closed
+        // vocabulary active / read_only / maintenance / archived. The DELETED value
+        // written by the database deletion flow is left untouched.
+        {"013_normalize_databases_state",
+         "Normalize the free text state of the existing databases to the resource state vocabulary.",
+         "UPDATE `databases` SET `state` = CASE WHEN `state` IN ('read_only', 'maintenance', 'archived', 'DELETED') THEN `state` ELSE 'active' END"},
+
+        {"014_normalize_tables_state",
+         "Normalize the free text state of the existing tables to the resource state vocabulary.",
+         "UPDATE `tables` SET `state` = CASE WHEN `state` IN ('read_only', 'maintenance', 'archived') THEN `state` ELSE 'active' END"},
+
+        {"015_databases_state_not_null",
+         "Make the database state non nullable with the active default, so the vocabulary is the only source of value.",
+         "ALTER TABLE `databases` MODIFY COLUMN `state` VARCHAR(100) NOT NULL DEFAULT 'active'"},
+
+        {"016_tables_state_not_null",
+         "Make the table state non nullable with the active default, so the vocabulary is the only source of value.",
+         "ALTER TABLE `tables` MODIFY COLUMN `state` VARCHAR(100) NOT NULL DEFAULT 'active'"},
+
+        {"017_databases_state_check",
+         "Restrict the database state to the resource state vocabulary, keeping the DELETED value of the deletion flow.",
+         "ALTER TABLE `databases` ADD CONSTRAINT `CHK_databases_state` CHECK (`state` IN ('active', 'read_only', 'maintenance', 'archived', 'DELETED'))"},
+
+        {"018_tables_state_check",
+         "Restrict the table state to the resource state vocabulary.",
+         "ALTER TABLE `tables` ADD CONSTRAINT `CHK_tables_state` CHECK (`state` IN ('active', 'read_only', 'maintenance', 'archived'))"}
     };
 
     void InsertSeedData_(Poco::Data::Session& session)

@@ -156,13 +156,21 @@
                                 </div>
                                 <div class="notifications"></div>
                                 <div class="sidebar-bulk-actions">
-                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-activate" data-i18n-title="table.bulk_activate" title="Activate selected tables">
+                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-state" data-bulk-state="active" data-i18n-title="table.bulk_state" title="Change the status of the selected tables">
                                         <i class="bi bi-toggle-on me-1"></i>
-                                        <span data-i18n="table.activate">Activate</span>
+                                        <span data-i18n="resource_state.active">Active</span>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-deactivate" data-i18n-title="table.bulk_deactivate" title="Deactivate selected tables">
-                                        <i class="bi bi-toggle-off me-1"></i>
-                                        <span data-i18n="table.deactivate">Deactivate</span>
+                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-state" data-bulk-state="read_only" data-i18n-title="table.bulk_state" title="Change the status of the selected tables">
+                                        <i class="bi bi-eye me-1"></i>
+                                        <span data-i18n="resource_state.read_only">Read only</span>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-state" data-bulk-state="maintenance" data-i18n-title="table.bulk_state" title="Change the status of the selected tables">
+                                        <i class="bi bi-tools me-1"></i>
+                                        <span data-i18n="resource_state.maintenance">Maintenance</span>
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-dark-shadow sidebar-bulk-state" data-bulk-state="archived" data-i18n-title="table.bulk_state" title="Change the status of the selected tables">
+                                        <i class="bi bi-archive me-1"></i>
+                                        <span data-i18n="resource_state.archived">Archived</span>
                                     </button>
                                 </div>
                                 <div class="sidebar-bulk-danger">
@@ -1247,6 +1255,7 @@
                                                         <div class="app-field">
                                                             <label class="app-field__label" for="table_settings_state" data-i18n="table_settings.state">Status</label>
                                                             <select class="form-select" id="table_settings_state" name="state"></select>
+                                                            <p class="app-field__hint" data-i18n="resource_state.hint"></p>
                                                         </div>
                                                         <div class="app-field">
                                                             <label class="app-field__label" for="table_settings_public_form" data-i18n="table.settings_public_form">Public form</label>

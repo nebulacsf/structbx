@@ -206,6 +206,18 @@ body{
     color: var(--text-muted);
 }
 
+.database_state_dot[data-state="read_only"] {
+    color: var(--warning);
+}
+
+.database_state_dot[data-state="maintenance"] {
+    color: var(--info);
+}
+
+.database_state_dot[data-state="archived"] {
+    color: var(--text-muted);
+}
+
 .db-info__description {
     flex: 1 1 100%;
     padding-top: var(--space-2);
@@ -324,8 +336,15 @@ body{
 
 #sidebar_bulk_bar .sidebar-bulk-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.35rem;
     padding-bottom: 0.35rem;
+}
+
+/* Four states do not fit on one row of the sidebar */
+#sidebar_bulk_bar .sidebar-bulk-actions .sidebar-bulk-state {
+    flex: 1 1 45%;
+    font-size: 0.72rem;
 }
 
 #sidebar_bulk_bar .sidebar-bulk-actions .btn {
