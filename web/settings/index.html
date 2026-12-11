@@ -208,6 +208,62 @@
                                 </section>
                                 <!-- /Databases: Read -->
 
+                                <!-- Databases: Archived -->
+                                <section id="component_databases_archived" class="mt-3">
+                                    <article class="app-card">
+                                        <header class="app-card__head">
+                                            <div class="app-card__heading">
+                                                <h2 class="app-card__title" data-i18n="settings.archived_tables">Archived tables</h2>
+                                                <p class="app-card__desc" data-i18n="settings.archived_tables_hint">Tables of the current database that were archived. Restoring one makes it available again without losing its records.</p>
+                                            </div>
+                                        </header>
+                                        <div class="app-card__body">
+                                            <div class="notifications archived-tables-notifications"></div>
+                                            <div class="table-responsive">
+                                                <table class="table table-hover table-bordered archived-tables">
+                                                    <thead class="text-center align-middle text-nowrap">
+                                                        <tr>
+                                                            <th scope="col" data-i18n="settings.archived_name">Table</th>
+                                                            <th scope="col" data-i18n="resource_state.label">Status</th>
+                                                            <th scope="col" data-i18n="settings.created_at">Created at</th>
+                                                            <th scope="col" data-i18n="settings.archived_action">Action</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody></tbody>
+                                                </table>
+                                            </div>
+                                            <p class="text-muted small text-center py-2 archived_tables_empty d-none" data-i18n="settings.archived_tables_empty">No archived tables in this database.</p>
+                                        </div>
+                                    </article>
+
+                                    <article class="app-card mt-3">
+                                        <header class="app-card__head">
+                                            <div class="app-card__heading">
+                                                <h2 class="app-card__title" data-i18n="settings.archived_databases">Archived databases</h2>
+                                                <p class="app-card__desc" data-i18n="settings.archived_databases_hint">Databases you belong to that were archived. Restoring one brings it back to the database selector.</p>
+                                            </div>
+                                        </header>
+                                        <div class="app-card__body">
+                                            <div class="notifications archived-databases-notifications"></div>
+                                            <div class="table-responsive">
+                                                <table class="table table-hover table-bordered archived-databases">
+                                                    <thead class="text-center align-middle text-nowrap">
+                                                        <tr>
+                                                            <th scope="col" data-i18n="settings.database_name">Database</th>
+                                                            <th scope="col" data-i18n="settings.description">Description</th>
+                                                            <th scope="col" data-i18n="settings.created_at">Created at</th>
+                                                            <th scope="col" data-i18n="settings.archived_action">Action</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody></tbody>
+                                                </table>
+                                            </div>
+                                            <p class="text-muted small text-center py-2 archived_databases_empty d-none" data-i18n="settings.archived_databases_empty">No archived databases.</p>
+                                        </div>
+                                    </article>
+                                </section>
+                                <!-- /Databases: Archived -->
+
                                 <!-- Databases: Modify -->
                                 <div class="modal right-side-modal fade" id="component_databases_modify" tabindex="-1" aria-labelledby="component_databases_modify_label" aria-hidden="true">
                                     <div class="modal-dialog">

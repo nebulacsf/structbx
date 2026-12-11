@@ -131,16 +131,36 @@ Databases::Read::Read(Tools::FunctionData& function_data) :
 
 void Databases::Read::ReadDatabases(StructBX::Functions::Action::Ptr action)
 {
-    // Archived databases stay listed on purpose: the settings modal is the only
-    // place where their status can be set, so hiding them would leave no route
-    // to restore them. The archived state is what removes them from the data.
+    // Without the optional state parameter the listing hides the archived
+    // databases, so the sidebar and the header selector never offer a workspace
+    // that cannot be opened. The archived ones are read with state=archived,
+    // which is what lets the settings screen list and restore them.
+    //
+    // The placeholder appears twice because the same value decides both branches
+    // of the condition, and every placeholder consumes its own bound parameter.
     action->set_sql_code(
         "SELECT s.identifier, s.name, s.state, s.logo, s.description, s.created_at " \
         "FROM `databases` s " \
         "JOIN databases_users su ON su.id_database = s.identifier " \
-        "WHERE su.id_user = ?"
+        "WHERE su.id_user = ? " \
+            "AND ((? = '' AND s.state != 'archived') OR s.state = ?)"
     );
     action->AddParameter_("id_user", get_id_user(), false);
+
+    // An empty value means "no filter": only a state of the shared vocabulary
+    // narrows the listing.
+    auto state_condition = [](Query::Parameter::Ptr param)
+    {
+        const std::string selected = param->ToString_();
+        if(selected == "" || Core::ResourceState::IsValid_(selected))
+            return true;
+
+        param->set_error("The database status is not valid.");
+        return false;
+    };
+
+    action->AddParameter_("state", "", true)->SetupCondition_("condition-state", Query::ConditionType::kError, state_condition);
+    action->AddParameter_("state", "", true)->SetupCondition_("condition-state", Query::ConditionType::kError, state_condition);
 }
 
 Databases::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) :

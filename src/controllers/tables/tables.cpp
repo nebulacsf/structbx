@@ -110,15 +110,36 @@ Tables::Read::Read(Tools::FunctionData& function_data) : Tools::FunctionData(fun
 
 void Tables::Read::ReadTablesByDatabase(StructBX::Functions::Action::Ptr action)
 {
-    // An archived table is left out of the listing: it stays reachable by its
-    // identifier only, which is the route used to restore it.
+    // Without the optional state parameter the listing keeps its historical
+    // behaviour and hides the archived tables, which are then only reachable by
+    // their identifier. The archived ones are read with state=archived, so the
+    // settings screen can list them and restore them.
+    //
+    // The placeholder appears twice because the same value decides both branches
+    // of the condition, and every placeholder consumes its own bound parameter.
     action->set_sql_code(
         "SELECT identifier, name, state, public_form, description, id_column_display, created_at " \
         "FROM tables " \
         "WHERE " \
-            "id_database = ? AND state != 'archived'"
+            "id_database = ? " \
+            "AND ((? = '' AND state != 'archived') OR state = ?)"
     );
     action->AddParameter_("database_identifier", get_database_id(), false);
+
+    // An empty value means "no filter": only a state of the shared vocabulary
+    // narrows the listing.
+    auto state_condition = [](Query::Parameter::Ptr param)
+    {
+        const std::string selected = param->ToString_();
+        if(selected == "" || Core::ResourceState::IsValid_(selected))
+            return true;
+
+        param->set_error("The table status is not valid.");
+        return false;
+    };
+
+    action->AddParameter_("state", "", true)->SetupCondition_("condition-state", Query::ConditionType::kError, state_condition);
+    action->AddParameter_("state", "", true)->SetupCondition_("condition-state", Query::ConditionType::kError, state_condition);
 }
 
 Tables::ReadSpecific::ReadSpecific(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)

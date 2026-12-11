@@ -4,8 +4,11 @@ export class Database{
     async current(){
         return await new Request("/api/databases/read/identifier").Exec_();
     }
-    async read(){
-        return await new Request("/api/databases/read").Exec_();
+    // The state is optional: without it the endpoint hides the archived
+    // databases, which is what the sidebar and the header selector expect.
+    async read(state){
+        const query = state ? `?state=${encodeURIComponent(state)}` : '';
+        return await new Request(`/api/databases/read${query}`).Exec_();
     }
     async change(database_id){
         const data = new FormData();

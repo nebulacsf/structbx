@@ -1,8 +1,11 @@
 import { Request } from '../core/http.js';
 
 export class Table{
-    async readAll(){
-        return await new Request("/api/tables/read").Exec_();
+    // The state is optional: without it the endpoint hides the archived tables,
+    // which is what every existing caller expects.
+    async readAll(state){
+        const query = state ? `?state=${encodeURIComponent(state)}` : '';
+        return await new Request(`/api/tables/read${query}`).Exec_();
     }
     async read(identifier){
         return await new Request(`/api/tables/read/identifier?identifier=${identifier}`).Exec_();

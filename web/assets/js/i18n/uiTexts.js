@@ -556,8 +556,8 @@ export const uiTexts = {
         es: "Archivado"
     },
     "resource_state.archived_hint": {
-        en: "It is hidden from the listings and unreachable; open it by its link to restore it.",
-        es: "Queda oculto en los listados y no es accesible; ábrelo por su enlace para restaurarlo."
+        en: "It is hidden from the listings and unreachable; restore it from the archived section.",
+        es: "Queda oculto en los listados y no es accesible; restáuralo desde la sección de archivados."
     },
     "start.public_form_enabled": {
         en: "Public form enabled",
@@ -1850,6 +1850,19 @@ export const uiTexts = {
 
     // Settings: card descriptions, inline edit and section actions
     "settings.databases_hint": { en: "Create, edit and delete the databases this instance stores its tables in.", es: "Crea, edita y elimina las bases de datos donde esta instancia guarda sus tablas." },
+    "settings.archived_tables": { en: "Archived tables", es: "Tablas archivadas" },
+    "settings.archived_tables_hint": { en: "Tables of the current database that were archived. Restoring one makes it available again without losing its records.", es: "Tablas de la base de datos actual que fueron archivadas. Restaurar una la vuelve a dejar disponible sin perder sus registros." },
+    "settings.archived_tables_empty": { en: "No archived tables in this database.", es: "No hay tablas archivadas en esta base de datos." },
+    "settings.archived_databases": { en: "Archived databases", es: "Bases de datos archivadas" },
+    "settings.archived_databases_hint": { en: "Databases you belong to that were archived. Restoring one brings it back to the database selector.", es: "Bases de datos a las que perteneces que fueron archivadas. Restaurar una la devuelve al selector de bases de datos." },
+    "settings.archived_databases_empty": { en: "No archived databases.", es: "No hay bases de datos archivadas." },
+    "settings.archived_name": { en: "Table", es: "Tabla" },
+    "settings.archived_action": { en: "Action", es: "Acción" },
+    "settings.archived_restore": { en: "Restore", es: "Restaurar" },
+    "settings.archived_table_restored": { en: "Table restored. It is available again in the table list.", es: "Tabla restaurada. Ya está disponible de nuevo en la lista de tablas." },
+    "settings.archived_table_restore_failed": { en: "The table could not be restored.", es: "No se pudo restaurar la tabla." },
+    "settings.archived_database_restored": { en: "Database restored. It is available again in the database selector.", es: "Base de datos restaurada. Ya está disponible de nuevo en el selector de bases de datos." },
+    "settings.archived_database_restore_failed": { en: "The database could not be restored.", es: "No se pudo restaurar la base de datos." },
     "settings.db_users_hint": { en: "Users allowed to open this database and manage its tables.", es: "Usuarios con permiso para abrir esta base de datos y gestionar sus tablas." },
     "settings.email_hint": { en: "The email address you use to sign in.", es: "El correo electrónico que usas para iniciar sesión." },
     "settings.change_password_hint": { en: "Use at least eight characters. You will stay signed in after the change.", es: "Usa al menos ocho caracteres. La sesión se mantiene abierta tras el cambio." },

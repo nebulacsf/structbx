@@ -24,7 +24,7 @@ import { showModal, hideModal } from '../core/modal.js';
 import { initShell } from '../core/shell.js';
 import { initInlineEdit, commitInlineEdit, setInlineValue } from '../core/inline_edit.js';
 import { GroupsPermissions, comparePermissions_, endpointTitle_ } from './groups_permissions.js';
-import { RESOURCE_STATE_OPTIONS, normalizeResourceState, stateLabel, stateLabelKey, stateBadgeClass } from '../constants/resource_states.js';
+import { RESOURCE_STATE_OPTIONS, ResourceState, normalizeResourceState, stateLabel, stateLabelKey, stateBadgeClass } from '../constants/resource_states.js';
 
 export class SettingsController extends BaseController{
     constructor() {
@@ -301,6 +301,18 @@ export class SettingsController extends BaseController{
             const submit = dom.qs('#component_databases_delete button[type="submit"]');
             if (submit)
                 submit.disabled = typed !== expected;
+        });
+
+        // ---- ARCHIVED ----
+        // Restoring reuses the modify endpoints with state=active, so no new
+        // permission is needed and the row keeps every other value it had.
+        dom.bind(document, 'click', '#component_databases_archived .archived-table-restore', e => {
+            e.preventDefault();
+            this.restoreArchivedTable(e.delegateTarget.getAttribute('table-identifier'));
+        });
+        dom.bind(document, 'click', '#component_databases_archived .archived-database-restore', e => {
+            e.preventDefault();
+            this.restoreArchivedDatabase(e.delegateTarget.getAttribute('database-identifier'));
         });
 
     }
@@ -1072,6 +1084,12 @@ export class SettingsController extends BaseController{
             dom.empty('#component_databases_read table tbody');
 
             const result = new ResponseManager(response, '#component_databases_read .notifications', 'target.databases_read');
+
+            // The archived section is read even when no database is listed above:
+            // a user whose databases are all archived would otherwise never see
+            // the only screen that can bring them back.
+            this.readArchivedResources();
+
             if(!result.Verify_())
                 return;
 
@@ -1092,6 +1110,170 @@ export class SettingsController extends BaseController{
                 ];
                 return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}" database-description="${row.description ?? ''}" database-state="${state}"></tr>`, elements).Pack_();
             });
+        });
+    }
+
+    // --------------------------------------------------
+    // ARCHIVED RESOURCES
+    // --------------------------------------------------
+    //
+    // An archived table or database is hidden from every listing, so this
+    // section is the only route back: it reads them with state=archived and
+    // restores them through the modify endpoints, which already exist and are
+    // already granted.
+
+    readArchivedResources(){
+        this.readArchivedTables();
+        this.readArchivedDatabases();
+    }
+
+    readArchivedTables(){
+        const container = '#component_databases_archived';
+        const notifications = `${container} .archived-tables-notifications`;
+        const wait = new ElementState(notifications, false, 'block', new WaitAnimation().for_block);
+
+        this.table.readAll(ResourceState.Archived).then(response => {
+            wait.Off_();
+            dom.empty(notifications);
+            dom.empty(`${container} table.archived-tables tbody`);
+            dom.addClass(`${container} .archived_tables_empty`, 'd-none');
+
+            const result = new ResponseManager(response, notifications, 'target.archived_tables');
+            if(!result.Verify_())
+                return;
+
+            const rows = response.body.data || [];
+            if(rows.length < 1){
+                dom.removeClass(`${container} .archived_tables_empty`, 'd-none');
+                return;
+            }
+
+            new UIElementsCreator(`${container} table.archived-tables tbody`, rows).Build_(row => {
+                const elements = [
+                    `<th scope="row">${row.name}</th>`,
+                    `<td scope="row"><span class="badge ${stateBadgeClass(row.state)}" data-i18n="${stateLabelKey(row.state)}">${stateLabel(row.state)}</span></td>`,
+                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`,
+                    `<td scope="row">
+                        <button type="button" class="btn btn-sm btn-primary archived-table-restore"
+                                table-identifier="${row.identifier}"
+                                data-i18n-title="settings.archived_restore" title="Restore">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>
+                            <span data-i18n="settings.archived_restore">Restore</span>
+                        </button>
+                    </td>`
+                ];
+                return new UIElementsPackage(`<tr table-identifier="${row.identifier}"></tr>`, elements).Pack_();
+            });
+        });
+    }
+
+    readArchivedDatabases(){
+        const container = '#component_databases_archived';
+        const notifications = `${container} .archived-databases-notifications`;
+        const wait = new ElementState(notifications, false, 'block', new WaitAnimation().for_block);
+
+        this.database.read(ResourceState.Archived).then(response => {
+            wait.Off_();
+            dom.empty(notifications);
+            dom.empty(`${container} table.archived-databases tbody`);
+            dom.addClass(`${container} .archived_databases_empty`, 'd-none');
+
+            const result = new ResponseManager(response, notifications, 'target.archived_databases');
+            if(!result.Verify_())
+                return;
+
+            const rows = response.body.data || [];
+            if(rows.length < 1){
+                dom.removeClass(`${container} .archived_databases_empty`, 'd-none');
+                return;
+            }
+
+            new UIElementsCreator(`${container} table.archived-databases tbody`, rows).Build_(row => {
+                const elements = [
+                    `<th scope="row">${row.name}</th>`,
+                    `<td scope="row">${row.description ?? ''}</td>`,
+                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`,
+                    `<td scope="row">
+                        <button type="button" class="btn btn-sm btn-primary archived-database-restore"
+                                database-identifier="${row.identifier}"
+                                data-i18n-title="settings.archived_restore" title="Restore">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>
+                            <span data-i18n="settings.archived_restore">Restore</span>
+                        </button>
+                    </td>`
+                ];
+                return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}" database-description="${row.description ?? ''}"></tr>`, elements).Pack_();
+            });
+        });
+    }
+
+    // tables/modify replaces the whole row, so the current values are read first
+    // and only the state changes.
+    restoreArchivedTable(identifier){
+        if(!identifier)
+            return;
+
+        const notifications = '#component_databases_archived .archived-tables-notifications';
+        const button = dom.qs(`.archived-table-restore[table-identifier="${identifier}"]`);
+        const wait = new ElementState(button, true, 'button', new WaitAnimation().for_button);
+
+        this.table.read(identifier).then(response => {
+            const row = response.body && response.body.data ? response.body.data[0] : null;
+            if(!row){
+                wait.Off_();
+                new Notification('ERROR', 8000, notifications).Show_(
+                    window.structbxI18n ? window.structbxI18n.t('settings.archived_table_restore_failed') : 'The table could not be restored.');
+                return;
+            }
+
+            this.table.modify(
+                identifier
+                ,row.name
+                ,row.public_form
+                ,row.description || ''
+                ,row.id_column_display || ''
+                ,ResourceState.Active
+                ,row.date_format
+            ).then(modify_response => {
+                wait.Off_();
+
+                const result = new ResponseManager(modify_response, notifications, 'target.archived_table_restore');
+                if(!result.Verify_())
+                    return;
+
+                new Notification('SUCCESS', 5000, notifications).Show_(
+                    window.structbxI18n ? window.structbxI18n.t('settings.archived_table_restored') : 'Table restored.');
+                this.readArchivedResources();
+            });
+        });
+    }
+
+    // The database is restored with the values the row already carries, so no
+    // second read is needed: the name and the description travel as attributes
+    // of the row, not as the text of a column that may be reordered.
+    restoreArchivedDatabase(identifier){
+        if(!identifier)
+            return;
+
+        const notifications = '#component_databases_archived .archived-databases-notifications';
+        const button = dom.qs(`.archived-database-restore[database-identifier="${identifier}"]`);
+        const row = dom.qs(`#component_databases_archived table.archived-databases tbody tr[database-identifier="${identifier}"]`);
+        const name = row?.getAttribute('database-name') || '';
+        const description = row?.getAttribute('database-description') || '';
+
+        const wait = new ElementState(button, true, 'button', new WaitAnimation().for_button);
+
+        this.database.modify(identifier, name, description, ResourceState.Active).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, notifications, 'target.archived_database_restore');
+            if(!result.Verify_())
+                return;
+
+            new Notification('SUCCESS', 5000, notifications).Show_(
+                window.structbxI18n ? window.structbxI18n.t('settings.archived_database_restored') : 'Database restored.');
+            this.readArchivedResources();
+            this.readDatabases();
         });
     }
 
