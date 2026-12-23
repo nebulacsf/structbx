@@ -131,6 +131,7 @@ export class TableSettingsController extends BaseController{
 
         dom.bind(document, 'change', '#component_settings_api select[name="api_client"]', () => this.renderApiSnippets_());
         dom.bind(document, 'change', '#component_settings_api select[name="api_auth"]', () => this.renderApiSnippets_());
+        dom.bind(document, 'change', '#component_settings_api select[name="api_columns"]', () => this.renderApiSnippets_());
 
         dom.bind(document, 'click', '#component_settings_api .copy_api_snippet', e => {
             e.preventDefault();
@@ -343,7 +344,8 @@ export class TableSettingsController extends BaseController{
 
     renderApiSnippets_(){
         const client = dom.value('#component_settings_api select[name="api_client"]') || 'curl';
-        const auth = dom.value('#component_settings_api select[name="api_auth"]') || 'session';
+        const auth = dom.value('#component_settings_api select[name="api_auth"]') || 'apikey';
+        const columns_mode = dom.value('#component_settings_api select[name="api_columns"]') || 'name';
 
         setText(
             '#component_settings_api .api_auth_note'
@@ -352,12 +354,28 @@ export class TableSettingsController extends BaseController{
                 : ''
         );
 
+        setText(
+            '#component_settings_api .api_columns_note'
+            ,window.structbxI18n
+                ? window.structbxI18n.t(columns_mode === 'identifier' ? 'table.settings_api_note_columns_identifier' : 'table.settings_api_note_columns_name')
+                : ''
+        );
+
         for(const operation of ['read', 'add', 'modify', 'delete'])
         {
             const element = dom.qs(`#component_settings_api [data-api-operation="${operation}"] .api_snippet`);
             if(element)
-                element.textContent = this.buildApiSnippet_(operation, client, auth);
+                element.textContent = this.buildApiSnippet_(operation, client, auth, columns_mode);
         }
+    }
+
+    // Key used for a column field in the write examples: the readable name (the
+    // backend resolves it to the identifier) or the internal identifier, which
+    // survives a rename.
+    apiColumnKey_(column, columns_mode){
+        if(columns_mode === 'identifier')
+            return column.identifier;
+        return column.name || column.identifier;
     }
 
     // Columns the caller has to send by hand: the owner, the current user and
@@ -401,7 +419,7 @@ export class TableSettingsController extends BaseController{
 
     // Builds one runnable example with the real identifiers of the table. The
     // API key is never printed: the placeholder keeps the snippet shareable.
-    buildApiSnippet_(operation, client, auth){
+    buildApiSnippet_(operation, client, auth, columns_mode = 'name'){
         const row = this.api_row || {};
         const origin = window.location.origin;
         const table = row.identifier || 'TABLE_IDENTIFIER';
@@ -409,6 +427,14 @@ export class TableSettingsController extends BaseController{
 
         const read_url = `${origin}/api/tables/data/read?table-identifier=${table}&page=0`;
         const delete_url = `${origin}/api/tables/data/delete?identifier=RECORD_IDENTIFIER&table-identifier=${table}`;
+
+        // The read response is always keyed by column name, because the backend
+        // aliases every column with its name. The note is only needed when the
+        // examples write columns by identifier, which is when the mismatch shows.
+        const read_note = columns_mode !== 'identifier'
+            ? ''
+            : (client === 'curl' ? '# ' : '// ')
+                + (window.structbxI18n ? window.structbxI18n.t('table.settings_api_read_response_keys') : 'The response is keyed by column name.') + '\n';
 
         if(client === 'curl')
         {
@@ -428,12 +454,13 @@ export class TableSettingsController extends BaseController{
                 case 'read':
                     return login
                         + (auth === 'session' ? '# 2. Read the records\n' : '')
+                        + read_note
                         + curl(`"${read_url}"`);
                 case 'add':
                 {
                     let args = `  -F "table-identifier=${table}"`;
                     for(const column of columns)
-                        args += ` \\\n  -F "${column.identifier}=${this.apiSampleValue_(column)}"`;
+                        args += ` \\\n  -F "${this.apiColumnKey_(column, columns_mode)}=${this.apiSampleValue_(column)}"`;
 
                     return login
                         + (auth === 'session' ? '# 2. Add the record\n' : '')
@@ -443,7 +470,7 @@ export class TableSettingsController extends BaseController{
                 {
                     let args = `  -F "table-identifier=${table}" -F "identifier=RECORD_IDENTIFIER"`;
                     for(const column of columns)
-                        args += ` \\\n  -F "${column.identifier}=${this.apiSampleValue_(column)}"`;
+                        args += ` \\\n  -F "${this.apiColumnKey_(column, columns_mode)}=${this.apiSampleValue_(column)}"`;
 
                     return login
                         + (auth === 'session' ? '# 2. Modify the record\n' : '')
@@ -484,6 +511,7 @@ export class TableSettingsController extends BaseController{
             case 'read':
                 return login
                     + (auth === 'session' ? '// 2. Read the records\n' : '')
+                    + read_note
                     + `const response = await fetch('${read_url}', {\n`
                     + credentials + `\n});\n`
                     + `const data = await response.json();\n`
@@ -492,7 +520,7 @@ export class TableSettingsController extends BaseController{
             {
                 let body = form_body();
                 for(const column of columns)
-                    body += `body.append('${column.identifier}', '${this.apiSampleValue_(column)}');\n`;
+                    body += `body.append('${this.apiColumnKey_(column, columns_mode)}', '${this.apiSampleValue_(column)}');\n`;
 
                 return login
                     + (auth === 'session' ? '// 2. Add the record\n' : '')
@@ -507,7 +535,7 @@ export class TableSettingsController extends BaseController{
                 let body = form_body();
                 body += `body.append('identifier', 'RECORD_IDENTIFIER');\n`;
                 for(const column of columns)
-                    body += `body.append('${column.identifier}', '${this.apiSampleValue_(column)}');\n`;
+                    body += `body.append('${this.apiColumnKey_(column, columns_mode)}', '${this.apiSampleValue_(column)}');\n`;
 
                 return login
                     + (auth === 'session' ? '// 2. Modify the record\n' : '')

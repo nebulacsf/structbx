@@ -1357,11 +1357,19 @@
                                                         <label class="app-field__label" for="table_api_auth" data-i18n="table.settings_api_auth">Authentication</label>
                                                         <select class="form-select" id="table_api_auth" name="api_auth">
                                                             <option value="session" data-i18n="table.settings_api_auth_session">Session (username and password)</option>
-                                                            <option value="apikey" data-i18n="table.settings_api_auth_apikey">API key</option>
+                                                            <option value="apikey" data-i18n="table.settings_api_auth_apikey" selected>API key</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="app-field">
+                                                        <label class="app-field__label" for="table_api_columns" data-i18n="table.settings_api_columns">Column keys</label>
+                                                        <select class="form-select" id="table_api_columns" name="api_columns">
+                                                            <option value="name" data-i18n="table.settings_api_columns_name" selected>Column names</option>
+                                                            <option value="identifier" data-i18n="table.settings_api_columns_identifier">Column identifiers</option>
                                                         </select>
                                                     </div>
                                                 </div>
                                                 <small class="text-muted d-block mb-1 api_auth_note"></small>
+                                                <small class="text-muted d-block mb-3 api_columns_note"></small>
                                                 <small class="text-muted d-block mb-3" data-i18n="table.settings_api_note_database">
                                                     The examples do not send the structbx-database cookie: the server resolves the database from table-identifier. Only endpoints without a table identifier, such as /api/tables/read or /api/databases/read, still use that cookie.
                                                 </small>
