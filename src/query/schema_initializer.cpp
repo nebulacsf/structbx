@@ -471,7 +471,11 @@ ENGINE = InnoDB;)"
 
         {"018_tables_state_check",
          "Restrict the table state to the resource state vocabulary.",
-         "ALTER TABLE `tables` ADD CONSTRAINT `CHK_tables_state` CHECK (`state` IN ('active', 'read_only', 'maintenance', 'archived'))"}
+         "ALTER TABLE `tables` ADD CONSTRAINT `CHK_tables_state` CHECK (`state` IN ('active', 'read_only', 'maintenance', 'archived'))"},
+
+        {"019_add_version_read_endpoint",
+         "Register the version read endpoint on existing installations, because the seed data only runs on a fresh database.",
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/general/version/read', 'endpoint.general.version.read', 'GET')"}
     };
 
     void InsertSeedData_(Poco::Data::Session& session)

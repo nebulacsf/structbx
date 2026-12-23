@@ -58,6 +58,10 @@ class StructBX::Controllers::General::General : public Tools::FunctionData
         {
             ApiKeyRevoke(Tools::FunctionData& function_data);
         };
+        struct ReadVersion : public Tools::FunctionData
+        {
+            ReadVersion(Tools::FunctionData& function_data);
+        };
 
     private:
         Users function_users_;
@@ -71,6 +75,7 @@ class StructBX::Controllers::General::General : public Tools::FunctionData
         ApiKeyRead struct_apikey_read_;
         ApiKeyGenerate struct_apikey_generate_;
         ApiKeyRevoke struct_apikey_revoke_;
+        ReadVersion struct_read_version_;
 
 };
 

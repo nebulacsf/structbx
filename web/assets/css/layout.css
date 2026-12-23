@@ -193,6 +193,35 @@
     color: var(--text-muted);
 }
 
+/* Version footer of the sidebar. It sits at the bottom of the nav, so the
+   sidebar content keeps the flexible height and this block stays pinned.
+   Hidden until the version is known, so a failed request leaves no empty
+   slot behind. */
+.app-sidebar__version
+{
+    display: none;
+    align-items: center;
+    gap: var(--space-1);
+    margin-top: auto;
+    padding: var(--space-2) var(--space-2) 0;
+    border-top: 1px solid var(--border-subtle);
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.app-sidebar__version.is-visible
+{
+    display: flex;
+}
+
+.app-sidebar__version span:last-child
+{
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 #contents_main
 {
     min-width: 0;

@@ -94,6 +94,7 @@ void BackendHandler::AddOpenEndpoints_()
     open_endpoints_.push_back("/api/forms/tables/data/add");
     open_endpoints_.push_back("/api/forms/databases/users/read");
     open_endpoints_.push_back("/api/general/permissions/current/read");
+    open_endpoints_.push_back("/api/general/version/read");
 }
 
 void BackendHandler::ProcessActions_()

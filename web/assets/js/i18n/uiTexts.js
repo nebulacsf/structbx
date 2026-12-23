@@ -1461,6 +1461,10 @@ export const uiTexts = {
         en: "Log out",
         es: "Cerrar sesión"
     },
+    "shell.version": {
+        en: "StructBX version",
+        es: "Versión de StructBX"
+    },
 
     // Table elements
     "table_elements.view": {
@@ -1973,6 +1977,7 @@ export const uiTexts = {
     "endpoint.general.users.modify": { en: "Users: Modify", es: "Usuarios: Modificar" },
     "endpoint.general.users.read": { en: "Users: Read", es: "Usuarios: Leer" },
     "endpoint.general.users.read.identifier": { en: "Users: Read (1)", es: "Usuarios: Leer (1)" },
+    "endpoint.general.version.read": { en: "Instance: Version: Read", es: "Instancia: Versión: Leer" },
     "endpoint.tables.add": { en: "Tables: Add", es: "Tablas: Añadir" },
     "endpoint.tables.columns.add": { en: "Columns: Add", es: "Columnas: Añadir" },
     "endpoint.tables.columns.delete": { en: "Columns: Delete", es: "Columnas: Eliminar" },

@@ -12,4 +12,7 @@ export class Instance{
     async modifyLogo(data){
         return await new Request("/api/general/instanceLogo/modify", "PUT", data, false).Exec_();
     }
+    async readVersion(){
+        return await new Request("/api/general/version/read").Exec_();
+    }
 }

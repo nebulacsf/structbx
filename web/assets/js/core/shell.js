@@ -119,12 +119,68 @@ function syncChrome_()
     applyTheme(currentTheme());
 }
 
+const VERSION_KEY = 'structbx_version';
+
+// The version does not change while the server is running, so it is cached for
+// the whole browser session instead of being requested on every navigation.
+function paintVersion_(version)
+{
+    for (const block of dom.qsa('[data-structbx-version]'))
+    {
+        const container = block.closest('.app-sidebar__version');
+        if (!container)
+            continue;
+
+        block.textContent = version || '';
+        container.classList.toggle('is-visible', version !== '');
+    }
+}
+
+async function syncVersion_()
+{
+    const blocks = dom.qsa('[data-structbx-version]');
+    if (blocks.length === 0)
+        return;
+
+    const cached = sessionStorage.getItem(VERSION_KEY);
+    if (cached)
+    {
+        paintVersion_(cached);
+        return;
+    }
+
+    try
+    {
+        const response = await fetch('/api/general/version/read', { credentials: 'same-origin' });
+        if (!response.ok)
+        {
+            paintVersion_('');
+            return;
+        }
+
+        const body = await response.json();
+        const version = body?.version || '';
+
+        if (version)
+            sessionStorage.setItem(VERSION_KEY, version);
+
+        paintVersion_(version);
+    }
+    catch (error)
+    {
+        // The version is decorative: a failure hides the block instead of
+        // leaving an empty slot in the sidebar.
+        paintVersion_('');
+    }
+}
+
 let bound = false;
 
 // Idempotent: every page controller may call it from build().
 export function initShell()
 {
     syncChrome_();
+    syncVersion_();
 
     if (bound)
         return;

@@ -2,6 +2,7 @@
 #include "controllers/general/general.h"
 #include "tools/random_generator.h"
 #include "core/error_codes.h"
+#include "structbxConfig.h"
 
 using namespace StructBX::Controllers::General;
 
@@ -18,6 +19,7 @@ General::General(Tools::FunctionData& function_data) :
     ,struct_apikey_read_(function_data)
     ,struct_apikey_generate_(function_data)
     ,struct_apikey_revoke_(function_data)
+    ,struct_read_version_(function_data)
 {
     
 }
@@ -214,6 +216,27 @@ General::ReadInstanceLogo::ReadInstanceLogo(Tools::FunctionData& function_data) 
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Failed to read logo.", ERR_GEN_LOGO_READ_FAIL);
             return;
         }
+    });
+
+    get_functions()->push_back(function);
+}
+
+General::ReadVersion::ReadVersion(Tools::FunctionData& function_data) :
+    Tools::FunctionData(function_data)
+{
+    // Function GET /api/general/version/read
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/general/version/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.general.version.read");
+
+    function->set_response_type(Functions::Function::ResponseType::kCustom);
+
+    function->SetupCustomProcess_([](Functions::Function& self)
+    {
+        // Only the version string is exposed, the same value that travels in
+        // the "server" header of every response.
+        Poco::JSON::Object::Ptr json = new Poco::JSON::Object();
+        json->set("version", std::string(STRUCTBX_VERSION));
+        self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json, "Ok.");
     });
 
     get_functions()->push_back(function);
