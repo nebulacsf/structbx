@@ -1,3 +1,24 @@
+# Changelog - StructBX v0.6.2
+
+## New Features & Enhancements (Added)
+
+* Preview linked records from selection cells (#135).
+* Register every endpoint declared in the code at startup (#200).
+* Mirror the endpoints table from the code and store i18n keys in (#200).
+* Enforce the database and table status as a real access lock (#195).
+* Restore archived tables and databases (#195).
+* Let API examples send names or identifiers (#220).
+* Display instance version in the sidebar (#221).
+* Highlight written rows and dedupe toasts (#155).
+
+---
+
+## Bug Fixes (Fixed)
+
+* Show the username in linked record details (#135).
+
+---
+
 # Changelog - StructBX v0.6.1
 
 ## Bug Fixes (Fixed)
