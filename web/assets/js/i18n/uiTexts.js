@@ -815,6 +815,10 @@ export const uiTexts = {
         en: "Record saved.",
         es: "Registro guardado."
     },
+    "data.record_saved_hidden": {
+        en: "The record was saved but is outside the current view (filter, sort or page not loaded).",
+        es: "El registro se guardó, pero está fuera de la vista actual (filtro, orden o página no cargada)."
+    },
     "data.record_updated": {
         en: "Record updated.",
         es: "Registro Actualizado."

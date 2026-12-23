@@ -24,6 +24,140 @@ const VARIANT_ICONS = {
 // long session piles them up until they cover the page.
 const MAX_STACKED = 4;
 
+// A success toast is the receipt of something the user has just seen happen in
+// the table, so it stays on screen half as long as a warning. Errors are sent
+// with time 0 and stay until they are dismissed.
+const DEFAULT_TIMES = {
+    success: 2500,
+    warning: 5000,
+    danger: 5000
+};
+
+// Timer state of every toast currently on screen, keyed by the card element.
+// The element is the identity of the toast: one Notification instance shared
+// between several messages cannot leak a pending timer, and a timeout that
+// already fired can never close a card it no longer owns.
+const TOAST_STATE = new WeakMap();
+
+function state_(toast)
+{
+    let state = TOAST_STATE.get(toast);
+    if (!state)
+    {
+        state = {
+            signature: '',
+            duration: 0,
+            remaining: null,
+            deadline: 0,
+            timeout: null,
+            listeners: []
+        };
+        TOAST_STATE.set(toast, state);
+    }
+
+    return state;
+}
+
+function schedule_(toast, duration)
+{
+    const state = state_(toast);
+
+    if (state.timeout)
+        clearTimeout(state.timeout);
+
+    state.timeout = null;
+    state.duration = duration;
+    state.remaining = null;
+
+    if (!(duration > 0))
+        return;
+
+    state.deadline = Date.now() + duration;
+    state.timeout = setTimeout(() => close_(toast), duration);
+}
+
+// Hovering or focusing a toast pauses its auto-close, so a message with a link
+// or a collapsible detail is not yanked away while being read.
+function pause_(toast)
+{
+    const state = TOAST_STATE.get(toast);
+    if (!state || !state.timeout)
+        return;
+
+    clearTimeout(state.timeout);
+    state.timeout = null;
+    state.remaining = Math.max(0, state.deadline - Date.now());
+    toast.classList.add('is-paused');
+}
+
+function resume_(toast)
+{
+    const state = TOAST_STATE.get(toast);
+    if (!state || state.remaining === null || !(state.duration > 0))
+        return;
+
+    toast.classList.remove('is-paused');
+
+    const remaining = state.remaining;
+    state.remaining = null;
+    state.deadline = Date.now() + remaining;
+    state.timeout = setTimeout(() => close_(toast), remaining);
+}
+
+function listen_(toast)
+{
+    const state = state_(toast);
+
+    // dom.on() answers one wrapper per matched element, and dom.off() expects
+    // that flat shape, so the wrappers are spread into the toast state.
+    state.listeners.push(...dom.on(toast, 'mouseenter', () => pause_(toast)));
+    state.listeners.push(...dom.on(toast, 'mouseleave', () => resume_(toast)));
+    state.listeners.push(...dom.on(toast, 'focusin', () => pause_(toast)));
+    state.listeners.push(...dom.on(toast, 'focusout', () => resume_(toast)));
+}
+
+// Restarts the visual countdown of a card that is being reused, so the bar
+// matches the time the toast actually has left.
+function restartProgress_(toast, duration)
+{
+    const progress = toast.querySelector('.app-toast__progress');
+
+    if (!(duration > 0))
+    {
+        if (progress)
+            progress.remove();
+        return;
+    }
+
+    if (!progress)
+        return;
+
+    progress.style.setProperty('--toast-duration', `${duration}ms`);
+    progress.style.animation = 'none';
+    // Reflow so the animation restarts from zero on the same element.
+    void progress.offsetWidth;
+    progress.style.animation = '';
+}
+
+function close_(toast)
+{
+    if (!toast)
+        return;
+
+    const state = TOAST_STATE.get(toast);
+    if (state)
+    {
+        if (state.timeout)
+            clearTimeout(state.timeout);
+
+        dom.off(state.listeners);
+        TOAST_STATE.delete(toast);
+    }
+
+    toast.classList.add('is-closing');
+    setTimeout(() => toast.remove(), 200);
+}
+
 function label_(key, fallback)
 {
     const i18n = window.structbxI18n;
@@ -32,7 +166,9 @@ function label_(key, fallback)
 
 export class Notification
 {
-    constructor(notification_type = 'WARNING', time = 5000, element = '#notifications', clean = false, title = '')
+    // `time` undefined means "use the default of the variant"; a caller that
+    // passes 0 (errors) or an explicit millisecond value keeps it.
+    constructor(notification_type = 'WARNING', time = undefined, element = '#notifications', clean = false, title = '')
     {
         this.notification_type = notification_type;
         this.time = time;
@@ -40,10 +176,6 @@ export class Notification
         this.clean = clean;
         this.title = title;
         this.notification = null;
-        this.timeout = null;
-        this.deadline = 0;
-        this.remaining = null;
-        this.listeners = [];
     }
 
     variant_()
@@ -51,8 +183,42 @@ export class Notification
         return VARIANTS[this.notification_type] || VARIANTS.WARNING;
     }
 
+    duration_()
+    {
+        const variant = this.variant_();
+        const fallback = DEFAULT_TIMES[variant] ?? DEFAULT_TIMES.warning;
+
+        if (this.time === undefined || this.time === null)
+            return fallback;
+
+        const time = Number(this.time);
+        return Number.isFinite(time) ? Math.max(0, time) : fallback;
+    }
+
+    // Identity of the message inside a container: an identical repetition
+    // refreshes the card already on screen instead of stacking a new one.
+    signature_(message)
+    {
+        return `${this.variant_()}|${this.title}|${String(message ?? '')}`;
+    }
+
+    findDuplicate_(target, signature)
+    {
+        for (const card of Array.from(target.children))
+        {
+            if (card.classList.contains('is-closing'))
+                continue;
+
+            const state = TOAST_STATE.get(card);
+            if (state && state.signature === signature)
+                return card;
+        }
+
+        return null;
+    }
+
     // Renders the toast markup, without attaching it.
-    build_(message, close)
+    build_(message, close, duration)
     {
         const variant = this.variant_();
 
@@ -89,18 +255,18 @@ export class Notification
             button.type = 'button';
             button.className = 'btn-close app-toast__close';
             button.setAttribute('aria-label', label_('common.close', 'Close'));
-            button.addEventListener('click', () => this.close_(toast));
+            button.addEventListener('click', () => close_(toast));
             toast.append(button);
         }
 
         // The bar only exists when the toast closes itself: errors (time: 0)
         // stay on screen until the user dismisses them.
-        if (this.time > 0)
+        if (duration > 0)
         {
             const progress = document.createElement('span');
             progress.className = 'app-toast__progress';
             progress.setAttribute('aria-hidden', 'true');
-            progress.style.setProperty('--toast-duration', `${this.time}ms`);
+            progress.style.setProperty('--toast-duration', `${duration}ms`);
             toast.append(progress);
         }
 
@@ -132,11 +298,29 @@ export class Notification
         if (!target.hasAttribute('aria-live'))
             target.setAttribute('aria-live', 'polite');
 
+        const duration = this.duration_();
+        const signature = this.signature_(message);
+
+        // Repeating the message that is already on top of the stack refreshes
+        // that card instead of piling up duplicates.
+        const duplicate = this.findDuplicate_(target, signature);
+        if (duplicate)
+        {
+            target.append(duplicate);
+            duplicate.classList.remove('is-paused');
+            state_(duplicate).signature = signature;
+            restartProgress_(duplicate, duration);
+            schedule_(duplicate, duration);
+            this.notification = duplicate;
+            return this;
+        }
+
         this.trim_();
-        this.notification = this.build_(message, close);
+        this.notification = this.build_(message, close, duration);
+        state_(this.notification).signature = signature;
         target.append(this.notification);
-        this.listen_();
-        this.timeout_();
+        listen_(this.notification);
+        schedule_(this.notification, duration);
 
         return this;
     }
@@ -155,93 +339,35 @@ export class Notification
 
         const stacked = Array.from(target.children);
         while (stacked.length >= MAX_STACKED)
-            stacked.shift().remove();
-    }
-
-    // Hovering or focusing a toast pauses its auto-close, so a message with a
-    // link or a collapsible detail is not yanked away while being read.
-    listen_()
-    {
-        if (!this.notification)
-            return;
-
-        this.listeners.push(dom.on(this.notification, 'mouseenter', () => this.pause_()));
-        this.listeners.push(dom.on(this.notification, 'mouseleave', () => this.resume_()));
-        this.listeners.push(dom.on(this.notification, 'focusin', () => this.pause_()));
-        this.listeners.push(dom.on(this.notification, 'focusout', () => this.resume_()));
-    }
-
-    timeout_()
-    {
-        if (!(this.time > 0))
-            return;
-
-        this.remaining = null;
-        this.deadline = Date.now() + this.time;
-        this.timeout = setTimeout(() =>
         {
-            this.close_(this.notification);
-        }, this.time);
-    }
-
-    pause_()
-    {
-        if (!this.timeout || !this.notification)
-            return;
-
-        clearTimeout(this.timeout);
-        this.timeout = null;
-        this.remaining = Math.max(0, this.deadline - Date.now());
-        this.notification.classList.add('is-paused');
-    }
-
-    resume_()
-    {
-        if (this.remaining === null || !this.notification || !(this.time > 0))
-            return;
-
-        this.notification.classList.remove('is-paused');
-        this.deadline = Date.now() + this.remaining;
-        this.timeout = setTimeout(() =>
-        {
-            this.close_(this.notification);
-        }, this.remaining);
-        this.remaining = null;
-    }
-
-    close_(notification)
-    {
-        if (!notification)
-            return;
-
-        if (this.timeout)
-            clearTimeout(this.timeout);
-
-        this.timeout = null;
-        this.remaining = null;
-
-        notification.classList.add('is-closing');
-        setTimeout(() => notification.remove(), 200);
+            const oldest = stacked.shift();
+            const state = TOAST_STATE.get(oldest);
+            if (state)
+            {
+                if (state.timeout)
+                    clearTimeout(state.timeout);
+                dom.off(state.listeners);
+                TOAST_STATE.delete(oldest);
+            }
+            oldest.remove();
+        }
     }
 
     // Removes the notification and cancels its pending auto-close.
     Clear_()
     {
-        if (this.timeout)
-            clearTimeout(this.timeout);
+        if (!this.notification)
+            return this;
 
-        dom.off(this.listeners);
-        this.listeners = [];
-
-        this.close_(this.notification);
+        const notification = this.notification;
         this.notification = null;
-        this.timeout = null;
+        close_(notification);
 
         return this;
     }
 }
 
-export function notify(type, message, element = '#notifications', time = 5000)
+export function notify(type, message, element = '#notifications', time = undefined)
 {
     return new Notification(type, time, element).Show_(message);
 }

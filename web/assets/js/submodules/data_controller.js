@@ -54,11 +54,12 @@ export class DataController extends BaseController{
         this.users_in_database = {};
         this.read_mutex = false;
         this.selectedRecords = new Set();
-        // Identifiers of the records created by the batch duplicate action. The
-        // set is consumed after the rows are rendered, so the highlight works
-        // both when the reload is triggered by the action itself and when it
-        // arrives through the long-poll.
-        this.pendingHighlight = new Set();
+        // Identifiers of the records that must be highlighted once their row is
+        // rendered, keyed by identifier with the reason of the highlight: a new
+        // record, a modified one or a copy. The entry is consumed after the rows
+        // are rendered, so the highlight works both when the reload is triggered
+        // by the action itself and when it arrives through the long-poll.
+        this.pendingHighlight = new Map();
         this._highlightTimer = null;
         this.batchEditIdentifiers = [];
         this.columnWidths = {};
@@ -1242,6 +1243,14 @@ export class DataController extends BaseController{
 
                     this._refreshRowNumbers();
                     this._updateRecordsCounter();
+
+                    // A row that was just modified is marked right away, without
+                    // waiting for a full reload. Only this row's pending entry is
+                    // consumed, so entries of other rows stay queued for the read
+                    // that paints them.
+                    const identifier = String(row_identifier);
+                    if(this.pendingHighlight.delete(identifier))
+                        this._paintHighlight_([candidate]);
                 }
             });
 
@@ -1839,7 +1848,7 @@ export class DataController extends BaseController{
 
             if(success > 0){
                 for(const identifier of created)
-                    this.pendingHighlight.add(String(identifier));
+                    this.pendingHighlight.set(String(identifier), 'duplicate');
 
                 new Notification('SUCCESS').Show_(i18n
                     ? i18n.t('table.batch_duplicate_success', {success: success})
@@ -1862,9 +1871,9 @@ export class DataController extends BaseController{
         });
     }
 
-    // Paints and reveals the records created by the batch duplicate action. It
-    // runs after the rows of a reload are reconciled, so it finds the nodes that
-    // were just painted.
+    // Paints and reveals the records that were just written (created, modified
+    // or duplicated). It runs after the rows of a reload are reconciled, so it
+    // finds the nodes that were just painted.
     _highlightNewRows_(){
         if(this.pendingHighlight.size < 1)
             return;
@@ -1874,30 +1883,58 @@ export class DataController extends BaseController{
             return;
 
         const nodes = [];
-        const missing = [];
-        for(const identifier of this.pendingHighlight){
+        // Only the creations and the copies deserve a warning when they are not
+        // on screen: a modified row that left the view is the normal result of
+        // a filter or a sort, and saying so would be noise.
+        let hidden_add = 0;
+        let hidden_duplicate = 0;
+        for(const [identifier, reason] of this.pendingHighlight){
             const row = document.getElementById(identifier);
             if(!row || !body.contains(row)){
-                missing.push(identifier);
+                if(reason === 'add')
+                    hidden_add++;
+                else if(reason === 'duplicate')
+                    hidden_duplicate++;
                 continue;
             }
             nodes.push(row);
         }
 
         const i18n = window.structbxI18n;
+        const notify_hidden_ = (key, fallback) => {
+            new Notification('WARNING', 8000, '#component_data_read .notifications').Show_(i18n ? i18n.t(key) : fallback);
+        };
+
         if(nodes.length < 1){
-            // None of the copies is on screen: they were filtered out, moved away
-            // by the active sort or live in a page that is not loaded yet.
+            // Nothing to paint: the records were filtered out, moved away by the
+            // active sort or live in a page that is not loaded yet.
             this.pendingHighlight.clear();
-            new Notification('WARNING', 8000, '#component_data_read .notifications').Show_(i18n
-                ? i18n.t('table.batch_duplicate_hidden')
-                : 'The copies are outside the current view.');
+            if(hidden_add > 0)
+                notify_hidden_('data.record_saved_hidden', 'The record was saved but is outside the current view.');
+            else if(hidden_duplicate > 0)
+                notify_hidden_('table.batch_duplicate_hidden', 'The copies are outside the current view.');
             return;
         }
 
-        // Everything found is painted now, so the set is emptied before the
+        // Everything found is painted now, so the entries are dropped before the
         // animation ends to avoid painting the same rows again on the next read.
         this.pendingHighlight.clear();
+        this._paintHighlight_(nodes);
+
+        // Part of the written records is on screen, the rest is not.
+        if(hidden_add > 0)
+            notify_hidden_('data.record_saved_hidden', 'The record was saved but is outside the current view.');
+        else if(hidden_duplicate > 0)
+            notify_hidden_('table.batch_duplicate_hidden', 'The copies are outside the current view.');
+    }
+
+    // Runs the highlight animation on the given rows. It is the whole
+    // confirmation of a write, so the view is only moved when the row is out of
+    // sight: during a quick data entry the table must not jump away from where
+    // the user is.
+    _paintHighlight_(nodes){
+        if(!nodes || nodes.length < 1)
+            return;
 
         for(const row of nodes){
             row.classList.remove('row-highlight');
@@ -1907,9 +1944,8 @@ export class DataController extends BaseController{
             row.classList.add('row-highlight');
         }
 
-        // The copies may be out of the loaded pages, hidden by a filter or moved
-        // away by the active sort. In that case the table is not scrolled.
-        nodes[0].scrollIntoView({block: 'center', behavior: 'smooth'});
+        if(!this._isRowInView_(nodes[0]))
+            nodes[0].scrollIntoView({block: 'center', behavior: 'smooth'});
 
         if(this._highlightTimer)
             clearTimeout(this._highlightTimer);
@@ -1918,13 +1954,21 @@ export class DataController extends BaseController{
                 row.classList.remove('row-highlight');
             this._highlightTimer = null;
         }, 1400);
+    }
 
-        // Part of the copies is on screen, the rest is out of the loaded pages.
-        if(missing.length > 0){
-            new Notification('WARNING', 8000, '#component_data_read .notifications').Show_(i18n
-                ? i18n.t('table.batch_duplicate_hidden')
-                : 'The copies are outside the current view.');
+    // Tells whether a row is fully visible inside the scrollable area of the
+    // table, so the highlight does not scroll a view the user is already seeing.
+    _isRowInView_(row){
+        const rect = row.getBoundingClientRect();
+        const wrapper = dom.qs('#component_data_read .dynamic-table-wrapper');
+
+        if(wrapper){
+            const area = wrapper.getBoundingClientRect();
+            return rect.top >= area.top && rect.bottom <= area.bottom;
         }
+
+        const height = window.innerHeight || document.documentElement.clientHeight;
+        return rect.top >= 0 && rect.bottom <= height;
     }
 
     setupColumn(row, elements, first, target, value = undefined, id_column_display = ''){
@@ -2079,7 +2123,15 @@ export class DataController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_saved') : 'Record saved.');
+            // The add endpoint answers the identifier of the new record. The row
+            // highlight is the confirmation, so no toast is shown here: the
+            // pending entry only warns if the new row lands outside the view.
+            const created_identifier = response_data.body && response_data.body.message != undefined
+                ? String(response_data.body.message).trim()
+                : '';
+            if(created_identifier !== '')
+                this.pendingHighlight.set(created_identifier, 'add');
+
             hideModal('#component_data_add');
             tools.CleanForm('#component_data_add form');
             this.changeIntVerification();
@@ -2208,7 +2260,12 @@ export class DataController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_updated') : 'Record updated.');
+            // The long-poll repaints the row right away and the highlight is the
+            // confirmation, so no toast is shown here.
+            const modified_identifier = data.get('identifier');
+            if(modified_identifier != undefined && String(modified_identifier).trim() !== '')
+                this.pendingHighlight.set(String(modified_identifier).trim(), 'modify');
+
             hideModal('#component_data_modify');
             this.changeIntVerification();
         });
