@@ -227,6 +227,15 @@
 // Database users
 #define ERR_DBUSR_ID_EMPTY ERR_CODE("database_users.cpp", "modifyDatabaseUser", "validate_input", "user_id_empty")
 
+// Schema export/import
+#define ERR_SCHEMA_EXPORT_FAIL ERR_CODE("schema.cpp", "Export", "execute_export", "export_failed")
+#define ERR_SCHEMA_IMPORT_FILE_MISSING ERR_CODE("schema.cpp", "Import", "validate_input", "file_missing")
+#define ERR_SCHEMA_IMPORT_FILE_TOO_BIG ERR_CODE("schema.cpp", "Import", "validate_input", "file_too_big")
+#define ERR_SCHEMA_IMPORT_INVALID ERR_CODE("schema_importer.cpp", "Import_", "validate_envelope", "invalid_document")
+#define ERR_SCHEMA_IMPORT_VERSION ERR_CODE("schema_importer.cpp", "Import_", "validate_envelope", "unsupported_version")
+#define ERR_SCHEMA_IDENTIFIER_INVALID ERR_CODE("schema_importer.cpp", "Import_", "validate_identifiers", "identifier_invalid")
+#define ERR_SCHEMA_IMPORT_FAIL ERR_CODE("schema_importer.cpp", "Import_", "execute_import", "import_failed")
+
 // Function / Action errors
 #define ERR_ACTION_FAILED ERR_CODE("action.cpp", "Work_", "execute_action", "action_failed")
 #define ERR_ACTION_SETUP_REQ ERR_CODE("action.cpp", "Work_", "setup_request", "setup_request_failed")

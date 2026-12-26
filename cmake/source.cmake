@@ -44,6 +44,7 @@ set(
     ${PROJECT_SOURCE_DIR}/src/controllers/general/favorites.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/databases/databases.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/databases/users.cpp
+    ${PROJECT_SOURCE_DIR}/src/controllers/databases/schema.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/tables/tables.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/tables/data.cpp
     ${PROJECT_SOURCE_DIR}/src/controllers/tables/columns.cpp
@@ -78,6 +79,8 @@ set(
     ${PROJECT_SOURCE_DIR}/src/query/condition.cpp
     ${PROJECT_SOURCE_DIR}/src/query/database_manager.cpp
     ${PROJECT_SOURCE_DIR}/src/query/schema_initializer.cpp
+    ${PROJECT_SOURCE_DIR}/src/query/schema_serializer.cpp
+    ${PROJECT_SOURCE_DIR}/src/query/schema_importer.cpp
     ${PROJECT_SOURCE_DIR}/src/query/field.cpp
     ${PROJECT_SOURCE_DIR}/src/query/parameter.cpp
     ${PROJECT_SOURCE_DIR}/src/query/results.cpp

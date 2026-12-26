@@ -268,6 +268,49 @@
                                 </section>
                                 <!-- /Databases: Archived -->
 
+                                <!-- Databases: Schema -->
+                                <section id="component_database_schema" class="mt-3" permission-endpoint="/api/databases/schema/export">
+                                    <article class="app-card">
+                                        <header class="app-card__head">
+                                            <div class="app-card__heading">
+                                                <h2 class="app-card__title" data-i18n="settings.schema">Database schema</h2>
+                                                <p class="app-card__desc" data-i18n="settings.schema_hint">Export the schema of a database as a JSON file and import it into another instance. The import only adds what is missing: existing databases, tables and columns are left untouched.</p>
+                                            </div>
+                                        </header>
+                                        <div class="app-card__body">
+                                            <div class="notifications"></div>
+
+                                            <form class="mb-3" id="component_database_schema_export">
+                                                <div class="app-form">
+                                                    <div class="app-field app-field--full">
+                                                        <label class="app-field__label" for="database_schema_export_identifier" data-i18n="settings.schema_export_database">Database to export</label>
+                                                        <select class="form-select" id="database_schema_export_identifier" name="database_identifier" required></select>
+                                                    </div>
+                                                </div>
+                                                <div class="app-card__foot">
+                                                    <button type="submit" class="btn btn-primary" data-i18n="settings.schema_export">Export schema</button>
+                                                </div>
+                                            </form>
+
+                                            <form id="component_database_schema_import">
+                                                <div class="app-form">
+                                                    <div class="app-field app-field--full">
+                                                        <label class="app-field__label" for="database_schema_import_file" data-i18n="settings.schema_import_file">Schema file (.json, up to 5 MB)</label>
+                                                        <input type="file" class="form-control" id="database_schema_import_file" name="schema_file" accept=".json" required>
+                                                    </div>
+                                                </div>
+                                                <div class="app-card__foot">
+                                                    <button type="submit" class="btn btn-primary" data-i18n="settings.schema_import">Import schema</button>
+                                                </div>
+                                            </form>
+
+                                            <div class="schema-report mt-3 d-none"></div>
+
+                                        </div>
+                                    </article>
+                                </section>
+                                <!-- /Databases: Schema -->
+
                                 <!-- Databases: Modify -->
                                 <div class="modal right-side-modal fade" id="component_databases_modify" tabindex="-1" aria-labelledby="component_databases_modify_label" aria-hidden="true">
                                     <div class="modal-dialog">

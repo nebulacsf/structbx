@@ -8,6 +8,7 @@ using namespace StructBX::Controllers::Databases;
 Databases::Databases(Tools::FunctionData& function_data) :
     Tools::FunctionData(function_data)
     ,function_users_(function_data)
+    ,function_schema_(function_data)
     ,struct_read_(function_data)
     ,struct_read_specific_(function_data)
     ,struct_change_(function_data)

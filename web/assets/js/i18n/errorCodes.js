@@ -558,5 +558,35 @@ export const errorCodes = {
     "favorites.cpp:deleteFavorite:execute_delete:delete_failed": {
         en: "Failed to delete the favorite.",
         es: "Error al eliminar el favorito."
+    },
+
+    // Schema export/import
+    "schema.cpp:Export:execute_export:export_failed": {
+        en: "The database schema could not be exported.",
+        es: "No se pudo exportar el esquema de la base de datos."
+    },
+    "schema.cpp:Import:validate_input:file_missing": {
+        en: "Attach a .json file with the schema to import.",
+        es: "Adjunta un archivo .json con el esquema a importar."
+    },
+    "schema.cpp:Import:validate_input:file_too_big": {
+        en: "The schema file must be less than 5 MB.",
+        es: "El archivo de esquema debe pesar menos de 5 MB."
+    },
+    "schema_importer.cpp:Import_:validate_envelope:invalid_document": {
+        en: "The file is not a valid StructBX schema document.",
+        es: "El archivo no es un documento de esquema de StructBX válido."
+    },
+    "schema_importer.cpp:Import_:validate_envelope:unsupported_version": {
+        en: "The schema format version of the file is not supported by this installation.",
+        es: "La versión de formato del esquema no está soportada por esta instalación."
+    },
+    "schema_importer.cpp:Import_:validate_identifiers:identifier_invalid": {
+        en: "The file contains an identifier that is not valid.",
+        es: "El archivo contiene un identificador que no es válido."
+    },
+    "schema_importer.cpp:Import_:execute_import:import_failed": {
+        en: "The schema could not be imported.",
+        es: "No se pudo importar el esquema."
     }
 };

@@ -315,6 +315,10 @@ export class SettingsController extends BaseController{
             this.restoreArchivedDatabase(e.delegateTarget.getAttribute('database-identifier'));
         });
 
+        // ---- SCHEMA ----
+        dom.bind(document, 'submit', '#component_database_schema_export', e => this.exportSchema(e));
+        dom.bind(document, 'submit', '#component_database_schema_import', e => this.importSchema(e));
+
     }
 
     // --------------------------------------------------
@@ -1098,6 +1102,9 @@ export class SettingsController extends BaseController{
                 return;
             }
 
+            // The export selector offers the same databases this instance lists.
+            this.buildSchemaDatabaseSelector(response.body.data);
+
             new UIElementsCreator('#component_databases_read table tbody', response.body.data).Build_(row => {
                 const state = normalizeResourceState(row.state);
                 const elements = [
@@ -1111,6 +1118,133 @@ export class SettingsController extends BaseController{
                 return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}" database-description="${row.description ?? ''}" database-state="${state}"></tr>`, elements).Pack_();
             });
         });
+    }
+
+    // --------------------------------------------------
+    // SCHEMA EXPORT / IMPORT
+    // --------------------------------------------------
+    buildSchemaDatabaseSelector(rows) {
+        const select = dom.qs('#database_schema_export_identifier');
+        if (!select)
+            return;
+
+        const options = new SelectOptions(
+            rows.map(row => new OptionValue(row.identifier, row.name))
+        );
+        options.Build_(select);
+    }
+
+    exportSchema(e) {
+        e.preventDefault();
+
+        const wait = new ElementState('#component_database_schema_export button[type=submit]', true, 'button', new WaitAnimation().for_button);
+        const identifier = dom.value('#database_schema_export_identifier');
+
+        if (!identifier) {
+            wait.Off_();
+            dom.empty('#component_database_schema .notifications');
+            new Notification('WARNING', 5000, '#component_database_schema .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.schema_invalid_fields') : 'Select a database and a .json file.');
+            return;
+        }
+
+        this.database.exportSchema(identifier).then(async response => {
+            wait.Off_();
+
+            // A rejected export answers with the JSON envelope of the server, not
+            // with the file, so the failure is reported as a notification.
+            if (!response.ok) {
+                const result = new ResponseManager({ status: response.status, body: await response.json().catch(() => ({})) }, '#component_database_schema .notifications', 'target.schema_export');
+                result.Verify_();
+                return;
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            document.body.appendChild(link);
+            link.style.display = 'none';
+            link.href = url;
+            link.download = `${identifier}.structbx-schema.json`;
+            link.click();
+            URL.revokeObjectURL(url);
+            document.body.removeChild(link);
+
+            new Notification('SUCCESS', 5000, '#component_database_schema .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.schema_exported') : 'Schema exported.');
+        }).catch(error => {
+            wait.Off_();
+            new Notification('WARNING', 5000, '#component_database_schema .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.schema_export_failed', { error: error }) : `The schema could not be exported: ${error}`);
+        });
+    }
+
+    importSchema(e) {
+        e.preventDefault();
+
+        const wait = new ElementState('#component_database_schema_import button[type=submit]', true, 'button', new WaitAnimation().for_button);
+        const data = new FormData(e.target);
+        const file = data.get('schema_file');
+
+        if (!file || !file.name) {
+            wait.Off_();
+            dom.empty('#component_database_schema .notifications');
+            new Notification('WARNING', 5000, '#component_database_schema .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.schema_invalid_fields') : 'Select a database and a .json file.');
+            return;
+        }
+
+        this.database.importSchema(data).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, '#component_database_schema .notifications', 'target.schema_import');
+            if (!result.Verify_())
+                return;
+
+            this.paintSchemaReport_(response.body);
+            this.readDatabases();
+        });
+    }
+
+    paintSchemaReport_(report) {
+        const container = dom.qs('#component_database_schema .schema-report');
+        if (!container)
+            return;
+
+        const i18n = window.structbxI18n;
+        const t = (key, params) => i18n ? i18n.t(key, params) : key;
+        const entries = Array.isArray(report.entries) ? report.entries : [];
+
+        // The summary counts what happened per object: DDL commits implicitly in
+        // MySQL, so a partial import is normal and the report is the only record.
+        const summary = document.createElement('p');
+        summary.className = 'app-card__desc mb-2';
+        summary.textContent = t('settings.schema_import_summary', { created: report.created, skipped: report.skipped, failed: report.failed });
+
+        const table = document.createElement('table');
+        table.className = 'table table-sm table-bordered align-middle';
+        table.innerHTML = `<thead><tr>
+            <th scope="col">${t('settings.schema_import_kind_table')}</th>
+            <th scope="col">${t('settings.database_name')}</th>
+            <th scope="col">${t('settings.status')}</th>
+            <th scope="col">${t('settings.description')}</th>
+        </tr></thead>`;
+
+        const body = document.createElement('tbody');
+        for (const entry of entries) {
+            const row = document.createElement('tr');
+            for (const value of [
+                t(`settings.schema_import_kind_${entry.kind}`),
+                entry.name || entry.identifier,
+                t(`settings.schema_import_status_${entry.status}`),
+                entry.message || ''
+            ]) {
+                const cell = document.createElement('td');
+                cell.textContent = value;
+                row.appendChild(cell);
+            }
+            body.appendChild(row);
+        }
+        table.appendChild(body);
+
+        container.replaceChildren(summary, table);
+        container.classList.remove('d-none');
     }
 
     // --------------------------------------------------

@@ -35,4 +35,12 @@ export class Database{
     async delete(identifier){
         return await new Request(`/api/databases/delete?identifier=${identifier}`, "DELETE").Exec_();
     }
+    // The schema travels as a file: the export is a download and the import is a
+    // multipart upload of that same document.
+    async exportSchema(identifier){
+        return await new Request(`/api/databases/schema/export?database-identifier=${encodeURIComponent(identifier)}`).MakeHTTPRequest();
+    }
+    async importSchema(data){
+        return await new Request("/api/databases/schema/import", "POST", data, false).Exec_();
+    }
 }
