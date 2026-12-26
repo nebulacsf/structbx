@@ -235,6 +235,8 @@
 #define ERR_SCHEMA_IMPORT_VERSION ERR_CODE("schema_importer.cpp", "Import_", "validate_envelope", "unsupported_version")
 #define ERR_SCHEMA_IDENTIFIER_INVALID ERR_CODE("schema_importer.cpp", "Import_", "validate_identifiers", "identifier_invalid")
 #define ERR_SCHEMA_IMPORT_FAIL ERR_CODE("schema_importer.cpp", "Import_", "execute_import", "import_failed")
+#define ERR_SCHEMA_TARGET_INVALID ERR_CODE("schema_importer.cpp", "Import_", "validate_destination", "target_invalid")
+#define ERR_SCHEMA_TARGET_NO_ACCESS ERR_CODE("schema_importer.cpp", "Import_", "validate_destination", "no_database_access")
 
 // Function / Action errors
 #define ERR_ACTION_FAILED ERR_CODE("action.cpp", "Work_", "execute_action", "action_failed")

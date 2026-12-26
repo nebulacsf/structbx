@@ -81,6 +81,7 @@ set(
     ${PROJECT_SOURCE_DIR}/src/query/schema_initializer.cpp
     ${PROJECT_SOURCE_DIR}/src/query/schema_serializer.cpp
     ${PROJECT_SOURCE_DIR}/src/query/schema_importer.cpp
+    ${PROJECT_SOURCE_DIR}/src/query/schema_identity_resolver.cpp
     ${PROJECT_SOURCE_DIR}/src/query/field.cpp
     ${PROJECT_SOURCE_DIR}/src/query/parameter.cpp
     ${PROJECT_SOURCE_DIR}/src/query/results.cpp

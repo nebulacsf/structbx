@@ -318,6 +318,7 @@ export class SettingsController extends BaseController{
         // ---- SCHEMA ----
         dom.bind(document, 'submit', '#component_database_schema_export', e => this.exportSchema(e));
         dom.bind(document, 'submit', '#component_database_schema_import', e => this.importSchema(e));
+        dom.bind(document, 'change', '#database_schema_import_mode', () => this.syncSchemaImportMode());
 
     }
 
@@ -1132,6 +1133,37 @@ export class SettingsController extends BaseController{
             rows.map(row => new OptionValue(row.identifier, row.name))
         );
         options.Build_(select);
+
+        // The destination offers the databases of the user as suggestions, but it
+        // is a free text field: an identifier that does not exist yet creates a
+        // database, which is how a database is duplicated inside one instance.
+        const datalist = dom.qs('#database_schema_import_target_list');
+        if (datalist) {
+            datalist.replaceChildren();
+            for (const row of rows) {
+                const option = document.createElement('option');
+                option.value = row.identifier;
+                option.label = row.name;
+                datalist.appendChild(option);
+            }
+        }
+    }
+
+    // The destination is only meaningful when the schema goes inside a database
+    // that already exists: in full mode the database of the file is created.
+    syncSchemaImportMode() {
+        const mode = dom.value('#database_schema_import_mode');
+        const field = dom.qs('#database_schema_import_target_field');
+        const input = dom.qs('#database_schema_import_target');
+
+        if (!field || !input)
+            return;
+
+        const into = mode === 'into';
+        field.classList.toggle('d-none', !into);
+        input.required = into;
+        if (!into)
+            input.value = '';
     }
 
     exportSchema(e) {
@@ -1182,13 +1214,18 @@ export class SettingsController extends BaseController{
         const wait = new ElementState('#component_database_schema_import button[type=submit]', true, 'button', new WaitAnimation().for_button);
         const data = new FormData(e.target);
         const file = data.get('schema_file');
+        const mode = data.get('mode') || 'full';
+        const target = (data.get('target-database') || '').trim();
 
-        if (!file || !file.name) {
+        if (!file || !file.name || (mode === 'into' && !target)) {
             wait.Off_();
             dom.empty('#component_database_schema .notifications');
             new Notification('WARNING', 5000, '#component_database_schema .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.schema_invalid_fields') : 'Select a database and a .json file.');
             return;
         }
+
+        data.set('mode', mode);
+        data.set('target-database', target);
 
         this.database.importSchema(data).then(response => {
             wait.Off_();
@@ -1222,6 +1259,8 @@ export class SettingsController extends BaseController{
         table.innerHTML = `<thead><tr>
             <th scope="col">${t('settings.schema_import_kind_table')}</th>
             <th scope="col">${t('settings.database_name')}</th>
+            <th scope="col">${t('settings.schema_import_identifier')}</th>
+            <th scope="col">${t('settings.schema_import_source_identifier')}</th>
             <th scope="col">${t('settings.status')}</th>
             <th scope="col">${t('settings.description')}</th>
         </tr></thead>`;
@@ -1229,9 +1268,15 @@ export class SettingsController extends BaseController{
         const body = document.createElement('tbody');
         for (const entry of entries) {
             const row = document.createElement('tr');
+            // The identifier of the file only differs when it was already taken
+            // in the instance and had to be regenerated, which is exactly what
+            // the user needs to know after duplicating a database.
+            const renamed = entry.source_identifier && entry.source_identifier !== entry.identifier;
             for (const value of [
                 t(`settings.schema_import_kind_${entry.kind}`),
                 entry.name || entry.identifier,
+                entry.identifier || '',
+                renamed ? entry.source_identifier : '',
                 t(`settings.schema_import_status_${entry.status}`),
                 entry.message || ''
             ]) {

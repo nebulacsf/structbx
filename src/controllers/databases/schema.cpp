@@ -155,10 +155,34 @@ Schema::Import::Import(Tools::FunctionData& function_data) :
             return;
         }
 
+        StructBX::Query::Schema::ImportOptions options;
+
+        const std::string mode = GetParameterText_(self, "mode");
+        const std::string target = GetParameterText_(self, "target-database");
+
+        // An installation that sends neither field keeps the behaviour it had:
+        // the database of the file is created as it was exported.
+        if(mode == "into")
+        {
+            if(target.empty())
+            {
+                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The destination database is required to import into an existing database.", ERR_SCHEMA_TARGET_INVALID);
+                return;
+            }
+
+            options.mode = StructBX::Query::Schema::ImportMode::kInto;
+            options.target_database = target;
+        }
+        else if(!mode.empty() && mode != "full")
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The import mode '" + mode + "' is not supported.", ERR_SCHEMA_IMPORT_INVALID);
+            return;
+        }
+
         StructBX::Query::SchemaImporter importer(user_id);
         StructBX::Query::Schema::ImportReport report;
 
-        if(!importer.Import_(content, report))
+        if(!importer.Import_(content, report, options))
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, importer.get_error(), importer.get_error_code());
             return;

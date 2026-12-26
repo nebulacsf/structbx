@@ -16,9 +16,29 @@ namespace StructBX
             enum class EntryStatus;
             struct ReportEntry;
             struct ImportReport;
+            struct ImportOptions;
         }
         class SchemaImporter;
     }
+}
+
+// Two ways of applying a schema document. `full` reproduces the exported
+// database exactly as it was, under the identifier of the file; `into` places the
+// same schema inside a database chosen by the user, which is what duplicating a
+// database of the instance needs.
+namespace StructBX::Query::Schema
+{
+    enum class ImportMode
+    {
+        kFull,
+        kInto
+    };
+
+    struct ImportOptions
+    {
+        ImportMode mode = ImportMode::kFull;
+        std::string target_database;
+    };
 }
 
 // The result of an import is a report, not a boolean: DDL commits implicitly in
@@ -28,6 +48,10 @@ struct StructBX::Query::Schema::ReportEntry
 {
     std::string kind;
     std::string identifier;
+    // The identifier the object had in the file. It differs from `identifier`
+    // when the one of the file was already taken in the instance and had to be
+    // regenerated, which is also the only way the user learns about the rename.
+    std::string source_identifier;
     std::string name;
     std::string parent;
     std::string status;
@@ -47,7 +71,8 @@ struct StructBX::Query::Schema::ImportReport
         const std::string& name,
         const std::string& parent,
         const std::string& status,
-        const std::string& message);
+        const std::string& message,
+        const std::string& source_identifier = "");
 
     Poco::JSON::Object::Ptr ToJson_() const;
 };
@@ -59,7 +84,10 @@ class StructBX::Query::SchemaImporter
 
         // Parses the payload and applies it over the metadata database. The
         // envelope is validated first so a malformed file never touches anything.
-        bool Import_(const std::string& json_payload, Schema::ImportReport& report);
+        bool Import_(
+            const std::string& json_payload,
+            Schema::ImportReport& report,
+            const Schema::ImportOptions& options);
 
         const std::string& get_error() const { return error_; }
         const std::string& get_error_code() const { return error_code_; }

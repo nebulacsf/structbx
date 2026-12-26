@@ -588,5 +588,13 @@ export const errorCodes = {
     "schema_importer.cpp:Import_:execute_import:import_failed": {
         en: "The schema could not be imported.",
         es: "No se pudo importar el esquema."
+    },
+    "schema_importer.cpp:Import_:validate_destination:target_invalid": {
+        en: "The destination database identifier is not valid.",
+        es: "El identificador de la base de datos de destino no es válido."
+    },
+    "schema_importer.cpp:Import_:validate_destination:no_database_access": {
+        en: "The user does not have access to the destination database.",
+        es: "El usuario no tiene acceso a la base de datos de destino."
     }
 };

@@ -24,6 +24,8 @@
 #include "core/error_codes.h"
 #include "core/resource_state.h"
 #include "query/database_manager.h"
+#include "query/schema_identity_resolver.h"
+#include "query/schema_serializer.h"
 #include "tools/output_logger.h"
 #include "tools/random_generator.h"
 #include "tools/settings_manager.h"
@@ -298,6 +300,156 @@ namespace
         definition = physical_type + " " + nullability + " " + default_sql;
         return true;
     }
+
+    // Phase 1: the whole document is read into memory before anything is applied,
+    // because the identity of every object has to be decided against the
+    // destination first, and a reference to an object of the file may appear
+    // before the object itself.
+    void ParseDocument_(const Poco::JSON::Object::Ptr& root, StructBX::Query::Schema::Document& document)
+    {
+        document.structbx_version = ReadString_(root, "structbx_version");
+        document.exported_at = ReadString_(root, "exported_at");
+
+        auto database_json = ReadObject_(root, "database");
+        document.database_identifier = ReadString_(database_json, "identifier");
+        document.database_name = ReadString_(database_json, "name");
+        document.database_description = ReadString_(database_json, "description");
+
+        auto tables_json = ReadArray_(root, "tables");
+        if(tables_json.isNull())
+            return;
+
+        for(std::size_t table_index = 0; table_index < tables_json->size(); table_index++)
+        {
+            auto table_json = AsObject_(tables_json->get(table_index));
+            if(table_json.isNull())
+                continue;
+
+            StructBX::Query::Schema::Table table;
+            table.identifier = ReadString_(table_json, "identifier");
+            table.name = ReadString_(table_json, "name");
+            table.state = ReadString_(table_json, "state");
+            table.public_form = ReadString_(table_json, "public_form");
+            table.description = ReadString_(table_json, "description");
+            table.id_column_display = ReadString_(table_json, "id_column_display");
+            table.id_view_default = ReadString_(table_json, "id_view_default");
+
+            auto columns_json = ReadArray_(table_json, "columns");
+            if(!columns_json.isNull())
+            {
+                for(std::size_t column_index = 0; column_index < columns_json->size(); column_index++)
+                {
+                    auto column_json = AsObject_(columns_json->get(column_index));
+                    if(column_json.isNull())
+                        continue;
+
+                    StructBX::Query::Schema::Column column;
+                    column.identifier = ReadString_(column_json, "identifier");
+                    column.name = ReadString_(column_json, "name");
+                    column.column_type = ReadString_(column_json, "column_type");
+                    column.position = ReadString_(column_json, "position");
+                    column.required = ReadString_(column_json, "required");
+                    column.default_value = ReadString_(column_json, "default_value");
+                    column.link_to = ReadString_(column_json, "link_to");
+                    column.description = ReadString_(column_json, "description");
+                    column.multiple = ReadString_(column_json, "multiple");
+
+                    auto options_json = ReadArray_(column_json, "options");
+                    if(!options_json.isNull())
+                    {
+                        for(std::size_t option_index = 0; option_index < options_json->size(); option_index++)
+                        {
+                            auto option_json = AsObject_(options_json->get(option_index));
+                            if(option_json.isNull())
+                                continue;
+
+                            StructBX::Query::Schema::ColumnOption option;
+                            option.value = ReadString_(option_json, "value");
+                            option.position = ReadString_(option_json, "position");
+                            column.options.push_back(std::move(option));
+                        }
+                    }
+
+                    table.columns.push_back(std::move(column));
+                }
+            }
+
+            auto views_json = ReadArray_(table_json, "views");
+            if(!views_json.isNull())
+            {
+                for(std::size_t view_index = 0; view_index < views_json->size(); view_index++)
+                {
+                    auto view_json = AsObject_(views_json->get(view_index));
+                    if(view_json.isNull())
+                        continue;
+
+                    StructBX::Query::Schema::View view;
+                    view.identifier = ReadString_(view_json, "identifier");
+                    view.name = ReadString_(view_json, "name");
+
+                    auto view_columns_json = ReadArray_(view_json, "columns");
+                    if(!view_columns_json.isNull())
+                    {
+                        for(std::size_t child_index = 0; child_index < view_columns_json->size(); child_index++)
+                        {
+                            auto child_json = AsObject_(view_columns_json->get(child_index));
+                            if(child_json.isNull())
+                                continue;
+
+                            StructBX::Query::Schema::ViewColumn child;
+                            child.id_column = ReadString_(child_json, "id_column");
+                            child.position = ReadString_(child_json, "position");
+                            child.visible = ReadString_(child_json, "visible");
+                            view.columns.push_back(std::move(child));
+                        }
+                    }
+
+                    auto filters_json = ReadArray_(view_json, "filters");
+                    if(!filters_json.isNull())
+                    {
+                        for(std::size_t child_index = 0; child_index < filters_json->size(); child_index++)
+                        {
+                            auto child_json = AsObject_(filters_json->get(child_index));
+                            if(child_json.isNull())
+                                continue;
+
+                            StructBX::Query::Schema::ViewFilter child;
+                            child.identifier = ReadString_(child_json, "identifier");
+                            child.id_column = ReadString_(child_json, "id_column");
+                            child.op = ReadString_(child_json, "op", "=");
+                            child.value = ReadString_(child_json, "value");
+                            child.position = ReadString_(child_json, "position");
+                            child.is_active = ReadString_(child_json, "is_active", "0");
+                            view.filters.push_back(std::move(child));
+                        }
+                    }
+
+                    auto sorts_json = ReadArray_(view_json, "sorts");
+                    if(!sorts_json.isNull())
+                    {
+                        for(std::size_t child_index = 0; child_index < sorts_json->size(); child_index++)
+                        {
+                            auto child_json = AsObject_(sorts_json->get(child_index));
+                            if(child_json.isNull())
+                                continue;
+
+                            StructBX::Query::Schema::ViewSort child;
+                            child.identifier = ReadString_(child_json, "identifier");
+                            child.id_column = ReadString_(child_json, "id_column");
+                            child.sort = ReadString_(child_json, "sort", "ASC");
+                            child.position = ReadString_(child_json, "position", "1");
+                            child.is_active = ReadString_(child_json, "is_active", "0");
+                            view.sorts.push_back(std::move(child));
+                        }
+                    }
+
+                    table.views.push_back(std::move(view));
+                }
+            }
+
+            document.tables.push_back(std::move(table));
+        }
+    }
 }
 
 void Schema::ImportReport::Add_(
@@ -306,11 +458,13 @@ void Schema::ImportReport::Add_(
     const std::string& name,
     const std::string& parent,
     const std::string& status,
-    const std::string& message)
+    const std::string& message,
+    const std::string& source_identifier)
 {
     ReportEntry entry;
     entry.kind = kind;
     entry.identifier = identifier;
+    entry.source_identifier = source_identifier;
     entry.name = name;
     entry.parent = parent;
     entry.status = status;
@@ -339,6 +493,7 @@ Poco::JSON::Object::Ptr Schema::ImportReport::ToJson_() const
         Poco::JSON::Object::Ptr entry_json = new Poco::JSON::Object();
         entry_json->set("kind", entry.kind);
         entry_json->set("identifier", entry.identifier);
+        entry_json->set("source_identifier", entry.source_identifier);
         entry_json->set("name", entry.name);
         entry_json->set("parent", entry.parent);
         entry_json->set("status", entry.status);
@@ -369,7 +524,10 @@ bool SchemaImporter::IsValidIdentifier_(const std::string& identifier, std::size
     return true;
 }
 
-bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportReport& report)
+bool SchemaImporter::Import_(
+    const std::string& json_payload,
+    Schema::ImportReport& report,
+    const Schema::ImportOptions& options)
 {
     error_.clear();
     error_code_.clear();
@@ -409,17 +567,31 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
         return false;
     }
 
-    auto database_json = ReadObject_(root, "database");
-    const std::string database_identifier = ReadString_(database_json, "identifier");
+    StructBX::Query::Schema::Document document;
+    ParseDocument_(root, document);
 
-    if(!IsValidIdentifier_(database_identifier, kMaxIdentifierLength))
+    if(!IsValidIdentifier_(document.database_identifier, kMaxIdentifierLength))
     {
         error_ = "The database identifier of the file is not valid.";
         error_code_ = ERR_SCHEMA_IDENTIFIER_INVALID;
         return false;
     }
 
-    auto tables_json = ReadArray_(root, "tables");
+    // 2. The destination: the database of the file in `full` mode, the one the
+    // user picked in `into` mode. It is decided before anything is applied.
+    std::string database_identifier = document.database_identifier;
+
+    if(options.mode == Schema::ImportMode::kInto)
+    {
+        if(!IsValidIdentifier_(options.target_database, kMaxIdentifierLength))
+        {
+            error_ = "The destination database identifier is not valid.";
+            error_code_ = ERR_SCHEMA_TARGET_INVALID;
+            return false;
+        }
+
+        database_identifier = options.target_database;
+    }
 
     auto session = DatabaseManager::StartSessionMySQL_();
     if(session.get() == nullptr)
@@ -431,7 +603,7 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
 
     Poco::Data::Session& db = *session.get();
 
-    // 2. The database row, its membership and the physical schema
+    // 3. The database row, its membership and the physical schema
     {
         std::vector<TextParam> parameters = { Text_(database_identifier) };
         const bool exists = ScalarExists_(
@@ -439,25 +611,42 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
 
         if(exists)
         {
-            report.Add_("database", database_identifier, ReadString_(database_json, "name"), "", "skipped", "Already exists.");
+            // An existing database is a resource of somebody: writing the schema
+            // of a file into it requires the same membership the export demands.
+            std::vector<TextParam> membership = { Text_(id_user_), Text_(database_identifier) };
+            if(!ScalarExists_(
+                db,
+                "SELECT `id` FROM `databases_users` WHERE `id_user` = ? AND `id_database` = ?",
+                membership))
+            {
+                error_ = "The user does not have access to the destination database.";
+                error_code_ = ERR_SCHEMA_TARGET_NO_ACCESS;
+                return false;
+            }
+
+            report.Add_(
+                "database", database_identifier, document.database_name, "", "skipped", "Already exists.",
+                document.database_identifier);
         }
         else
         {
-            std::string name = ReadString_(database_json, "name");
+            std::string name = document.database_name;
             if(name.empty())
-                name = database_identifier;
+                name = document.database_identifier;
 
             std::vector<TextParam> insert = {
-                Text_(database_identifier), Text_(name), Text_(ReadString_(database_json, "description"))
+                Text_(database_identifier), Text_(name), Text_(document.database_description)
             };
 
             if(ExecParams_(
                 db,
                 "INSERT INTO `databases` (`identifier`, `name`, `description`, `state`) VALUES (?, ?, ?, 'active')",
                 insert))
-                report.Add_("database", database_identifier, name, "", "created", "");
+                report.Add_("database", database_identifier, name, "", "created", "", document.database_identifier);
             else
-                report.Add_("database", database_identifier, name, "", "failed", "The database metadata could not be stored.");
+                report.Add_(
+                    "database", database_identifier, name, "", "failed", "The database metadata could not be stored.",
+                    document.database_identifier);
         }
 
         // The importer keeps access to what it imports: without the membership
@@ -481,7 +670,7 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
         {
             error_ = "The physical database could not be created.";
             error_code_ = ERR_SCHEMA_IMPORT_FAIL;
-            report.Add_("database", database_identifier, "", "", "failed", error_);
+            report.Add_("database", database_identifier, "", "", "failed", error_, document.database_identifier);
             return false;
         }
 
@@ -501,111 +690,154 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
         }
     }
 
-    if(tables_json.isNull())
-        return true;
+    // 4. Identity resolution: the identifiers of the metadata are unique across
+    // the whole instance, so an object whose identifier is already taken (by the
+    // source database itself, when a database is duplicated inside the same
+    // installation) is renamed and every reference follows it.
+    SchemaIdentityResolver resolver(database_identifier);
+    if(!resolver.Load_(db))
+    {
+        error_ = "The identifiers of the instance could not be read.";
+        error_code_ = ERR_SCHEMA_IMPORT_FAIL;
+        return false;
+    }
 
-    // The identifiers of the file are interpolated in DDL, so every one of them
-    // is validated before it reaches a statement.
     std::vector<std::string> created_tables;
     std::vector<std::string> created_columns;
 
-    // 3 & 4. Tables and columns: every column is added before any foreign key
+    // 5. Tables and columns: every column is added before any foreign key
     // exists, because the referenced table may still be missing.
-    for(std::size_t table_index = 0; table_index < tables_json->size(); table_index++)
+    for(const auto& table : document.tables)
     {
-        auto table_json = AsObject_(tables_json->get(table_index));
-        if(table_json.isNull())
-            continue;
-
-        const std::string table_identifier = ReadString_(table_json, "identifier");
-
-        if(!IsValidIdentifier_(table_identifier, kMaxIdentifierLength))
+        if(!IsValidIdentifier_(table.identifier, kMaxIdentifierLength))
         {
-            report.Add_("table", table_identifier, "", database_identifier, "failed", "Invalid table identifier.");
+            report.Add_("table", table.identifier, table.name, database_identifier, "failed", "Invalid table identifier.");
             continue;
         }
 
-        const std::string table_name = ReadString_(table_json, "name");
+        bool table_is_new = false;
+        const std::string table_identifier =
+            resolver.ResolveTable_(db, table.identifier, table.name, table_is_new);
 
-        std::vector<TextParam> table_exists_params = { Text_(table_identifier), Text_(database_identifier) };
-        const bool table_exists = ScalarExists_(
-            db,
-            "SELECT `identifier` FROM `tables` WHERE `identifier` = ? AND `id_database` = ?",
-            table_exists_params);
-
-        auto columns_json = ReadArray_(table_json, "columns");
-        // The default column of the physical table is the display column of the
-        // metadata; it is the only column that can be created with the table row.
-        std::string display_column = ReadString_(table_json, "id_column_display");
-        if(!IsValidIdentifier_(display_column, kMaxIdentifierLength))
-            display_column.clear();
-
-        if(table_exists)
+        if(table_identifier.empty())
         {
-            report.Add_("table", table_identifier, table_name, database_identifier, "skipped", "Already exists.");
+            report.Add_(
+                "table", table.identifier, table.name, database_identifier, "failed",
+                "A free identifier could not be generated for this table.");
+            continue;
+        }
+
+        if(!table_is_new)
+        {
+            report.Add_(
+                "table", table_identifier, table.name, database_identifier, "skipped", "Already exists.",
+                table.identifier);
         }
         else
         {
-            std::string state = ReadString_(table_json, "state", std::string(StructBX::Core::ResourceState::Active));
-            if(!StructBX::Core::ResourceState::IsValid_(state))
+            std::string state = table.state;
+            if(state.empty() || !StructBX::Core::ResourceState::IsValid_(state))
                 state = std::string(StructBX::Core::ResourceState::Active);
 
-            std::string public_form = ReadString_(table_json, "public_form", "0");
+            std::string public_form = table.public_form;
             if(public_form.empty())
                 public_form = "0";
 
             std::vector<TextParam> insert = {
                 Text_(table_identifier)
-                , Text_(table_name)
+                , Text_(table.name)
                 , Text_(state)
                 , Text_(public_form)
-                , Text_(ReadString_(table_json, "description"))
+                , Text_(table.description)
                 , Text_(database_identifier)
             };
 
-            const bool inserted = ExecParams_(
+            if(!ExecParams_(
                 db,
                 "INSERT INTO `tables` (`identifier`, `name`, `state`, `public_form`, `description`, `id_database`) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
-                insert);
-
-            if(!inserted)
+                insert))
             {
-                report.Add_("table", table_identifier, table_name, database_identifier, "failed", "The table metadata could not be stored.");
+                report.Add_(
+                    "table", table_identifier, table.name, database_identifier, "failed",
+                    "The table metadata could not be stored.", table.identifier);
                 continue;
             }
 
-            // The physical table uses the same template the table editor creates,
-            // with the display column already in place.
-            const std::string display_sql = display_column.empty()
-                ? std::string("_structbx_column_default VARCHAR(500) NULL, ")
-                : (display_column + " VARCHAR(500) NULL, ");
-
-            const std::string create_sql =
-                "CREATE TABLE `" + database_identifier + "`.`" + table_identifier + "` ("
-                "`id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
-                "`identifier` VARCHAR(20) NOT NULL UNIQUE, "
-                + display_sql +
-                "`_structbx_column_created_at` DATETIME DEFAULT CURRENT_TIMESTAMP, "
-                "`_structbx_column_updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, "
-                "`_structbx_column_user_owner` VARCHAR(20) NULL, "
-                "`_structbx_column_colorHeader` VARCHAR(100) DEFAULT NULL, "
-                "INDEX `_structbx_column_created_at` (`_structbx_column_created_at`) USING BTREE, "
-                "INDEX `_structbx_column_updated_at` (`_structbx_column_updated_at`) USING BTREE, "
-                "INDEX `_structbx_column_user_owner` (`_structbx_column_user_owner`) USING BTREE, "
-                "INDEX `_structbx_column_colorHeader` (`_structbx_column_colorHeader`) USING BTREE"
-                ")";
-
-            if(!Exec_(db, create_sql))
-            {
-                std::vector<TextParam> cleanup = { Text_(table_identifier) };
-                ExecParams_(db, "DELETE FROM `tables` WHERE `identifier` = ?", cleanup);
-                report.Add_("table", table_identifier, table_name, database_identifier, "failed", "The physical table could not be created.");
-                continue;
-            }
-
-            report.Add_("table", table_identifier, table_name, database_identifier, "created", "");
             created_tables.push_back(table_identifier);
+
+            // A physical table without its metadata row is adopted instead of
+            // rejected: recreating it would destroy the data it may already hold.
+            std::vector<TextParam> physical_params = { Text_(database_identifier), Text_(table_identifier) };
+            const bool physical_exists = ScalarExists_(
+                db,
+                "SELECT `TABLE_NAME` FROM `information_schema`.`tables` "
+                "WHERE `TABLE_SCHEMA` = ? AND `TABLE_NAME` = ?",
+                physical_params);
+
+            if(physical_exists)
+            {
+                report.Add_(
+                    "table", table_identifier, table.name, database_identifier, "created",
+                    "The existing physical table was adopted.", table.identifier);
+            }
+            else
+            {
+                // The default column of the physical table is the display column of
+                // the metadata, so its identifier has to be resolved before the
+                // table is created, and the column loop reuses that decision.
+                std::string display_column;
+                if(IsValidIdentifier_(table.id_column_display, kMaxIdentifierLength))
+                {
+                    std::string display_name;
+                    for(const auto& column : table.columns)
+                    {
+                        if(column.identifier == table.id_column_display)
+                        {
+                            display_name = column.name;
+                            break;
+                        }
+                    }
+
+                    bool display_is_new = false;
+                    display_column = resolver.ResolveColumn_(
+                        db, table.id_column_display, table_identifier, display_name, display_is_new);
+                }
+
+                // The physical table uses the same template the table editor
+                // creates, with the display column already in place.
+                const std::string display_sql = display_column.empty()
+                    ? std::string("_structbx_column_default VARCHAR(500) NULL, ")
+                    : (display_column + " VARCHAR(500) NULL, ");
+
+                const std::string create_sql =
+                    "CREATE TABLE `" + database_identifier + "`.`" + table_identifier + "` ("
+                    "`id` INT NOT NULL AUTO_INCREMENT PRIMARY KEY, "
+                    "`identifier` VARCHAR(20) NOT NULL UNIQUE, "
+                    + display_sql +
+                    "`_structbx_column_created_at` DATETIME DEFAULT CURRENT_TIMESTAMP, "
+                    "`_structbx_column_updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP, "
+                    "`_structbx_column_user_owner` VARCHAR(20) NULL, "
+                    "`_structbx_column_colorHeader` VARCHAR(100) DEFAULT NULL, "
+                    "INDEX `_structbx_column_created_at` (`_structbx_column_created_at`) USING BTREE, "
+                    "INDEX `_structbx_column_updated_at` (`_structbx_column_updated_at`) USING BTREE, "
+                    "INDEX `_structbx_column_user_owner` (`_structbx_column_user_owner`) USING BTREE, "
+                    "INDEX `_structbx_column_colorHeader` (`_structbx_column_colorHeader`) USING BTREE"
+                    ")";
+
+                if(!Exec_(db, create_sql))
+                {
+                    std::vector<TextParam> cleanup = { Text_(table_identifier) };
+                    ExecParams_(db, "DELETE FROM `tables` WHERE `identifier` = ?", cleanup);
+                    created_tables.pop_back();
+                    report.Add_(
+                        "table", table_identifier, table.name, database_identifier, "failed",
+                        "The physical table could not be created.", table.identifier);
+                    continue;
+                }
+
+                report.Add_("table", table_identifier, table.name, database_identifier, "created", "", table.identifier);
+            }
 
             try
             {
@@ -623,43 +855,39 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
             }
         }
 
-        if(columns_json.isNull())
-            continue;
-
-        for(std::size_t column_index = 0; column_index < columns_json->size(); column_index++)
+        // Columns. The metadata row and the physical column are decided
+        // separately: a column that is already physical (the display column, or
+        // one of an adopted table) still needs its metadata if it has none.
+        for(const auto& column : table.columns)
         {
-            auto column_json = AsObject_(columns_json->get(column_index));
-            if(column_json.isNull())
-                continue;
-
-            const std::string column_identifier = ReadString_(column_json, "identifier");
-
-            if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
+            if(!IsValidIdentifier_(column.identifier, kMaxIdentifierLength))
             {
-                report.Add_("column", column_identifier, "", table_identifier, "failed", "Invalid column identifier.");
+                report.Add_(
+                    "column", column.identifier, column.name, table_identifier, "failed", "Invalid column identifier.");
                 continue;
             }
 
-            const std::string column_name = ReadString_(column_json, "name");
-            const std::string column_type = ReadString_(column_json, "column_type");
-            const std::string multiple = ReadString_(column_json, "multiple", "0");
-            const std::string default_value = ReadString_(column_json, "default_value");
-            const bool required = ReadString_(column_json, "required", "0") == "1";
+            bool column_is_new = false;
+            const std::string column_identifier = resolver.ResolveColumn_(
+                db, column.identifier, table_identifier, column.name, column_is_new);
 
-            std::vector<TextParam> column_exists_params = { Text_(column_identifier) };
-            const bool column_exists = ScalarExists_(
-                db,
-                "SELECT `identifier` FROM `tables_columns` WHERE `identifier` = ?",
-                column_exists_params);
-
-            if(column_exists)
+            if(column_identifier.empty())
             {
-                report.Add_("column", column_identifier, column_name, table_identifier, "skipped", "Already exists.");
+                report.Add_(
+                    "column", column.identifier, column.name, table_identifier, "failed",
+                    "A free identifier could not be generated for this column.", column.identifier);
                 continue;
             }
 
-            // The physical column is skipped when it is already there: the display
-            // column is created together with the table itself.
+            if(!column_is_new)
+            {
+                report.Add_(
+                    "column", column_identifier, column.name, table_identifier, "skipped", "Already exists.",
+                    column.identifier);
+                continue;
+            }
+
+            bool physical_created = false;
             std::vector<TextParam> physical_params = {
                 Text_(database_identifier), Text_(table_identifier), Text_(column_identifier)
             };
@@ -669,42 +897,51 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
                 "WHERE `TABLE_SCHEMA` = ? AND `TABLE_NAME` = ? AND `COLUMN_NAME` = ?",
                 physical_params);
 
-            if(physical_exists)
+            if(!physical_exists)
             {
-                report.Add_("column", column_identifier, column_name, table_identifier, "skipped", "The physical column already exists.");
-                continue;
+                const bool required = column.required == "1";
+
+                std::string definition;
+                if(!BuildColumnDefinition_(column.column_type, required, column.default_value, column.multiple, definition))
+                {
+                    report.Add_(
+                        "column", column_identifier, column.name, table_identifier, "failed",
+                        "Unknown column type '" + column.column_type + "'.", column.identifier);
+                    continue;
+                }
+
+                if(!Exec_(
+                    db,
+                    "ALTER TABLE `" + database_identifier + "`.`" + table_identifier + "` ADD `" + column_identifier + "` " + definition))
+                {
+                    report.Add_(
+                        "column", column_identifier, column.name, table_identifier, "failed",
+                        "The physical column could not be created.", column.identifier);
+                    continue;
+                }
+
+                physical_created = true;
             }
 
-            std::string definition;
-            if(!BuildColumnDefinition_(column_type, required, default_value, multiple, definition))
-            {
-                report.Add_("column", column_identifier, column_name, table_identifier, "failed", "Unknown column type '" + column_type + "'.");
-                continue;
-            }
-
-            if(!Exec_(
-                db,
-                "ALTER TABLE `" + database_identifier + "`.`" + table_identifier + "` ADD `" + column_identifier + "` " + definition))
-            {
-                report.Add_("column", column_identifier, column_name, table_identifier, "failed", "The physical column could not be created.");
-                continue;
-            }
-
-            std::string position = ReadString_(column_json, "position", "1");
+            const bool required = column.required == "1";
+            std::string position = column.position;
             if(position.empty())
                 position = "1";
 
+            // link_to is resolved against the file and set in the closing pass:
+            // the target table may not exist yet, and the metadata carries a
+            // foreign key against its identifier.
             std::vector<TextParam> insert = {
                 Text_(column_identifier)
-                , Text_(column_name)
-                , Text_(column_type)
+                , Text_(column.name)
+                , Text_(column.column_type)
                 , Text_(position)
                 , Text_(required ? "1" : "0")
-                , Text_(default_value)
-                , Text_(ReadString_(column_json, "link_to"))
-                , Text_(ReadString_(column_json, "description"))
+                , Text_(column.default_value)
+                , Text_("")
+                , Text_(column.description)
                 , Text_(table_identifier)
-                , Text_(multiple)
+                , Text_(column.multiple.empty() ? "0" : column.multiple)
             };
 
             if(!ExecParams_(
@@ -714,68 +951,68 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
                 "`description`, `id_table`, `multiple`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 insert))
             {
-                Exec_(db, "ALTER TABLE `" + database_identifier + "`.`" + table_identifier + "` DROP `" + column_identifier + "`");
-                report.Add_("column", column_identifier, column_name, table_identifier, "failed", "The column metadata could not be stored.");
+                if(physical_created)
+                    Exec_(db, "ALTER TABLE `" + database_identifier + "`.`" + table_identifier + "` DROP `" + column_identifier + "`");
+
+                report.Add_(
+                    "column", column_identifier, column.name, table_identifier, "failed",
+                    "The column metadata could not be stored.", column.identifier);
                 continue;
             }
 
-            report.Add_("column", column_identifier, column_name, table_identifier, "created", "");
+            report.Add_("column", column_identifier, column.name, table_identifier, "created", "", column.identifier);
             created_columns.push_back(column_identifier);
 
             // Options of a simple-selection column live in the metadata
-            auto options_json = ReadArray_(column_json, "options");
-            if(!options_json.isNull())
+            for(const auto& option : column.options)
             {
-                for(std::size_t option_index = 0; option_index < options_json->size(); option_index++)
-                {
-                    auto option_json = AsObject_(options_json->get(option_index));
-                    if(option_json.isNull())
-                        continue;
+                std::string option_position = option.position;
+                if(option_position.empty())
+                    option_position = "1";
 
-                    std::string option_position = ReadString_(option_json, "position", "1");
-                    if(option_position.empty())
-                        option_position = "1";
+                std::vector<TextParam> option_insert = {
+                    Text_(column_identifier)
+                    , Text_(option.value)
+                    , Text_(option_position)
+                };
 
-                    std::vector<TextParam> option_insert = {
-                        Text_(column_identifier)
-                        , Text_(ReadString_(option_json, "value"))
-                        , Text_(option_position)
-                    };
-
-                    ExecParams_(
-                        db,
-                        "INSERT INTO `tables_columns_options` (`id_column`, `value`, `position`) VALUES (?, ?, ?)",
-                        option_insert);
-                }
+                ExecParams_(
+                    db,
+                    "INSERT INTO `tables_columns_options` (`id_column`, `value`, `position`) VALUES (?, ?, ?)",
+                    option_insert);
             }
         }
 
         // 6. Views and their children. They are resolved by identifier, never by
         // the autoincremental id or the position of the origin instance.
-        auto views_json = ReadArray_(table_json, "views");
-        if(views_json.isNull())
-            continue;
-
-        for(std::size_t view_index = 0; view_index < views_json->size(); view_index++)
+        for(const auto& view : table.views)
         {
-            auto view_json = AsObject_(views_json->get(view_index));
-            if(view_json.isNull())
-                continue;
-
-            const std::string view_identifier = ReadString_(view_json, "identifier");
-
-            if(!IsValidIdentifier_(view_identifier, kMaxIdentifierLength))
+            if(!IsValidIdentifier_(view.identifier, kMaxIdentifierLength))
             {
-                report.Add_("view", view_identifier, "", table_identifier, "failed", "Invalid view identifier.");
+                report.Add_("view", view.identifier, view.name, table_identifier, "failed", "Invalid view identifier.");
                 continue;
             }
 
-            const std::string view_name = ReadString_(view_json, "name", "Default");
+            std::string view_name = view.name;
+            if(view_name.empty())
+                view_name = "Default";
 
-            std::vector<TextParam> view_exists_params = { Text_(view_identifier) };
-            if(ScalarExists_(db, "SELECT `identifier` FROM `views` WHERE `identifier` = ?", view_exists_params))
+            bool view_is_new = false;
+            const std::string view_identifier =
+                resolver.ResolveView_(db, view.identifier, table_identifier, view_name, view_is_new);
+
+            if(view_identifier.empty())
             {
-                report.Add_("view", view_identifier, view_name, table_identifier, "skipped", "Already exists.");
+                report.Add_(
+                    "view", view.identifier, view_name, table_identifier, "failed",
+                    "A free identifier could not be generated for this view.");
+                continue;
+            }
+
+            if(!view_is_new)
+            {
+                report.Add_(
+                    "view", view_identifier, view_name, table_identifier, "skipped", "Already exists.", view.identifier);
             }
             else
             {
@@ -787,212 +1024,229 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
                     db,
                     "INSERT INTO `views` (`identifier`, `name`, `id_table`) VALUES (?, ?, ?)",
                     insert))
-                    report.Add_("view", view_identifier, view_name, table_identifier, "created", "");
+                    report.Add_("view", view_identifier, view_name, table_identifier, "created", "", view.identifier);
                 else
-                    report.Add_("view", view_identifier, view_name, table_identifier, "failed", "The view metadata could not be stored.");
+                    report.Add_(
+                        "view", view_identifier, view_name, table_identifier, "failed",
+                        "The view metadata could not be stored.", view.identifier);
             }
 
             // View columns: the pair (id_view, id_column) is the key
-            auto view_columns_json = ReadArray_(view_json, "columns");
-            if(!view_columns_json.isNull())
+            for(const auto& child : view.columns)
             {
-                for(std::size_t child_index = 0; child_index < view_columns_json->size(); child_index++)
-                {
-                    auto child_json = AsObject_(view_columns_json->get(child_index));
-                    if(child_json.isNull())
-                        continue;
+                std::string column_identifier = resolver.MapColumn_(child.id_column);
+                if(column_identifier.empty())
+                    column_identifier = child.id_column;
 
-                    const std::string column_identifier = ReadString_(child_json, "id_column");
+                if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
+                    continue;
 
-                    if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
-                        continue;
+                std::vector<TextParam> pair = { Text_(view_identifier), Text_(column_identifier) };
+                if(ScalarExists_(
+                    db,
+                    "SELECT `id` FROM `views_columns` WHERE `id_view` = ? AND `id_column` = ?",
+                    pair))
+                    continue;
 
-                    std::vector<TextParam> pair = { Text_(view_identifier), Text_(column_identifier) };
-                    if(ScalarExists_(
-                        db,
-                        "SELECT `id` FROM `views_columns` WHERE `id_view` = ? AND `id_column` = ?",
-                        pair))
-                        continue;
+                std::string position = child.position;
+                if(position.empty())
+                    position = "1";
 
-                    std::string position = ReadString_(child_json, "position", "1");
-                    if(position.empty())
-                        position = "1";
+                std::vector<TextParam> insert = {
+                    Text_(view_identifier)
+                    , Text_(column_identifier)
+                    , Text_(position)
+                    , Text_(child.visible)
+                };
 
-                    std::vector<TextParam> insert = {
-                        Text_(view_identifier)
-                        , Text_(column_identifier)
-                        , Text_(position)
-                        , Text_(ReadString_(child_json, "visible"))
-                    };
-
-                    ExecParams_(
-                        db,
-                        "INSERT INTO `views_columns` (`id_view`, `id_column`, `position`, `visible`) VALUES (?, ?, ?, ?)",
-                        insert);
-                }
+                ExecParams_(
+                    db,
+                    "INSERT INTO `views_columns` (`id_view`, `id_column`, `position`, `visible`) VALUES (?, ?, ?, ?)",
+                    insert);
             }
 
-            // View filters
-            auto filters_json = ReadArray_(view_json, "filters");
-            if(!filters_json.isNull())
+            // View filters: a filter is identified by its view, its column, its
+            // operator and its value, so a reimport does not duplicate it even
+            // when the identifier of the file was renamed.
+            for(const auto& child : view.filters)
             {
-                for(std::size_t child_index = 0; child_index < filters_json->size(); child_index++)
+                std::string column_identifier = resolver.MapColumn_(child.id_column);
+                if(column_identifier.empty())
+                    column_identifier = child.id_column;
+
+                if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
                 {
-                    auto child_json = AsObject_(filters_json->get(child_index));
-                    if(child_json.isNull())
-                        continue;
-
-                    std::string filter_identifier = ReadString_(child_json, "identifier");
-
-                    if(!IsValidIdentifier_(filter_identifier, kMaxIdentifierLength))
-                        filter_identifier = StructBX::Tools::RandomGenerator().GenerateAlphanumericID_(kMaxIdentifierLength);
-
-                    std::vector<TextParam> filter_exists = { Text_(filter_identifier) };
-                    if(ScalarExists_(db, "SELECT `identifier` FROM `views_filters` WHERE `identifier` = ?", filter_exists))
-                    {
-                        report.Add_("filter", filter_identifier, "", view_identifier, "skipped", "Already exists.");
-                        continue;
-                    }
-
-                    const std::string column_identifier = ReadString_(child_json, "id_column");
-                    if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
-                    {
-                        report.Add_("filter", filter_identifier, "", view_identifier, "failed", "Invalid column identifier.");
-                        continue;
-                    }
-
-                    std::vector<TextParam> insert = {
-                        Text_(filter_identifier)
-                        , Text_(view_identifier)
-                        , Text_(column_identifier)
-                        , Text_(ReadString_(child_json, "op", "="))
-                        , Text_(ReadString_(child_json, "value"))
-                        , Text_(ReadString_(child_json, "position"))
-                        , Text_(ReadString_(child_json, "is_active", "0"))
-                    };
-
-                    if(ExecParams_(
-                        db,
-                        "INSERT INTO `views_filters` (`identifier`, `id_view`, `id_column`, `op`, `value`, `position`, `is_active`) "
-                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                        insert))
-                        report.Add_("filter", filter_identifier, "", view_identifier, "created", "");
-                    else
-                        report.Add_("filter", filter_identifier, "", view_identifier, "failed", "The filter metadata could not be stored.");
+                    report.Add_("filter", child.identifier, "", view_identifier, "failed", "Invalid column identifier.");
+                    continue;
                 }
+
+                std::vector<TextParam> filter_key = {
+                    Text_(view_identifier), Text_(column_identifier), Text_(child.op), Text_(child.value)
+                };
+                if(ScalarExists_(
+                    db,
+                    "SELECT `identifier` FROM `views_filters` "
+                    "WHERE `id_view` = ? AND `id_column` = ? AND `op` = ? AND (`value` = ? OR (`value` IS NULL AND ? IS NULL))",
+                    filter_key))
+                    continue;
+
+                const std::string filter_identifier =
+                    resolver.Reserve_(db, child.identifier, "views_filters");
+                if(filter_identifier.empty())
+                {
+                    report.Add_(
+                        "filter", child.identifier, "", view_identifier, "failed",
+                        "A free identifier could not be generated for this filter.");
+                    continue;
+                }
+
+                std::vector<TextParam> insert = {
+                    Text_(filter_identifier)
+                    , Text_(view_identifier)
+                    , Text_(column_identifier)
+                    , Text_(child.op)
+                    , Text_(child.value)
+                    , Text_(child.position)
+                    , Text_(child.is_active)
+                };
+
+                if(ExecParams_(
+                    db,
+                    "INSERT INTO `views_filters` (`identifier`, `id_view`, `id_column`, `op`, `value`, `position`, `is_active`) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    insert))
+                    report.Add_(
+                        "filter", filter_identifier, "", view_identifier, "created", "", child.identifier);
+                else
+                    report.Add_(
+                        "filter", filter_identifier, "", view_identifier, "failed",
+                        "The filter metadata could not be stored.", child.identifier);
             }
 
-            // View sorts
-            auto sorts_json = ReadArray_(view_json, "sorts");
-            if(!sorts_json.isNull())
+            // View sorts: the key is the view and the column it orders by.
+            for(const auto& child : view.sorts)
             {
-                for(std::size_t child_index = 0; child_index < sorts_json->size(); child_index++)
+                std::string column_identifier = resolver.MapColumn_(child.id_column);
+                if(column_identifier.empty())
+                    column_identifier = child.id_column;
+
+                if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
                 {
-                    auto child_json = AsObject_(sorts_json->get(child_index));
-                    if(child_json.isNull())
-                        continue;
-
-                    std::string sort_identifier = ReadString_(child_json, "identifier");
-
-                    if(!IsValidIdentifier_(sort_identifier, kMaxIdentifierLength))
-                        sort_identifier = StructBX::Tools::RandomGenerator().GenerateAlphanumericID_(kMaxIdentifierLength);
-
-                    std::vector<TextParam> sort_exists = { Text_(sort_identifier) };
-                    if(ScalarExists_(db, "SELECT `identifier` FROM `views_sorts` WHERE `identifier` = ?", sort_exists))
-                    {
-                        report.Add_("sort", sort_identifier, "", view_identifier, "skipped", "Already exists.");
-                        continue;
-                    }
-
-                    const std::string column_identifier = ReadString_(child_json, "id_column");
-                    if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
-                    {
-                        report.Add_("sort", sort_identifier, "", view_identifier, "failed", "Invalid column identifier.");
-                        continue;
-                    }
-
-                    std::vector<TextParam> insert = {
-                        Text_(sort_identifier)
-                        , Text_(view_identifier)
-                        , Text_(column_identifier)
-                        , Text_(ReadString_(child_json, "sort", "ASC"))
-                        , Text_(ReadString_(child_json, "position", "1"))
-                        , Text_(ReadString_(child_json, "is_active", "0"))
-                    };
-
-                    if(ExecParams_(
-                        db,
-                        "INSERT INTO `views_sorts` (`identifier`, `id_view`, `id_column`, `sort`, `position`, `is_active`) "
-                        "VALUES (?, ?, ?, ?, ?, ?)",
-                        insert))
-                        report.Add_("sort", sort_identifier, "", view_identifier, "created", "");
-                    else
-                        report.Add_("sort", sort_identifier, "", view_identifier, "failed", "The sort metadata could not be stored.");
+                    report.Add_("sort", child.identifier, "", view_identifier, "failed", "Invalid column identifier.");
+                    continue;
                 }
+
+                std::vector<TextParam> sort_key = { Text_(view_identifier), Text_(column_identifier) };
+                if(ScalarExists_(
+                    db,
+                    "SELECT `identifier` FROM `views_sorts` WHERE `id_view` = ? AND `id_column` = ?",
+                    sort_key))
+                    continue;
+
+                const std::string sort_identifier = resolver.Reserve_(db, child.identifier, "views_sorts");
+                if(sort_identifier.empty())
+                {
+                    report.Add_(
+                        "sort", child.identifier, "", view_identifier, "failed",
+                        "A free identifier could not be generated for this sort.");
+                    continue;
+                }
+
+                std::vector<TextParam> insert = {
+                    Text_(sort_identifier)
+                    , Text_(view_identifier)
+                    , Text_(column_identifier)
+                    , Text_(child.sort)
+                    , Text_(child.position)
+                    , Text_(child.is_active)
+                };
+
+                if(ExecParams_(
+                    db,
+                    "INSERT INTO `views_sorts` (`identifier`, `id_view`, `id_column`, `sort`, `position`, `is_active`) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    insert))
+                    report.Add_("sort", sort_identifier, "", view_identifier, "created", "", child.identifier);
+                else
+                    report.Add_(
+                        "sort", sort_identifier, "", view_identifier, "failed",
+                        "The sort metadata could not be stored.", child.identifier);
             }
         }
     }
 
-    // 5. Closing pass: the references between tables. A foreign key can only be
+    // 7. Closing pass: the references between objects. A foreign key can only be
     // added once its target exists, and the drag order of a graph is arbitrary,
     // so nothing here depends on the order of the file.
-    for(std::size_t table_index = 0; tables_json->size() > table_index; table_index++)
+    for(const auto& table : document.tables)
     {
-        auto table_json = AsObject_(tables_json->get(table_index));
-        if(table_json.isNull())
+        const std::string table_identifier = resolver.MapTable_(table.identifier);
+        if(table_identifier.empty())
             continue;
 
-        const std::string table_identifier = ReadString_(table_json, "identifier");
-        if(!IsValidIdentifier_(table_identifier, kMaxIdentifierLength))
-            continue;
+        const bool table_created =
+            std::find(created_tables.begin(), created_tables.end(), table_identifier) != created_tables.end();
 
-        // A table that was already there keeps its own display column and view.
-        if(std::find(created_tables.begin(), created_tables.end(), table_identifier) == created_tables.end())
-            continue;
-
-        const std::string display_column = ReadString_(table_json, "id_column_display");
-        if(IsValidIdentifier_(display_column, kMaxIdentifierLength) && !display_column.empty())
+        if(table_created)
         {
-            std::vector<TextParam> assign = {
-                Text_(display_column), Text_(table_identifier)
-            };
-            ExecParams_(
-                db,
-                "UPDATE `tables` SET `id_column_display` = ? WHERE `identifier` = ? AND (`id_column_display` IS NULL OR `id_column_display` = '')",
-                assign);
+            const std::string display_column = resolver.MapColumn_(table.id_column_display);
+            if(!display_column.empty() && IsValidIdentifier_(display_column, kMaxIdentifierLength))
+            {
+                std::vector<TextParam> assign = { Text_(display_column), Text_(table_identifier) };
+                ExecParams_(
+                    db,
+                    "UPDATE `tables` SET `id_column_display` = ? WHERE `identifier` = ? "
+                    "AND (`id_column_display` IS NULL OR `id_column_display` = '')",
+                    assign);
+            }
+
+            const std::string default_view = resolver.MapView_(table.id_view_default);
+            if(!default_view.empty() && IsValidIdentifier_(default_view, kMaxIdentifierLength))
+            {
+                std::vector<TextParam> assign = { Text_(default_view), Text_(table_identifier) };
+                ExecParams_(
+                    db,
+                    "UPDATE `tables` SET `id_view_default` = ? WHERE `identifier` = ? "
+                    "AND (`id_view_default` IS NULL OR `id_view_default` = '')",
+                    assign);
+            }
         }
 
-        const std::string default_view = ReadString_(table_json, "id_view_default");
-        if(IsValidIdentifier_(default_view, kMaxIdentifierLength) && !default_view.empty())
+        for(const auto& column : table.columns)
         {
-            std::vector<TextParam> assign = {
-                Text_(default_view), Text_(table_identifier)
-            };
-            ExecParams_(
-                db,
-                "UPDATE `tables` SET `id_view_default` = ? WHERE `identifier` = ? AND (`id_view_default` IS NULL OR `id_view_default` = '')",
-                assign);
-        }
-
-        // The link_to column is a real foreign key against the identifier of the
-        // target table, so it is added only when the constraint does not exist.
-        auto columns_json = ReadArray_(table_json, "columns");
-        if(columns_json.isNull())
-            continue;
-
-        for(std::size_t column_index = 0; columns_json->size() > column_index; column_index++)
-        {
-            auto column_json = AsObject_(columns_json->get(column_index));
-            if(column_json.isNull())
+            const std::string column_identifier = resolver.MapColumn_(column.identifier);
+            if(column_identifier.empty())
                 continue;
 
-            const std::string column_identifier = ReadString_(column_json, "identifier");
-            const std::string link_to = ReadString_(column_json, "link_to");
+            // Only the columns created by this import get their reference and
+            // their constraint: a column that was already there keeps its own.
+            if(std::find(created_columns.begin(), created_columns.end(), column_identifier) == created_columns.end())
+                continue;
 
-            if(!IsValidIdentifier_(column_identifier, kMaxIdentifierLength))
+            if(!IsValidIdentifier_(column.link_to, kMaxIdentifierLength))
                 continue;
-            if(!IsValidIdentifier_(link_to, kMaxIdentifierLength))
-                continue;
+
+            // A reference to a table of the file follows the rename; a reference to
+            // anything else (the users table, a table of another database) is kept
+            // as it is, and dropped with an entry in the report when it is missing.
+            std::string link_to = resolver.MapTable_(column.link_to);
+            if(link_to.empty())
+            {
+                std::vector<TextParam> target_exists = { Text_(column.link_to) };
+                if(!ScalarExists_(db, "SELECT `identifier` FROM `tables` WHERE `identifier` = ?", target_exists))
+                {
+                    report.Add_(
+                        "column", column_identifier, column.name, table_identifier, "skipped",
+                        "The table '" + column.link_to + "' does not exist, so the reference was not created.",
+                        column.identifier);
+                    continue;
+                }
+
+                link_to = column.link_to;
+            }
+
+            std::vector<TextParam> assign = { Text_(link_to), Text_(column_identifier) };
+            ExecParams_(db, "UPDATE `tables_columns` SET `link_to` = ? WHERE `identifier` = ?", assign);
 
             std::vector<TextParam> key_params = {
                 Text_(database_identifier), Text_(table_identifier), Text_(column_identifier)
@@ -1014,7 +1268,7 @@ bool SchemaImporter::Import_(const std::string& json_payload, Schema::ImportRepo
         }
     }
 
-    // 7. The importer grants itself full permissions over the tables it created:
+    // 8. The importer grants itself full permissions over the tables it created:
     // without them the imported tables stay invisible to every user.
     for(const auto& table_identifier : created_tables)
     {
