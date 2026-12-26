@@ -1919,6 +1919,21 @@ export const uiTexts = {
     "settings.new_user": { en: "New user", es: "Nuevo usuario" },
     "settings.new_group": { en: "New group", es: "Nuevo grupo" },
 
+    // Settings: section tabs and database cards
+    "settings.tab_general": { en: "General", es: "General" },
+    "settings.tab_password": { en: "Password", es: "Contraseña" },
+    "settings.tab_api_key": { en: "API Key", es: "API Key" },
+    "settings.tab_name": { en: "Name", es: "Nombre" },
+    "settings.tab_logo": { en: "Logo", es: "Logo" },
+    "settings.tab_users": { en: "Users", es: "Usuarios" },
+    "settings.databases_empty": { en: "You do not have access to any database yet.", es: "Todavía no tienes acceso a ninguna base de datos." },
+    "settings.database_settings": { en: "Database settings", es: "Configuración de la base de datos" },
+    "settings.database_settings_hint": { en: "Name, description and status of this database.", es: "Nombre, descripción y estado de esta base de datos." },
+    "settings.back_to_databases": { en: "Back to databases", es: "Volver a las bases de datos" },
+    "settings.activate": { en: "Activate", es: "Activar" },
+    "settings.modal_activate_db": { en: "Activate database", es: "Activar base de datos" },
+    "settings.confirm_activate_db": { en: "Activate <strong class=\"database-name\"></strong>? The application opens this database and reloads the view.", es: "¿Activar <strong class=\"database-name\"></strong>? La aplicación abre esta base de datos y recarga la vista." },
+
     // Settings: group permission matrix
     "settings.permissions_column": { en: "Permissions", es: "Permisos" },
     "settings.actions": { en: "Actions", es: "Acciones" },

@@ -317,13 +317,109 @@
    Panels already sit on the modal surface, so they only contribute the
    head/body rhythm: a second box would nest two borders and two paddings.
    Only one panel is visible at a time; the hiding rule lives in styles.css
-   (`.app-tab-panel:not(.is-active)`, two classes, so it beats .app-card). */
+   (`.app-tab-panel:not(.is-active)`, two classes, so it beats .app-card).
+   Scoped to the modal on purpose: on a page the panel is a plain card and
+   keeps its own surface. */
 
-.app-tab-panel.app-card
+.modal-content .app-tab-panel.app-card
 {
     gap: var(--space-4);
     padding: 0;
     background: none;
     border: 0;
     border-radius: 0;
+}
+
+/* ── Tab strip on a page section ───────────────────────────────────────────
+   The strip is a direct child of the container that owns the panels: that is
+   the scope core/tabs.js resolves. Panels are cards, so the separation comes
+   from a grid gap instead of `.app-card + .app-card`, which stops matching
+   while the previous panel is display:none. */
+
+.app-tabs-panels
+{
+    display: grid;
+    gap: var(--space-4);
+}
+
+.app-tabs-panels > .app-card + .app-card
+{
+    margin-top: 0;
+}
+
+/* ── Database cards ───────────────────────────────────────────────────────
+   Same shape as the permissions matrix body: a responsive grid of flat
+   boxes. The whole box opens the detail; "Activate" is the only button. */
+
+.database-cards
+{
+    display: grid;
+    gap: var(--space-3);
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+}
+
+.database-card
+{
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-width: 0;
+    padding: var(--space-4);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: var(--transition-fast);
+}
+
+.database-card:hover
+{
+    border-color: var(--border-strong);
+}
+
+.database-card.is-active
+{
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.database-card__head
+{
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+}
+
+.database-card__name
+{
+    font-size: var(--text-md);
+    font-weight: var(--weight-bold);
+    color: var(--text-primary);
+    overflow-wrap: anywhere;
+}
+
+.database-card__description
+{
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+}
+
+.database-card__meta
+{
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    font-size: var(--text-2xs);
+    color: var(--text-muted);
+}
+
+.database-card__actions
+{
+    display: flex;
+    justify-content: flex-end;
+    margin-top: auto;
+    padding-top: var(--space-2);
 }

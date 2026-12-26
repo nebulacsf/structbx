@@ -22,6 +22,7 @@ import { MenuManager } from '../core/menu.js';
 import * as dom from '../core/dom.js';
 import { showModal, hideModal } from '../core/modal.js';
 import { initShell } from '../core/shell.js';
+import { Tabs } from '../core/tabs.js';
 import { initInlineEdit, commitInlineEdit, setInlineValue } from '../core/inline_edit.js';
 import { GroupsPermissions, comparePermissions_, endpointTitle_ } from './groups_permissions.js';
 import { RESOURCE_STATE_OPTIONS, ResourceState, normalizeResourceState, stateLabel, stateLabelKey, stateBadgeClass } from '../constants/resource_states.js';
@@ -63,7 +64,7 @@ export class SettingsController extends BaseController{
             databases: {
                 read: new Notification('WARNING', 5000, '#component_databases_read .notifications'),
                 add: new Notification('WARNING', 5000, '#component_databases_add .notifications'),
-                modify: new Notification('WARNING', 5000, '#component_databases_modify .notifications'),
+                modify: new Notification('WARNING', 5000, '#component_databases_detail_general .notifications'),
                 delete: new Notification('WARNING', 5000, '#component_databases_delete .notifications')
             },
             databasesUsers: {
@@ -94,7 +95,7 @@ export class SettingsController extends BaseController{
                 ,window.structbxI18n ? window.structbxI18n.t(option.labelKey) : option.label
             ))
         );
-        this.options_database_state.Build_('#component_databases_modify select[name="state"]');
+        this.options_database_state.Build_('#component_databases_detail_general select[name="state"]');
 
     }
 
@@ -131,6 +132,24 @@ export class SettingsController extends BaseController{
 
     bindEvents(){
         super.bindEvents();
+
+        // ---- SECTION TABS ----
+        // One switcher per section plus the one of the database detail. The
+        // strip is a direct child of the container that owns the panels, which
+        // is the scope core/tabs.js resolves.
+        this.tabs_databases = new Tabs('#component_databases_tabs');
+        this.tabs_database_detail = new Tabs('#component_databases_detail_tabs');
+        this.tabs_my_account = new Tabs('#component_my_account_tabs');
+        this.tabs_instance = new Tabs('#component_instance_tabs');
+
+        // Archived tables belong to the current database, so they are read
+        // when their tab becomes visible. Archived databases live in the main
+        // panel next to the database grid and are read with the listing.
+        dom.on(dom.qs('#component_databases_tabs'), 'app-tabs:change', (e) => {
+            const id = e.detail ? e.detail.id : null;
+            if (id === 'archived_tables')
+                this.readArchivedTables();
+        });
 
         // ---- INSTANCE ----
         dom.bind(document, 'submit', '#component_instance_name_read form', (e) => {
@@ -275,9 +294,22 @@ export class SettingsController extends BaseController{
             showModal('#component_databases_add');
         });
         dom.bind(document, 'submit', '#component_databases_add form', e => this.addDatabase(e));
-        dom.bind(document, 'click', '#component_databases_read table tbody tr', e => {
+        // One delegated listener on the grid: "Activate" must not also open the
+        // detail, so the branch is resolved before anything else.
+        dom.bind(document, 'click', '#component_databases_read .database-cards .database-card', e => {
+            const button = e.target instanceof Element ? e.target.closest('.database-activate') : null;
+            if (button) {
+                e.preventDefault();
+                this.preActivateDatabase(button.getAttribute('database-identifier'));
+                return;
+            }
             e.preventDefault();
-            this.showDatabaseUsers(e);
+            this.openDatabaseDetail(e.delegateTarget);
+        });
+        dom.bind(document, 'submit', '#component_databases_activate form', e => this.activateDatabase(e));
+        dom.bind(document, 'click', '#component_databases_detail .db-detail__back', e => {
+            e.preventDefault();
+            this.closeDatabaseDetail();
         });
         dom.bind(document, 'click', '#component_databases_users_read .add', (e) => {
             e.preventDefault();
@@ -289,11 +321,11 @@ export class SettingsController extends BaseController{
             this.preDeleteDatabaseUser(e);
         });
         dom.bind(document, 'submit', '#component_databases_users_delete form', e => this.deleteDatabaseUser(e));
-        dom.bind(document, 'click', '#component_databases_modify .delete', (e) => {
+        dom.bind(document, 'click', '#component_databases_detail_general .delete', (e) => {
             e.preventDefault();
             this.preDeleteDatabase();
         });
-        dom.bind(document, 'submit', '#component_databases_modify form', e => this.modifyDatabase(e));
+        dom.bind(document, 'submit', '#component_databases_detail_general form', e => this.modifyDatabase(e));
         dom.bind(document, 'submit', '#component_databases_delete form', e => this.deleteDatabase(e));
         dom.bind(document, 'input', '#component_databases_delete input[name="confirm_name"]', function(e) {
             const expected = dom.qs('#component_databases_delete .database-name')?.textContent;
@@ -310,7 +342,7 @@ export class SettingsController extends BaseController{
             e.preventDefault();
             this.restoreArchivedTable(e.delegateTarget.getAttribute('table-identifier'));
         });
-        dom.bind(document, 'click', '#component_databases_archived .archived-database-restore', e => {
+        dom.bind(document, 'click', '#component_databases_archived_databases .archived-database-restore', e => {
             e.preventDefault();
             this.restoreArchivedDatabase(e.delegateTarget.getAttribute('database-identifier'));
         });
@@ -1086,38 +1118,203 @@ export class SettingsController extends BaseController{
         this.database.read().then(response => {
             wait.Off_();
             dom.empty('#component_databases_read .notifications');
-            dom.empty('#component_databases_read table tbody');
+            dom.empty('#component_databases_read .database-cards');
+            dom.addClass('#component_databases_read .databases_empty', 'd-none');
 
             const result = new ResponseManager(response, '#component_databases_read .notifications', 'target.databases_read');
 
-            // The archived section is read even when no database is listed above:
-            // a user whose databases are all archived would otherwise never see
-            // the only screen that can bring them back.
+            // The archived sections are read even when no database is listed
+            // above: a user whose databases are all archived would otherwise
+            // never see the only screen that can bring them back.
             this.readArchivedResources();
 
             if(!result.Verify_())
                 return;
 
             if(response.body.data.length < 1) {
-                new Notification('SUCCESS', 0, '#component_databases_read .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                dom.removeClass('#component_databases_read .databases_empty', 'd-none');
                 return;
             }
 
             // The export selector offers the same databases this instance lists.
             this.buildSchemaDatabaseSelector(response.body.data);
+            this.renderDatabaseCards_(response.body.data);
+        });
+    }
 
-            new UIElementsCreator('#component_databases_read table tbody', response.body.data).Build_(row => {
-                const state = normalizeResourceState(row.state);
-                const elements = [
-                    `<th scope="row">${row.name}</th>`,
-                    `<td scope="row"><span class="badge ${stateBadgeClass(state)}" data-i18n="${stateLabelKey(state)}">${stateLabel(state)}</span></td>`,
-                    `<td scope="row">${row.size} MB</td>`,
-                    `<td scope="row">${row.directory_size} MB</td>`,
-                    `<td scope="row">${row.description}</td>`,
-                    `<td scope="row">${row.created_at ? Tools.formatDateTime(row.created_at) : ''}</td>`
-                ];
-                return new UIElementsPackage(`<tr database-identifier="${row.identifier}" database-name="${row.name}" database-description="${row.description ?? ''}" database-state="${state}"></tr>`, elements).Pack_();
-            });
+    // Cards are built node by node instead of interpolating a string template:
+    // the name and the description are user input and would otherwise land
+    // unescaped inside HTML attributes.
+    renderDatabaseCards_(rows) {
+        const container = dom.qs('#component_databases_read .database-cards');
+        if (!container)
+            return;
+
+        const t = (key, fallback) => window.structbxI18n ? window.structbxI18n.t(key) : fallback;
+        const active_identifier = this.currentDatabaseFullData?.identifier;
+
+        for (const row of rows) {
+            const state = normalizeResourceState(row.state);
+            const card = document.createElement('article');
+            card.className = 'database-card';
+            card.dataset.databaseIdentifier = row.identifier;
+            card.dataset.databaseName = row.name ?? '';
+            card.dataset.databaseDescription = row.description ?? '';
+            card.dataset.databaseState = state;
+
+            if (active_identifier && active_identifier === row.identifier)
+                card.classList.add('is-active');
+
+            const head = document.createElement('div');
+            head.className = 'database-card__head';
+
+            const name = document.createElement('h3');
+            name.className = 'database-card__name';
+            name.textContent = row.name ?? '';
+            head.appendChild(name);
+
+            const badge = document.createElement('span');
+            badge.className = `badge ${stateBadgeClass(state)}`;
+            badge.dataset.i18n = stateLabelKey(state);
+            badge.textContent = stateLabel(state);
+            head.appendChild(badge);
+            card.appendChild(head);
+
+            if (row.description) {
+                const description = document.createElement('p');
+                description.className = 'database-card__description';
+                description.textContent = row.description;
+                card.appendChild(description);
+            }
+
+            const meta = document.createElement('div');
+            meta.className = 'database-card__meta';
+            const created = row.created_at ? Tools.formatDateTime(row.created_at) : '';
+            for (const text of [`${row.size ?? 0} MB`, `${row.directory_size ?? 0} MB`, created]) {
+                if (!text)
+                    continue;
+                const item = document.createElement('span');
+                item.textContent = text;
+                meta.appendChild(item);
+            }
+            card.appendChild(meta);
+
+            const actions = document.createElement('div');
+            actions.className = 'database-card__actions';
+            const activate = document.createElement('button');
+            activate.type = 'button';
+            activate.className = 'btn btn-sm btn-primary database-activate';
+            activate.dataset.databaseIdentifier = row.identifier;
+            activate.title = t('settings.activate', 'Activate');
+            activate.textContent = t('settings.activate', 'Activate');
+            actions.appendChild(activate);
+            card.appendChild(actions);
+
+            container.appendChild(card);
+        }
+    }
+
+    // Hook of BaseController.readDatabasesSelector(): the selector resolves the
+    // current database after the listing of settings may have arrived, so the
+    // active card is marked here instead of racing the order of both reads.
+    onDatabaseInfoLoaded() {
+        this.paintActiveDatabase_();
+    }
+
+    paintActiveDatabase_() {
+        const active_identifier = this.currentDatabaseFullData?.identifier;
+        for (const card of dom.qsa('#component_databases_read .database-card'))
+            card.classList.toggle('is-active', !!active_identifier && card.dataset.databaseIdentifier === active_identifier);
+    }
+
+    // --------------------------------------------------
+    // DATABASE DETAIL
+    // --------------------------------------------------
+    openDatabaseDetail(card) {
+        const identifier = card?.dataset.databaseIdentifier;
+        const name = card?.dataset.databaseName ?? '';
+        const description = card?.dataset.databaseDescription ?? '';
+        const state = normalizeResourceState(card?.dataset.databaseState);
+
+        if (!identifier) {
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
+            return;
+        }
+
+        this.currentDatabaseIdentifier = identifier;
+        this.currentDatabaseName = name;
+        this.currentDatabaseDescription = description;
+        this.currentDatabaseState = state;
+
+        const detail_name = dom.qs('#component_databases_detail .database-name');
+        if (detail_name)
+            detail_name.textContent = name;
+
+        dom.value('#component_databases_detail_general input[name="identifier"]', identifier);
+        dom.value('#component_databases_detail_general input[name="name"]', name);
+        dom.value('#component_databases_detail_general textarea[name="description"]', description);
+        dom.value('#component_databases_detail_general select[name="state"]', state);
+        dom.empty('#component_databases_detail_general .notifications');
+
+        const users_name = dom.qs('#component_databases_users_read .database-name');
+        if (users_name)
+            users_name.textContent = name;
+
+        dom.addClass('#component_databases_list', 'd-none');
+        dom.removeClass('#component_databases_detail', 'd-none');
+
+        if (this.tabs_database_detail)
+            this.tabs_database_detail.select_('general');
+
+        this.readDatabaseUsers();
+    }
+
+    closeDatabaseDetail() {
+        dom.addClass('#component_databases_detail', 'd-none');
+        dom.removeClass('#component_databases_list', 'd-none');
+        this.currentDatabaseIdentifier = null;
+        this.currentDatabaseName = null;
+        this.currentDatabaseDescription = null;
+    }
+
+    // --------------------------------------------------
+    // DATABASE ACTIVATION
+    // --------------------------------------------------
+    preActivateDatabase(identifier) {
+        if (!identifier) {
+            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
+            return;
+        }
+
+        const card = dom.qs(`#component_databases_read .database-card[data-database-identifier="${identifier}"]`);
+        const name = card?.dataset.databaseName ?? '';
+
+        dom.value('#component_databases_activate input[name="identifier"]', identifier);
+        const label = dom.qs('#component_databases_activate .database-name');
+        if (label)
+            label.textContent = name;
+        dom.empty('#component_databases_activate .notifications');
+        showModal('#component_databases_activate');
+    }
+
+    // Local on purpose: BaseController.changeCurrentDatabase() reports the
+    // error with an empty selector, which would surface it outside the modal.
+    activateDatabase(e) {
+        e.preventDefault();
+
+        const identifier = dom.value('#component_databases_activate input[name="identifier"]');
+        const wait = new ElementState('#component_databases_activate button[type="submit"]', true, 'button', new WaitAnimation().for_button);
+
+        this.database.change(identifier).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, '#component_databases_activate .notifications', 'target.databases_change');
+            if (!result.Verify_())
+                return;
+
+            hideModal('#component_databases_activate');
+            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
+            location.href = "/";
         });
     }
 
@@ -1347,7 +1544,7 @@ export class SettingsController extends BaseController{
     }
 
     readArchivedDatabases(){
-        const container = '#component_databases_archived';
+        const container = '#component_databases_archived_databases';
         const notifications = `${container} .archived-databases-notifications`;
         const wait = new ElementState(notifications, false, 'block', new WaitAnimation().for_block);
 
@@ -1434,9 +1631,9 @@ export class SettingsController extends BaseController{
         if(!identifier)
             return;
 
-        const notifications = '#component_databases_archived .archived-databases-notifications';
+        const notifications = '#component_databases_archived_databases .archived-databases-notifications';
         const button = dom.qs(`.archived-database-restore[database-identifier="${identifier}"]`);
-        const row = dom.qs(`#component_databases_archived table.archived-databases tbody tr[database-identifier="${identifier}"]`);
+        const row = dom.qs(`#component_databases_archived_databases table.archived-databases tbody tr[database-identifier="${identifier}"]`);
         const name = row?.getAttribute('database-name') || '';
         const description = row?.getAttribute('database-description') || '';
 
@@ -1487,43 +1684,45 @@ export class SettingsController extends BaseController{
     modifyDatabase(e) {
         e.preventDefault();
 
-        const wait = new ElementState('#component_databases_modify form button[type=submit]', true, 'button', new WaitAnimation().for_button);
+        const wait = new ElementState('#component_databases_detail_general form button[type=submit]', true, 'button', new WaitAnimation().for_button);
 
         const check = new FormChecker(e.target).Check_();
         if(!check) {
-            dom.empty('#component_databases_modify .notifications');
+            dom.empty('#component_databases_detail_general .notifications');
             wait.Off_();
-            new Notification('WARNING', 5000, '#component_databases_modify .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
+            new Notification('WARNING', 5000, '#component_databases_detail_general .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('login.invalid_fields') : 'There are invalid fields.');
             return;
         }
 
-        const identifier = dom.value('#component_databases_modify input[name="identifier"]');
-        const name = dom.value('#component_databases_modify input[name="name"]');
-        const description = dom.value('#component_databases_modify textarea[name="description"]');
-        const state = normalizeResourceState(dom.value('#component_databases_modify select[name="state"]'));
+        const identifier = dom.value('#component_databases_detail_general input[name="identifier"]');
+        const name = dom.value('#component_databases_detail_general input[name="name"]');
+        const description = dom.value('#component_databases_detail_general textarea[name="description"]');
+        const state = normalizeResourceState(dom.value('#component_databases_detail_general select[name="state"]'));
 
         this.database.modify(identifier, name, description, state).then(response => {
             wait.Off_();
 
-            const result = new ResponseManager(response, '#component_databases_modify .notifications', 'target.databases_modify');
+            const result = new ResponseManager(response, '#component_databases_detail_general .notifications', 'target.databases_modify');
             if(!result.Verify_())
                 return;
 
             this.currentDatabaseName = name;
             this.currentDatabaseDescription = description;
             this.currentDatabaseState = state;
+            const detail_name = dom.qs('#component_databases_detail .database-name');
+            if (detail_name)
+                detail_name.textContent = name;
             const users_name = dom.qs('#component_databases_users_read .database-name');
             if (users_name)
                 users_name.textContent = name;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_modified') : 'Database modified successfully.');
-            hideModal('#component_databases_modify');
             this.readDatabases();
         });
     }
 
     preDeleteDatabase() {
-        const identifier = dom.value('#component_databases_modify input[name="identifier"]');
-        const name = dom.qs('#component_databases_modify .database-name')?.textContent;
+        const identifier = dom.value('#component_databases_detail_general input[name="identifier"]');
+        const name = dom.qs('#component_databases_detail .database-name')?.textContent;
         if (!identifier || !name) {
             new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
             return;
@@ -1563,11 +1762,7 @@ export class SettingsController extends BaseController{
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_deleted') : 'Database deleted.');
             hideModal('#component_databases_delete');
-            hideModal('#component_databases_modify');
-            dom.addClass('#component_databases_users_read', 'd-none');
-            this.currentDatabaseIdentifier = null;
-            this.currentDatabaseName = null;
-            this.currentDatabaseDescription = null;
+            this.closeDatabaseDetail();
 
             const currentDbId = this.currentDatabaseFullData?.identifier;
             if (currentDbId && identifier === currentDbId) {
@@ -1587,39 +1782,6 @@ export class SettingsController extends BaseController{
     // --------------------------------------------------
     // DATABASE USERS
     // --------------------------------------------------
-    showDatabaseUsers(e){
-        const identifier = e.delegateTarget.getAttribute('database-identifier');
-        const name = e.delegateTarget.getAttribute('database-name');
-        // The description travels as a row attribute, not as a column index:
-        // the listing stays free to reorder or drop columns.
-        const description = e.delegateTarget.getAttribute('database-description') ?? '';
-        // The status travels as a row attribute too, so the modal always opens
-        // with the state the listing is showing.
-        const state = normalizeResourceState(e.delegateTarget.getAttribute('database-state'));
-        if (!identifier) {
-            new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_identifier_not_found') : 'Database identifier not found.');
-            return;
-        }
-        this.currentDatabaseIdentifier = identifier;
-        this.currentDatabaseName = name;
-        this.currentDatabaseDescription = description;
-        this.currentDatabaseState = state;
-        const modify_name = dom.qs('#component_databases_modify .database-name');
-        if (modify_name)
-            modify_name.textContent = name;
-        dom.value('#component_databases_modify input[name="identifier"]', identifier);
-        dom.value('#component_databases_modify input[name="name"]', name);
-        dom.value('#component_databases_modify textarea[name="description"]', description);
-        dom.value('#component_databases_modify select[name="state"]', state);
-        dom.empty('#component_databases_modify .notifications');
-        const users_name = dom.qs('#component_databases_users_read .database-name');
-        if (users_name)
-            users_name.textContent = name;
-        dom.removeClass('#component_databases_users_read', 'd-none');
-        showModal('#component_databases_modify');
-        this.readDatabaseUsers();
-    }
-
     readDatabaseUsers(){
         const wait = new ElementState('#component_databases_users_read .notifications', false, 'block', new WaitAnimation().for_block);
         this.databaseUser.read(this.currentDatabaseIdentifier).then(response => {

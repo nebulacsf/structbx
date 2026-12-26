@@ -44,6 +44,10 @@ export class Tabs
 
     onKeyDown_(event)
     {
+        // A tab removed from the DOM (permission filtering) stays in the
+        // collection: it must never receive focus.
+        this.tabs = this.tabs.filter(tab => tab.isConnected);
+
         const current = this.tabs.indexOf(event.delegateTarget);
         if (current < 0)
             return;
@@ -76,6 +80,8 @@ export class Tabs
     // select_(index) or select_(panel_key)
     select_(target)
     {
+        this.tabs = this.tabs.filter(tab => tab.isConnected);
+
         if (this.tabs.length === 0)
             return;
 
@@ -112,6 +118,7 @@ export class Tabs
         if (!key)
             return [];
 
-        return dom.qsa(`[data-tab-panel="${key}"]`, this.scope);
+        return dom.qsa(`[data-tab-panel="${key}"]`, this.scope)
+            .filter(panel => panel.isConnected);
     }
 }

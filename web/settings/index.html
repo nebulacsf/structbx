@@ -167,9 +167,32 @@
                                     </ol>
                                 </div>
 
+                                <!-- Databases: tabs -->
+                                <div id="component_databases_tabs" class="app-tabs" role="tablist"
+                                     aria-label="Databases" data-i18n-aria-label="settings.menu_databases">
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="databases"
+                                            id="component_databases_tab_databases" aria-controls="component_databases_read"
+                                            aria-selected="true">
+                                        <span data-i18n="settings.menu_databases">Databases</span>
+                                    </button>
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="archived_tables"
+                                            id="component_databases_tab_archived_tables" aria-controls="component_databases_archived"
+                                            aria-selected="false">
+                                        <span data-i18n="settings.archived_tables">Archived tables</span>
+                                    </button>
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="schema"
+                                            id="component_databases_tab_schema" aria-controls="component_database_schema"
+                                            aria-selected="false" permission-endpoint="/api/databases/schema/export">
+                                        <span data-i18n="settings.schema">Database schema</span>
+                                    </button>
+                                </div>
+
+                                <div class="app-tabs-panels mt-3">
+
                                 <!-- Databases: Read -->
-                                <section id="component_databases_read">
-                                    <article class="app-card">
+                                <section id="component_databases_read" class="app-tab-panel is-active" data-tab-panel="databases">
+                                    <div id="component_databases_list" class="app-tabs-panels">
+                                    <article id="component_databases_list_card" class="app-card">
                                         <!-- Card header -->
                                         <header class="app-card__head">
                                             <div class="app-card__heading">
@@ -188,32 +211,156 @@
                                         <div class="app-card__body">
 
                                             <div class="notifications"></div>
-                                            <div class="table-responsive">
-                                                <table class="table table-hover table-bordered">
-                                                    <thead class="text-center align-middle text-nowrap">
-                                                        <tr>
-                                                            <th scope="col" data-i18n="settings.database_name">Database</th>
-                                                            <th scope="col" data-i18n="resource_state.label">Status</th>
-                                                            <th scope="col" data-i18n="settings.db_storage_db">DB Storage</th>
-                                                            <th scope="col" data-i18n="settings.db_storage_disk">Disk Storage</th>
-                                                            <th scope="col" data-i18n="settings.description">Description</th>
-                                                            <th scope="col" data-i18n="settings.created_at">Created at</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody>
-                                                    </tbody>
-                                                </table>
-                                            </div>
+                                            <div class="database-cards"></div>
+                                            <p class="text-muted small text-center py-2 databases_empty d-none" data-i18n="settings.databases_empty">You do not have access to any database yet.</p>
 
                                         </div>
                                         <!-- /Contents -->
 
                                     </article>
+
+                                    <!-- Databases: Archived databases -->
+                                    <section id="component_databases_archived_databases">
+                                        <article class="app-card">
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="settings.archived_databases">Archived databases</h2>
+                                                    <p class="app-card__desc" data-i18n="settings.archived_databases_hint">Databases you belong to that were archived. Restoring one brings it back to the database selector.</p>
+                                                </div>
+                                            </header>
+                                            <div class="app-card__body">
+                                                <div class="notifications archived-databases-notifications"></div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-bordered archived-databases">
+                                                        <thead class="text-center align-middle text-nowrap">
+                                                            <tr>
+                                                                <th scope="col" data-i18n="settings.database_name">Database</th>
+                                                                <th scope="col" data-i18n="settings.description">Description</th>
+                                                                <th scope="col" data-i18n="settings.created_at">Created at</th>
+                                                                <th scope="col" data-i18n="settings.archived_action">Action</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody></tbody>
+                                                    </table>
+                                                </div>
+                                                <p class="text-muted small text-center py-2 archived_databases_empty d-none" data-i18n="settings.archived_databases_empty">No archived databases.</p>
+                                            </div>
+                                        </article>
+                                    </section>
+                                    <!-- /Databases: Archived databases -->
+
+                                    </div>
+
+                                    <!-- Databases: Detail -->
+                                    <section id="component_databases_detail" class="d-none">
+                                        <div class="app-toolbar">
+                                            <button type="button" class="btn btn-secondary db-detail__back">
+                                                <i class="bi bi-arrow-left me-2"></i>
+                                                <span data-i18n="settings.back_to_databases">Back to databases</span>
+                                            </button>
+                                            <h2 class="db-detail__title"><span class="database-name"></span></h2>
+                                        </div>
+
+                                        <div id="component_databases_detail_tabs" class="app-tabs" role="tablist"
+                                             aria-label="Database" data-i18n-aria-label="settings.database_name">
+                                            <button type="button" class="app-tabs__tab" role="tab" data-tab="general"
+                                                    id="component_databases_detail_tab_general" aria-controls="component_databases_detail_general"
+                                                    aria-selected="true">
+                                                <span data-i18n="settings.tab_general">General</span>
+                                            </button>
+                                            <button type="button" class="app-tabs__tab" role="tab" data-tab="users"
+                                                    id="component_databases_detail_tab_users" aria-controls="component_databases_users_read"
+                                                    aria-selected="false">
+                                                <span data-i18n="settings.tab_users">Users</span>
+                                            </button>
+                                        </div>
+
+                                        <div class="app-tabs-panels mt-3">
+
+                                        <!-- Databases: Detail: General -->
+                                        <section id="component_databases_detail_general" class="app-tab-panel is-active" data-tab-panel="general">
+                                            <article class="app-card">
+                                                <header class="app-card__head">
+                                                    <div class="app-card__heading">
+                                                        <h2 class="app-card__title" data-i18n="settings.database_settings">Database settings</h2>
+                                                        <p class="app-card__desc" data-i18n="settings.database_settings_hint">Name, description and status of this database.</p>
+                                                    </div>
+                                                </header>
+                                                <div class="app-card__body">
+                                                    <div class="notifications"></div>
+                                                    <form novalidate>
+                                                        <input type="hidden" name="identifier" required>
+                                                        <div class="app-form">
+                                                            <div class="app-field">
+                                                                <label class="app-field__label" for="database_detail_name" data-i18n="settings.name">Name</label>
+                                                                <input class="form-control" type="text" id="database_detail_name" name="name" required>
+                                                            </div>
+                                                            <div class="app-field">
+                                                                <label class="app-field__label" for="database_detail_state" data-i18n="resource_state.label">Status</label>
+                                                                <select class="form-select" id="database_detail_state" name="state"></select>
+                                                                <p class="app-field__hint" data-i18n="resource_state.hint"></p>
+                                                            </div>
+                                                            <div class="app-field app-field--full">
+                                                                <label class="app-field__label" for="database_detail_description" data-i18n="settings.description">Description</label>
+                                                                <textarea class="form-control" id="database_detail_description" name="description"></textarea>
+                                                            </div>
+                                                        </div>
+                                                        <div class="app-card__foot">
+                                                            <button type="button" class="delete btn btn-danger me-auto" data-i18n="settings.modal_delete_db">
+                                                                <i class="bi bi-x-lg me-2"></i>Delete database
+                                                            </button>
+                                                            <button type="submit" class="btn btn-primary" data-i18n="settings.save">
+                                                                <i class="bi bi-check-lg me-2"></i>Save
+                                                            </button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </article>
+                                        </section>
+                                        <!-- /Databases: Detail: General -->
+
+                                        <!-- Databases: Users: Read -->
+                                        <section id="component_databases_users_read" class="app-tab-panel" data-tab-panel="users">
+                                            <article class="app-card">
+                                                <header class="app-card__head">
+                                                    <div class="app-card__heading">
+                                                        <h2 class="app-card__title" data-i18n="settings.db_users">Database users:</h2>
+                                                        <p class="app-card__desc" data-i18n="settings.db_users_hint">Users allowed to open this database and manage its tables.</p>
+                                                    </div>
+                                                    <div class="app-card__actions">
+                                                        <button class="btn btn-primary add" data-i18n-title="settings.modal_add_db_user" title="Add user to database">
+                                                            <i class="bi bi-plus-lg me-1"></i>
+                                                            <span data-i18n="settings.new_db_user">Add user</span>
+                                                        </button>
+                                                    </div>
+                                                </header>
+                                                <div class="app-card__body">
+                                                    <div class="notifications"></div>
+                                                    <div class="table-responsive">
+                                                        <table class="table table-hover table-bordered">
+                                                            <thead class="text-center align-middle text-nowrap">
+                                                                <tr>
+                                                                    <th scope="col" data-i18n="settings.user">User</th>
+                                                                    <th scope="col" data-i18n="settings.created">Created</th>
+                                                                </tr>
+                                                            </thead>
+                                                            <tbody></tbody>
+                                                        </table>
+                                                    </div>
+                                                </div>
+                                            </article>
+                                        </section>
+                                        <!-- /Databases: Users: Read -->
+
+                                        </div>
+                                    </section>
+                                    <!-- /Databases: Detail -->
+
                                 </section>
                                 <!-- /Databases: Read -->
 
-                                <!-- Databases: Archived -->
-                                <section id="component_databases_archived" class="mt-3">
+                                <!-- Databases: Archived tables -->
+                                <section id="component_databases_archived" class="app-tab-panel" data-tab-panel="archived_tables">
                                     <article class="app-card">
                                         <header class="app-card__head">
                                             <div class="app-card__heading">
@@ -239,37 +386,11 @@
                                             <p class="text-muted small text-center py-2 archived_tables_empty d-none" data-i18n="settings.archived_tables_empty">No archived tables in this database.</p>
                                         </div>
                                     </article>
-
-                                    <article class="app-card mt-3">
-                                        <header class="app-card__head">
-                                            <div class="app-card__heading">
-                                                <h2 class="app-card__title" data-i18n="settings.archived_databases">Archived databases</h2>
-                                                <p class="app-card__desc" data-i18n="settings.archived_databases_hint">Databases you belong to that were archived. Restoring one brings it back to the database selector.</p>
-                                            </div>
-                                        </header>
-                                        <div class="app-card__body">
-                                            <div class="notifications archived-databases-notifications"></div>
-                                            <div class="table-responsive">
-                                                <table class="table table-hover table-bordered archived-databases">
-                                                    <thead class="text-center align-middle text-nowrap">
-                                                        <tr>
-                                                            <th scope="col" data-i18n="settings.database_name">Database</th>
-                                                            <th scope="col" data-i18n="settings.description">Description</th>
-                                                            <th scope="col" data-i18n="settings.created_at">Created at</th>
-                                                            <th scope="col" data-i18n="settings.archived_action">Action</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody></tbody>
-                                                </table>
-                                            </div>
-                                            <p class="text-muted small text-center py-2 archived_databases_empty d-none" data-i18n="settings.archived_databases_empty">No archived databases.</p>
-                                        </div>
-                                    </article>
                                 </section>
-                                <!-- /Databases: Archived -->
+                                <!-- /Databases: Archived tables -->
 
                                 <!-- Databases: Schema -->
-                                <section id="component_database_schema" class="mt-3" permission-endpoint="/api/databases/schema/export">
+                                <section id="component_database_schema" class="app-tab-panel" data-tab-panel="schema" permission-endpoint="/api/databases/schema/export">
                                     <article class="app-card">
                                         <header class="app-card__head">
                                             <div class="app-card__heading">
@@ -324,49 +445,38 @@
                                 </section>
                                 <!-- /Databases: Schema -->
 
-                                <!-- Databases: Modify -->
-                                <div class="modal right-side-modal fade" id="component_databases_modify" tabindex="-1" aria-labelledby="component_databases_modify_label" aria-hidden="true">
+                                </div>
+                                <!-- /Databases: tab panels -->
+
+                                <!-- Databases: Activate -->
+                                <div class="modal right-side-modal fade" id="component_databases_activate" tabindex="-1"
+                                     aria-labelledby="component_databases_activate_label" aria-hidden="true">
                                     <div class="modal-dialog">
                                         <form class="modal-content" novalidate>
                                             <div class="modal-header">
-                                                <h5 class="modal-title" id="component_databases_modify_label">
-                                                    <i class="bi bi-pencil me-2"></i>
-                                                    <span data-i18n="settings.modal_edit_db">Edit database</span>
-                                                    <span class="database-name"></span>
+                                                <h5 class="modal-title" id="component_databases_activate_label">
+                                                    <i class="bi bi-database-check me-2"></i>
+                                                    <span data-i18n="settings.modal_activate_db">Activate database</span>
                                                 </h5>
                                                 <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
                                             </div>
                                             <div class="modal-body">
                                                 <div class="notifications"></div>
                                                 <input type="hidden" name="identifier" required>
-                                                <div class="app-form app-form--inline">
-                                                    <div class="app-field">
-                                                        <label class="app-field__label" for="database_modify_name" data-i18n="settings.name">Name</label>
-                                                        <input class="form-control" type="text" id="database_modify_name" name="name" required>
-                                                    </div>
-                                                    <div class="app-field app-field--full">
-                                                        <label class="app-field__label" for="database_modify_description" data-i18n="settings.description">Description</label>
-                                                        <textarea class="form-control" id="database_modify_description" name="description"></textarea>
-                                                    </div>
-                                                    <div class="app-field">
-                                                        <label class="app-field__label" for="database_modify_state" data-i18n="resource_state.label">Status</label>
-                                                        <select class="form-select" id="database_modify_state" name="state"></select>
-                                                        <p class="app-field__hint" data-i18n="resource_state.hint"></p>
-                                                    </div>
-                                                </div>
+                                                <p data-i18n-html="settings.confirm_activate_db">Activate <strong class="database-name"></strong>? The application opens this database and reloads the view.</p>
                                             </div>
                                             <div class="modal-footer">
-                                                <button type="button" class="delete btn btn-danger me-auto" data-i18n="settings.modal_delete_db">
-                                                    <i class="bi bi-x-lg me-2"></i>Delete database
+                                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="settings.cancel">
+                                                    <i class="bi bi-arrow-left me-2"></i>Cancel
                                                 </button>
-                                                <button type="submit" class="btn btn-primary" data-i18n="settings.save">
-                                                    <i class="bi bi-check-lg me-2"></i>Save
+                                                <button type="submit" class="btn btn-primary" data-i18n="settings.activate">
+                                                    <i class="bi bi-check-lg me-2"></i>Activate
                                                 </button>
                                             </div>
                                         </form>
                                     </div>
                                 </div>
-                                <!-- /Databases: Modify -->
+                                <!-- /Databases: Activate -->
 
                                 <!-- Databases: Add -->
                                 <div class="modal right-side-modal fade" id="component_databases_add" tabindex="-1" aria-labelledby="component_databases_add_label" aria-hidden="true">
@@ -403,42 +513,6 @@
                                     </div>
                                 </div>
                                 <!-- /Databases: Add -->
-
-                                <!-- Databases: Users: Read -->
-                                <section id="component_databases_users_read" class="d-none mt-3">
-                                    <article class="app-card">
-                                        <header class="app-card__head">
-                                            <div class="app-card__heading">
-                                                <h2 class="app-card__title">
-                                                    <span data-i18n="settings.db_users">Database users:</span>
-                                                    <span class="database-name"></span>
-                                                </h2>
-                                                <p class="app-card__desc" data-i18n="settings.db_users_hint">Users allowed to open this database and manage its tables.</p>
-                                            </div>
-                                            <div class="app-card__actions">
-                                                <button class="btn btn-primary add" data-i18n-title="settings.modal_add_db_user" title="Add user to database">
-                                                    <i class="bi bi-plus-lg me-1"></i>
-                                                    <span data-i18n="settings.new_db_user">Add user</span>
-                                                </button>
-                                            </div>
-                                        </header>
-                                        <div class="app-card__body">
-                                            <div class="notifications"></div>
-                                            <div class="table-responsive">
-                                                <table class="table table-hover table-bordered">
-                                                    <thead class="text-center align-middle text-nowrap">
-                                                        <tr>
-                                                            <th scope="col" data-i18n="settings.user">User</th>
-                                                            <th scope="col" data-i18n="settings.created">Created</th>
-                                                        </tr>
-                                                    </thead>
-                                                    <tbody></tbody>
-                                                </table>
-                                            </div>
-                                        </div>
-                                    </article>
-                                </section>
-                                <!-- /Databases: Users: Read -->
 
                                 <!-- Databases: Users: Add -->
                                 <div class="modal right-side-modal fade" id="component_databases_users_add" tabindex="-1" aria-hidden="true">
@@ -541,8 +615,29 @@
                                     </ol>
                                 </div>
 
+                                <div id="component_my_account_tabs" class="app-tabs" role="tablist"
+                                     aria-label="My account" data-i18n-aria-label="settings.menu_my_account">
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="general"
+                                            id="component_my_account_tab_general" aria-controls="component_my_account_general"
+                                            aria-selected="true">
+                                        <span data-i18n="settings.tab_general">General</span>
+                                    </button>
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="password"
+                                            id="component_my_account_tab_password" aria-controls="component_my_account_change_password"
+                                            aria-selected="false">
+                                        <span data-i18n="settings.tab_password">Password</span>
+                                    </button>
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="apikey"
+                                            id="component_my_account_tab_apikey" aria-controls="component_my_account_apikey"
+                                            aria-selected="false">
+                                        <span data-i18n="settings.tab_api_key">API Key</span>
+                                    </button>
+                                </div>
+
+                                <div class="app-tabs-panels mt-3">
+
                                 <!-- My Account: General -->
-                                <article id="component_my_account_general" class="app-card">
+                                <article id="component_my_account_general" class="app-card app-tab-panel is-active" data-tab-panel="general">
                                     <!-- Card header -->
                                     <header class="app-card__head">
                                         <div class="app-card__heading">
@@ -583,7 +678,7 @@
                                 <!-- /My Account: General -->
 
                                 <!-- My Account: Change password -->
-                                <article id="component_my_account_change_password" class="app-card">
+                                <article id="component_my_account_change_password" class="app-card app-tab-panel" data-tab-panel="password">
                                     <!-- Card header -->
                                     <header class="app-card__head">
                                         <div class="app-card__heading">
@@ -623,7 +718,7 @@
                                 <!-- /My Account: Change password -->
 
                                 <!-- My Account: API Key -->
-                                <article id="component_my_account_apikey" class="app-card">
+                                <article id="component_my_account_apikey" class="app-card app-tab-panel" data-tab-panel="apikey">
                                     <header class="app-card__head">
                                         <div class="app-card__heading">
                                             <h2 class="app-card__title" data-i18n="settings.api_key">API Key</h2>
@@ -663,6 +758,9 @@
                                 </article>
                                 <!-- /My Account: API Key -->
 
+                                </div>
+                                <!-- /My Account: tab panels -->
+
                             </section>
                             <!-- /My Account section -->
 
@@ -675,8 +773,24 @@
                                     </ol>
                                 </div>
 
+                                <div id="component_instance_tabs" class="app-tabs" role="tablist"
+                                     aria-label="Instance" data-i18n-aria-label="settings.menu_instance">
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="name"
+                                            id="component_instance_tab_name" aria-controls="component_instance_name_read"
+                                            aria-selected="true">
+                                        <span data-i18n="settings.tab_name">Name</span>
+                                    </button>
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="logo"
+                                            id="component_instance_tab_logo" aria-controls="component_instance_logo_read"
+                                            aria-selected="false" permission-endpoint="/api/general/instanceLogo/modify">
+                                        <span data-i18n="settings.tab_logo">Logo</span>
+                                    </button>
+                                </div>
+
+                                <div class="app-tabs-panels mt-3">
+
                                 <!-- Instancia: Name: Read -->
-                                <section  id="component_instance_name_read">
+                                <section id="component_instance_name_read" class="app-tab-panel is-active" data-tab-panel="name">
                                     <article class="app-card">
                                         <!-- Card header -->
                                         <header class="app-card__head">
@@ -719,7 +833,7 @@
                                 <!-- /Instance: Name: Read -->
 
                                 <!-- Instancia: Logo: Read -->
-                                <section class="mt-3" id="component_instance_logo_read" permission-endpoint="/api/general/instanceLogo/modify">
+                                <section id="component_instance_logo_read" class="app-tab-panel" data-tab-panel="logo" permission-endpoint="/api/general/instanceLogo/modify">
                                     <article class="app-card">
                                         <!-- Card header -->
                                         <header class="app-card__head">
@@ -754,6 +868,9 @@
                                     </article>
                                 </section>
                                 <!-- /Instance: Logo: Read -->
+
+                                </div>
+                                <!-- /Instance: tab panels -->
 
                             </section>
                             <!-- /Instance section -->
