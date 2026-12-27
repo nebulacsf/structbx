@@ -238,6 +238,16 @@
 #define ERR_SCHEMA_TARGET_INVALID ERR_CODE("schema_importer.cpp", "Import_", "validate_destination", "target_invalid")
 #define ERR_SCHEMA_TARGET_NO_ACCESS ERR_CODE("schema_importer.cpp", "Import_", "validate_destination", "no_database_access")
 
+// Database transfer (schema + rows + files as a single .structbx bundle)
+#define ERR_TRANSFER_EXPORT_FAIL ERR_CODE("database_transfer_exporter.cpp", "Export_", "execute_export", "export_failed")
+#define ERR_TRANSFER_NO_ACCESS ERR_CODE("database_transfer_exporter.cpp", "Export_", "validate_access", "no_database_access")
+#define ERR_TRANSFER_IMPORT_FILE_MISSING ERR_CODE("transfer.cpp", "Import", "validate_input", "file_missing")
+#define ERR_TRANSFER_IMPORT_FILE_TOO_BIG ERR_CODE("transfer.cpp", "Import", "validate_input", "file_too_big")
+#define ERR_TRANSFER_BUNDLE_INVALID ERR_CODE("database_transfer_importer.cpp", "Import_", "validate_bundle", "invalid_bundle")
+#define ERR_TRANSFER_VERSION ERR_CODE("database_transfer_importer.cpp", "Import_", "validate_bundle", "unsupported_version")
+#define ERR_TRANSFER_CONFLICT_INVALID ERR_CODE("database_transfer_importer.cpp", "Import_", "validate_options", "conflict_invalid")
+#define ERR_TRANSFER_IMPORT_FAIL ERR_CODE("database_transfer_importer.cpp", "Import_", "execute_import", "import_failed")
+
 // Function / Action errors
 #define ERR_ACTION_FAILED ERR_CODE("action.cpp", "Work_", "execute_action", "action_failed")
 #define ERR_ACTION_SETUP_REQ ERR_CODE("action.cpp", "Work_", "setup_request", "setup_request_failed")

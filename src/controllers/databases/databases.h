@@ -10,6 +10,7 @@
 #include "tools/base_action.h"
 #include "controllers/databases/users.h"
 #include "controllers/databases/schema.h"
+#include "controllers/databases/transfer.h"
 #include "tools/random_generator.h"
 
 namespace StructBX
@@ -79,6 +80,7 @@ class StructBX::Controllers::Databases::Databases : public Tools::FunctionData
     private:
         Users function_users_;
         Schema function_schema_;
+        Transfer function_transfer_;
         Read struct_read_;
         ReadSpecific struct_read_specific_;
         Change struct_change_;

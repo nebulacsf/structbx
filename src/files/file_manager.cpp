@@ -419,6 +419,7 @@ void FileManager::AddBasicSupportedFiles_()
     supported_files_.emplace(std::make_pair("gif", Files::FileProperties{"image/gif", true, {""}}));
     supported_files_.emplace(std::make_pair("avi", Files::FileProperties{"video/x-msvideo", true, {""}}));
     supported_files_.emplace(std::make_pair("txt", Files::FileProperties{"text/plain", true, {""}}));
+    supported_files_.emplace(std::make_pair("structbx", Files::FileProperties{"application/x-gzip", true, {""}}));
 }
 
 StructBX::Files::File FileManager::CreateTempFile_(std::string uri)

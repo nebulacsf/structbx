@@ -596,5 +596,39 @@ export const errorCodes = {
     "schema_importer.cpp:Import_:validate_destination:no_database_access": {
         en: "The user does not have access to the destination database.",
         es: "El usuario no tiene acceso a la base de datos de destino."
+    },
+
+    // Database transfer (schema + rows + files as a single .structbx bundle)
+    "database_transfer_exporter.cpp:Export_:execute_export:export_failed": {
+        en: "The database could not be exported.",
+        es: "No se pudo exportar la base de datos."
+    },
+    "database_transfer_exporter.cpp:Export_:validate_access:no_database_access": {
+        en: "The user does not have access to this database.",
+        es: "El usuario no tiene acceso a esta base de datos."
+    },
+    "transfer.cpp:Import:validate_input:file_missing": {
+        en: "Attach a .structbx file with the database transfer.",
+        es: "Adjunta un archivo .structbx con la transferencia de la base de datos."
+    },
+    "transfer.cpp:Import:validate_input:file_too_big": {
+        en: "The transfer file exceeds the configured maximum size.",
+        es: "El archivo de transferencia supera el tamaño máximo configurado."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:invalid_bundle": {
+        en: "The file is not a valid StructBX database transfer.",
+        es: "El archivo no es una transferencia de base de datos de StructBX válida."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:unsupported_version": {
+        en: "The transfer format version of the file is not supported by this installation.",
+        es: "La versión de formato de la transferencia no está soportada por esta instalación."
+    },
+    "database_transfer_importer.cpp:Import_:validate_options:conflict_invalid": {
+        en: "The conflict mode is not supported.",
+        es: "El modo de conflicto no está soportado."
+    },
+    "database_transfer_importer.cpp:Import_:execute_import:import_failed": {
+        en: "The database transfer could not be imported.",
+        es: "No se pudo importar la transferencia de la base de datos."
     }
 };

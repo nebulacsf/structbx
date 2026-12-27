@@ -51,6 +51,7 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
         std::string get_error_code() const { return error_code_; }
         ResponseType get_response_type() const { return response_type_; }
         HTTP::EnumMethods get_method() const { return method_; }
+        std::uint64_t get_max_upload_size() const { return max_upload_size_; }
         Security::User& get_current_user()
         {
             auto& var = current_user_;
@@ -92,6 +93,9 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
         void set_target(std::string target) { target_ = target; }
         void set_method(HTTP::EnumMethods type) { method_ = type; }
         void set_response_type(ResponseType response_type) { response_type_ = response_type; }
+        // 0 means use the global max_file_size; a non-zero value is the maximum
+        // accepted multipart upload size for this endpoint in megabytes.
+        void set_max_upload_size(std::uint64_t size) { max_upload_size_ = size; }
         void set_json_array(JSON::Array::Ptr json_array) { json_array_ = json_array; }
         void set_json_object(JSON::Object::Ptr json_object) { json_object_ = json_object; }
         void set_data(JSON::Array::Ptr data) { data_ = data; }
@@ -121,6 +125,7 @@ class StructBX::Functions::Function : public HTTP::ResponseManager
         std::string error_code_;
         ResponseType response_type_;
         HTTP::EnumMethods method_;
+        std::uint64_t max_upload_size_ = 0;
         Security::User current_user_;
         std::vector<Action::Ptr> actions_;
         Files::FileManager::Ptr file_manager_;

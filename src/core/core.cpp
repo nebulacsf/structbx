@@ -85,6 +85,9 @@ void StructBX::Core::Core::AddBasicSettings_()
     Tools::SettingsManager::AddSetting_("directory_base", Tools::DValue::Type::kString, Tools::DValue("/var/www/structbx-web"));
     Tools::SettingsManager::AddSetting_("directory_for_temp_files", Tools::DValue::Type::kString, Tools::DValue("/tmp"));
     Tools::SettingsManager::AddSetting_("directory_for_uploaded_files", Tools::DValue::Type::kString, Tools::DValue("/var/www/structbx-web-uploaded"));
+    Tools::SettingsManager::AddSetting_("transfer_max_upload_mb", Tools::DValue::Type::kInteger, Tools::DValue(50));
+    Tools::SettingsManager::AddSetting_("transfer_chunk_rows", Tools::DValue::Type::kInteger, Tools::DValue(2000));
+    Tools::SettingsManager::AddSetting_("transfer_batch_rows", Tools::DValue::Type::kInteger, Tools::DValue(500));
     Tools::SettingsManager::AddSetting_("certificate", Tools::DValue::Type::kString, Tools::DValue(""));
     Tools::SettingsManager::AddSetting_("key", Tools::DValue::Type::kString, Tools::DValue(""));
     Tools::SettingsManager::AddSetting_("rootcert", Tools::DValue::Type::kString, Tools::DValue(""));

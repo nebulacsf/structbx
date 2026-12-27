@@ -352,6 +352,11 @@ export class SettingsController extends BaseController{
         dom.bind(document, 'submit', '#component_database_schema_import', e => this.importSchema(e));
         dom.bind(document, 'change', '#database_schema_import_mode', () => this.syncSchemaImportMode());
 
+        // ---- TRANSFER ----
+        dom.bind(document, 'submit', '#component_database_transfer_export', e => this.exportTransfer(e));
+        dom.bind(document, 'submit', '#component_database_transfer_import', e => this.importTransfer(e));
+        dom.bind(document, 'change', '#database_transfer_import_mode', () => this.syncTransferImportMode());
+
     }
 
     // --------------------------------------------------
@@ -1344,6 +1349,27 @@ export class SettingsController extends BaseController{
                 datalist.appendChild(option);
             }
         }
+
+        // The transfer card mirrors the schema one: the same databases feed its
+        // export selector and its destination suggestions.
+        const transfer_select = dom.qs('#database_transfer_export_identifier');
+        if (transfer_select) {
+            const transfer_options = new SelectOptions(
+                rows.map(row => new OptionValue(row.identifier, row.name))
+            );
+            transfer_options.Build_(transfer_select);
+        }
+
+        const transfer_datalist = dom.qs('#database_transfer_import_target_list');
+        if (transfer_datalist) {
+            transfer_datalist.replaceChildren();
+            for (const row of rows) {
+                const option = document.createElement('option');
+                option.value = row.identifier;
+                option.label = row.name;
+                transfer_datalist.appendChild(option);
+            }
+        }
     }
 
     // The destination is only meaningful when the schema goes inside a database
@@ -1423,6 +1449,8 @@ export class SettingsController extends BaseController{
 
         data.set('mode', mode);
         data.set('target-database', target);
+        if (!data.has('dry_run'))
+            data.set('dry_run', '0');
 
         this.database.importSchema(data).then(response => {
             wait.Off_();
@@ -1486,6 +1514,182 @@ export class SettingsController extends BaseController{
         table.appendChild(body);
 
         container.replaceChildren(summary, table);
+        container.classList.remove('d-none');
+    }
+
+    // --------------------------------------------------
+    // TRANSFER EXPORT / IMPORT
+    // --------------------------------------------------
+    syncTransferImportMode() {
+        const mode = dom.value('#database_transfer_import_mode');
+        const field = dom.qs('#database_transfer_import_target_field');
+        const input = dom.qs('#database_transfer_import_target');
+
+        if (!field || !input)
+            return;
+
+        const into = mode === 'into';
+        field.classList.toggle('d-none', !into);
+        input.required = into;
+        if (!into)
+            input.value = '';
+    }
+
+    exportTransfer(e) {
+        e.preventDefault();
+
+        const wait = new ElementState('#component_database_transfer_export button[type=submit]', true, 'button', new WaitAnimation().for_button);
+        const identifier = dom.value('#database_transfer_export_identifier');
+
+        if (!identifier) {
+            wait.Off_();
+            dom.empty('#component_database_transfer .notifications');
+            new Notification('WARNING', 5000, '#component_database_transfer .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.transfer_invalid_fields') : 'Select a database.');
+            return;
+        }
+
+        this.database.exportTransfer(identifier).then(async response => {
+            wait.Off_();
+
+            if (!response.ok) {
+                const result = new ResponseManager({ status: response.status, body: await response.json().catch(() => ({})) }, '#component_database_transfer .notifications', 'target.transfer_export');
+                result.Verify_();
+                return;
+            }
+
+            const blob = await response.blob();
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            document.body.appendChild(link);
+            link.style.display = 'none';
+            link.href = url;
+            link.download = `${identifier}.structbx`;
+            link.click();
+            URL.revokeObjectURL(url);
+            document.body.removeChild(link);
+
+            new Notification('SUCCESS', 5000, '#component_database_transfer .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.transfer_exported') : 'Database exported.');
+        }).catch(error => {
+            wait.Off_();
+            new Notification('WARNING', 5000, '#component_database_transfer .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.transfer_export_failed', { error: error }) : `The database could not be exported: ${error}`);
+        });
+    }
+
+    importTransfer(e) {
+        e.preventDefault();
+
+        const data = new FormData(e.target);
+        const file = data.get('transfer_file');
+        const mode = data.get('mode') || 'full';
+        const target = (data.get('target-database') || '').trim();
+        const conflict = data.get('conflict') || 'add_only';
+        const dry_run = data.has('dry_run');
+
+        if (!file || !file.name || (mode === 'into' && !target)) {
+            dom.empty('#component_database_transfer .notifications');
+            new Notification('WARNING', 5000, '#component_database_transfer .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.transfer_invalid_fields') : 'Select a database and a .structbx file.');
+            return;
+        }
+
+        // Emptying the tables of the destination cannot be undone and is the only
+        // destructive branch of a transfer, so it is confirmed before anything is
+        // sent to the server. A dry run never deletes anything and skips it.
+        if (!dry_run && conflict === 'replace') {
+            const t = (key, params) => window.structbxI18n ? window.structbxI18n.t(key, params) : key;
+            const expected = target || t('settings.transfer_import_replace_confirm_word');
+            const typed = window.prompt(t('settings.transfer_import_replace_confirm', { database: expected }));
+            if (typed === null)
+                return;
+            if (typed.trim() !== expected) {
+                dom.empty('#component_database_transfer .notifications');
+                new Notification('WARNING', 5000, '#component_database_transfer .notifications').Show_(t('settings.transfer_import_replace_mismatch'));
+                return;
+            }
+        }
+
+        const wait = new ElementState('#component_database_transfer_import button[type=submit]', true, 'button', new WaitAnimation().for_button);
+
+        data.set('mode', mode);
+        data.set('target-database', target);
+        data.set('conflict', conflict);
+        if (!dry_run)
+            data.set('dry_run', '0');
+
+        this.database.importTransfer(data).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, '#component_database_transfer .notifications', 'target.transfer_import');
+            if (!result.Verify_())
+                return;
+
+            this.paintTransferReport_(response.body);
+            this.readDatabases();
+        }).catch(error => {
+            wait.Off_();
+            new Notification('WARNING', 5000, '#component_database_transfer .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('settings.transfer_import_failed', { error: error }) : `The database could not be imported: ${error}`);
+        });
+    }
+
+    paintTransferReport_(report) {
+        const container = dom.qs('#component_database_transfer .transfer-report');
+        if (!container)
+            return;
+
+        const t = (key, params) => window.structbxI18n ? window.structbxI18n.t(key, params) : key;
+
+        const summary = document.createElement('p');
+        summary.className = 'app-card__desc mb-2';
+        summary.textContent = t('settings.transfer_import_summary', {
+            created: report.created,
+            skipped: report.skipped,
+            failed: report.failed,
+            files_created: report.files_created,
+            files_failed: report.files_failed,
+            schema_created: report.schema_created,
+            schema_skipped: report.schema_skipped,
+            schema_failed: report.schema_failed
+        });
+
+        const children = [summary];
+
+        // The object report of the schema phase is the same table the schema card
+        // paints, so both cards tell the same story about identifiers and renames.
+        const entries = Array.isArray(report.schema_entries) ? report.schema_entries : [];
+        if (entries.length > 0) {
+            const table = document.createElement('table');
+            table.className = 'table table-sm table-bordered align-middle';
+            table.innerHTML = `<thead><tr>
+                <th scope="col">${t('settings.schema_import_kind_table')}</th>
+                <th scope="col">${t('settings.database_name')}</th>
+                <th scope="col">${t('settings.schema_import_identifier')}</th>
+                <th scope="col">${t('settings.schema_import_source_identifier')}</th>
+                <th scope="col">${t('settings.status')}</th>
+                <th scope="col">${t('settings.description')}</th>
+            </tr></thead>`;
+
+            const body = document.createElement('tbody');
+            for (const entry of entries) {
+                const row = document.createElement('tr');
+                const renamed = entry.source_identifier && entry.source_identifier !== entry.identifier;
+                for (const value of [
+                    t(`settings.schema_import_kind_${entry.kind}`),
+                    entry.name || entry.identifier,
+                    entry.identifier || '',
+                    renamed ? entry.source_identifier : '',
+                    t(`settings.schema_import_status_${entry.status}`),
+                    entry.message || ''
+                ]) {
+                    const cell = document.createElement('td');
+                    cell.textContent = value;
+                    row.appendChild(cell);
+                }
+                body.appendChild(row);
+            }
+            table.appendChild(body);
+            children.push(table);
+        }
+
+        container.replaceChildren(...children);
         container.classList.remove('d-none');
     }
 

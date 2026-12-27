@@ -43,4 +43,12 @@ export class Database{
     async importSchema(data){
         return await new Request("/api/databases/schema/import", "POST", data, false).Exec_();
     }
+    // The transfer bundle (.structbx) carries the schema, the rows and the
+    // physical files of a database in a single download/upload.
+    async exportTransfer(identifier){
+        return await new Request(`/api/databases/transfer/export?database-identifier=${encodeURIComponent(identifier)}`).MakeHTTPRequest();
+    }
+    async importTransfer(data){
+        return await new Request("/api/databases/transfer/import", "POST", data, false).Exec_();
+    }
 }

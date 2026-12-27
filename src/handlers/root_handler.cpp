@@ -394,12 +394,17 @@ void RootHandler::IdentifyParameters_(Files::FileManager& files_parameters)
         // Iterate over files
         for (auto& file : files_parameters.get_files())
         {
-            // Verify file size
+            // Verify file size: a transfer endpoint can raise the cap without
+            // relaxing the global limit of every regular upload.
+            const std::uint64_t endpoint_max = current_function_->get_max_upload_size();
+            const std::uint64_t global_max = static_cast<std::uint64_t>(
+                Tools::SettingsManager::GetSetting_("max_file_size", 15)) * 1000000;
+            const std::uint64_t max_bytes = endpoint_max > 0 ? endpoint_max * 1000000 : global_max;
             float filesize = file.get_tmp_file()->getSize();
-            if(filesize > Tools::SettingsManager::GetSetting_("max_file_size", 15) * 1000000)
+            if(filesize > max_bytes)
             {
                 Tools::OutputLogger::Warning_("Warning on root_handler.cpp on IdentifyParameters_(): The file " + file.get_name()
-                    + " exceeds the maximum file size (" + std::to_string(Tools::SettingsManager::GetSetting_("max_file_size", 15)) + ")");
+                    + " exceeds the maximum file size (" + std::to_string(max_bytes / 1000000) + ")");
                 continue;
             }
 

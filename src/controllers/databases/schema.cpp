@@ -159,6 +159,9 @@ Schema::Import::Import(Tools::FunctionData& function_data) :
 
         const std::string mode = GetParameterText_(self, "mode");
         const std::string target = GetParameterText_(self, "target-database");
+        const std::string dry_run = GetParameterText_(self, "dry_run");
+
+        options.dry_run = (dry_run == "1" || dry_run == "true");
 
         // An installation that sends neither field keeps the behaviour it had:
         // the database of the file is created as it was exported.

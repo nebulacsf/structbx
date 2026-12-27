@@ -2,6 +2,7 @@
 #ifndef STRUCTBX_QUERY_SCHEMAIMPORTER_H
 #define STRUCTBX_QUERY_SCHEMAIMPORTER_H
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,7 @@ namespace StructBX
             struct ImportOptions;
         }
         class SchemaImporter;
+        class SchemaIdentityResolver;
     }
 }
 
@@ -38,6 +40,10 @@ namespace StructBX::Query::Schema
     {
         ImportMode mode = ImportMode::kFull;
         std::string target_database;
+        // A dry run resolves the identities and produces the report without
+        // executing any DDL, INSERT or file system write: it is the plan the
+        // user reviews before an import touches the destination.
+        bool dry_run = false;
     };
 }
 
@@ -92,6 +98,12 @@ class StructBX::Query::SchemaImporter
         const std::string& get_error() const { return error_; }
         const std::string& get_error_code() const { return error_code_; }
 
+        // After Import_() the resolver exposes the source → destination mapping
+        // that was decided during the resolution phase. The data importer reuses
+        // it to write rows into the identifiers that were really created, without
+        // re-resolving and risking a different random identifier.
+        const std::shared_ptr<SchemaIdentityResolver>& get_identity_resolver() const { return resolver_; }
+
         // The identifiers of the file end up interpolated in DDL, so only the
         // alphanumeric shape the engine generates is accepted.
         static bool IsValidIdentifier_(const std::string& identifier, std::size_t max_length);
@@ -100,6 +112,7 @@ class StructBX::Query::SchemaImporter
         std::string id_user_;
         std::string error_;
         std::string error_code_;
+        std::shared_ptr<SchemaIdentityResolver> resolver_;
 };
 
 #endif //STRUCTBX_QUERY_SCHEMAIMPORTER_H

@@ -185,6 +185,11 @@
                                             aria-selected="false" permission-endpoint="/api/databases/schema/export">
                                         <span data-i18n="settings.schema">Database schema</span>
                                     </button>
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="transfer"
+                                            id="component_databases_tab_transfer" aria-controls="component_database_transfer"
+                                            aria-selected="false" permission-endpoint="/api/databases/transfer/export">
+                                        <span data-i18n="settings.transfer">Database transfer</span>
+                                    </button>
                                 </div>
 
                                 <div class="app-tabs-panels mt-3">
@@ -398,52 +403,140 @@
                                                 <p class="app-card__desc" data-i18n="settings.schema_hint">Export the schema of a database as a JSON file and import it into another instance. The import only adds what is missing: existing databases, tables and columns are left untouched.</p>
                                             </div>
                                         </header>
+                                        <div class="d-flex flex-column gap-3">
+                                            <!-- Card 1: Export -->
+                                            <div class="app-card">
+                                                <div class="app-card__body">
+                                                    <div class="notifications"></div>
+
+                                                    <form id="component_database_schema_export">
+                                                        <div class="app-form">
+                                                            <div class="app-field app-field--full">
+                                                                <label class="app-field__label" for="database_schema_export_identifier" data-i18n="settings.schema_export_database">Database to export</label>
+                                                                <select class="form-select" id="database_schema_export_identifier" name="database_identifier" required></select>
+                                                            </div>
+                                                        </div>
+                                                        <div class="app-card__foot">
+                                                            <button type="submit" class="btn btn-primary" data-i18n="settings.schema_export">Export schema</button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </div>
+
+                                            <!-- Card 2: Import -->
+                                            <div class="app-card">
+                                                <div class="app-card__body">
+                                                    <div class="notifications"></div>
+
+                                                    <form id="component_database_schema_import">
+                                                        <div class="app-form">
+                                                            <div class="app-field">
+                                                                <label class="app-field__label" for="database_schema_import_mode" data-i18n="settings.schema_import_mode">Import mode</label>
+                                                                <select class="form-select" id="database_schema_import_mode" name="mode">
+                                                                    <option value="full" data-i18n="settings.schema_import_mode_full">Create the database of the file</option>
+                                                                    <option value="into" data-i18n="settings.schema_import_mode_into">Import into an existing database</option>
+                                                                </select>
+                                                            </div>
+                                                            <div class="app-field d-none" id="database_schema_import_target_field">
+                                                                <label class="app-field__label" for="database_schema_import_target" data-i18n="settings.schema_import_target">Destination database</label>
+                                                                <input class="form-control" id="database_schema_import_target" name="target-database" list="database_schema_import_target_list" autocomplete="off" placeholder="identifier">
+                                                                <datalist id="database_schema_import_target_list"></datalist>
+                                                                <div class="form-text" data-i18n="settings.schema_import_target_hint">Pick a database of this instance or type a new identifier to create it. Only what is missing is added: existing tables, columns and views of the destination are left untouched.</div>
+                                                            </div>
+                                                            <div class="app-field app-field--full">
+                                                                <label class="app-field__label" for="database_schema_import_file" data-i18n="settings.schema_import_file">Schema file (.json, up to 5 MB)</label>
+                                                                <input type="file" class="form-control" id="database_schema_import_file" name="schema_file" accept=".json" required>
+                                                            </div>
+                                                            <div class="app-field app-field--full">
+                                                                <label class="form-check">
+                                                                    <input class="form-check-input" type="checkbox" id="database_schema_import_dry_run" name="dry_run" value="1">
+                                                                    <span data-i18n="settings.schema_import_dry_run">Preview only (do not apply anything)</span>
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                        <div class="app-card__foot">
+                                                            <button type="submit" class="btn btn-primary" data-i18n="settings.schema_import">Import schema</button>
+                                                        </div>
+                                                    </form>
+
+                                                    <div class="schema-report mt-3 d-none"></div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                    </article>
+                                </section>
+                                <!-- /Databases: Schema -->
+
+                                <!-- Databases: Transfer -->
+                                <section id="component_database_transfer" class="app-tab-panel" data-tab-panel="transfer" permission-endpoint="/api/databases/transfer/export">
+                                    <article class="app-card">
+                                        <header class="app-card__head">
+                                            <div class="app-card__heading">
+                                                <h2 class="app-card__title" data-i18n="settings.transfer">Database transfer</h2>
+                                                <p class="app-card__desc" data-i18n="settings.transfer_hint">Download a database as a single .structbx bundle with its schema, its rows and its files, and import that bundle into this instance.</p>
+                                            </div>
+                                        </header>
                                         <div class="app-card__body">
                                             <div class="notifications"></div>
 
-                                            <form class="mb-3" id="component_database_schema_export">
+                                            <form class="mb-3" id="component_database_transfer_export">
                                                 <div class="app-form">
                                                     <div class="app-field app-field--full">
-                                                        <label class="app-field__label" for="database_schema_export_identifier" data-i18n="settings.schema_export_database">Database to export</label>
-                                                        <select class="form-select" id="database_schema_export_identifier" name="database_identifier" required></select>
+                                                        <label class="app-field__label" for="database_transfer_export_identifier" data-i18n="settings.transfer_export_database">Database to export</label>
+                                                        <select class="form-select" id="database_transfer_export_identifier" name="database_identifier" required></select>
                                                     </div>
                                                 </div>
                                                 <div class="app-card__foot">
-                                                    <button type="submit" class="btn btn-primary" data-i18n="settings.schema_export">Export schema</button>
+                                                    <button type="submit" class="btn btn-primary" data-i18n="settings.transfer_export">Export database</button>
                                                 </div>
                                             </form>
 
-                                            <form id="component_database_schema_import">
+                                            <form id="component_database_transfer_import">
                                                 <div class="app-form">
                                                     <div class="app-field">
-                                                        <label class="app-field__label" for="database_schema_import_mode" data-i18n="settings.schema_import_mode">Import mode</label>
-                                                        <select class="form-select" id="database_schema_import_mode" name="mode">
+                                                        <label class="app-field__label" for="database_transfer_import_mode" data-i18n="settings.schema_import_mode">Import mode</label>
+                                                        <select class="form-select" id="database_transfer_import_mode" name="mode">
                                                             <option value="full" data-i18n="settings.schema_import_mode_full">Create the database of the file</option>
                                                             <option value="into" data-i18n="settings.schema_import_mode_into">Import into an existing database</option>
                                                         </select>
                                                     </div>
-                                                    <div class="app-field d-none" id="database_schema_import_target_field">
-                                                        <label class="app-field__label" for="database_schema_import_target" data-i18n="settings.schema_import_target">Destination database</label>
-                                                        <input class="form-control" id="database_schema_import_target" name="target-database" list="database_schema_import_target_list" autocomplete="off" placeholder="identifier">
-                                                        <datalist id="database_schema_import_target_list"></datalist>
+                                                    <div class="app-field">
+                                                        <label class="app-field__label" for="database_transfer_import_conflict" data-i18n="settings.transfer_import_conflict">On existing rows</label>
+                                                        <select class="form-select" id="database_transfer_import_conflict" name="conflict">
+                                                            <option value="add_only" data-i18n="settings.transfer_import_conflict_add_only">Only add missing rows</option>
+                                                            <option value="upsert" data-i18n="settings.transfer_import_conflict_upsert">Update existing rows</option>
+                                                            <option value="replace" data-i18n="settings.transfer_import_conflict_replace">Empty the tables first</option>
+                                                        </select>
+                                                    </div>
+                                                    <div class="app-field d-none" id="database_transfer_import_target_field">
+                                                        <label class="app-field__label" for="database_transfer_import_target" data-i18n="settings.schema_import_target">Destination database</label>
+                                                        <input class="form-control" id="database_transfer_import_target" name="target-database" list="database_transfer_import_target_list" autocomplete="off" placeholder="identifier">
+                                                        <datalist id="database_transfer_import_target_list"></datalist>
                                                         <div class="form-text" data-i18n="settings.schema_import_target_hint">Pick a database of this instance or type a new identifier to create it. Only what is missing is added: existing tables, columns and views of the destination are left untouched.</div>
                                                     </div>
                                                     <div class="app-field app-field--full">
-                                                        <label class="app-field__label" for="database_schema_import_file" data-i18n="settings.schema_import_file">Schema file (.json, up to 5 MB)</label>
-                                                        <input type="file" class="form-control" id="database_schema_import_file" name="schema_file" accept=".json" required>
+                                                        <label class="app-field__label" for="database_transfer_import_file" data-i18n="settings.transfer_import_file">Transfer file (.structbx)</label>
+                                                        <input type="file" class="form-control" id="database_transfer_import_file" name="transfer_file" accept=".structbx" required>
+                                                    </div>
+                                                    <div class="app-field app-field--full">
+                                                        <label class="form-check">
+                                                            <input class="form-check-input" type="checkbox" id="database_transfer_import_dry_run" name="dry_run" value="1">
+                                                            <span data-i18n="settings.transfer_import_dry_run">Preview only (do not apply anything)</span>
+                                                        </label>
                                                     </div>
                                                 </div>
                                                 <div class="app-card__foot">
-                                                    <button type="submit" class="btn btn-primary" data-i18n="settings.schema_import">Import schema</button>
+                                                    <button type="submit" class="btn btn-primary" data-i18n="settings.transfer_import">Import database</button>
                                                 </div>
                                             </form>
 
-                                            <div class="schema-report mt-3 d-none"></div>
+                                            <div class="transfer-report mt-3 d-none"></div>
 
                                         </div>
                                     </article>
                                 </section>
-                                <!-- /Databases: Schema -->
+                                <!-- /Databases: Transfer -->
 
                                 </div>
                                 <!-- /Databases: tab panels -->

@@ -37,6 +37,18 @@ namespace
 {
     const std::size_t kMaxIdentifierLength = 20;
 
+    // Set while Import_() is producing a dry-run report. It keeps the application
+    // helpers below as no-ops without threading a flag through every call site,
+    // and thread_local keeps concurrent imports of different requests isolated.
+    thread_local bool g_dry_run = false;
+
+    struct DryRunGuard
+    {
+        explicit DryRunGuard(bool enabled) : previous_(g_dry_run) { g_dry_run = enabled; }
+        ~DryRunGuard() { g_dry_run = previous_; }
+        bool previous_;
+    };
+
     // Poco keeps a parsed JSON object as a JSON::Object::Ptr inside the Var, so
     // Var::isStruct() is false for it and cannot decide the type. The stored type
     // is compared instead and the extraction is guarded, so an entry with an
@@ -108,6 +120,11 @@ namespace
 
     bool Exec_(Poco::Data::Session& session, const std::string& sql)
     {
+        // A dry run still returns success: the import is reporting the plan, not
+        // the outcome, and the caller has already validated everything readable.
+        if(g_dry_run)
+            return true;
+
         try
         {
             session << sql, Poco::Data::Keywords::now;
@@ -144,6 +161,9 @@ namespace
 
     bool ExecParams_(Poco::Data::Session& session, const std::string& sql, std::vector<TextParam>& parameters)
     {
+        if(g_dry_run)
+            return true;
+
         try
         {
             Poco::Data::Statement statement(session);
@@ -532,6 +552,10 @@ bool SchemaImporter::Import_(
     error_.clear();
     error_code_.clear();
 
+    // A dry run resolves and reports without executing any DDL, INSERT or file
+    // system write. The guard is thread_local so concurrent imports stay isolated.
+    DryRunGuard dry_run_guard(options.dry_run);
+
     // 1. Envelope: a malformed or unsupported file aborts before touching the DB
     Poco::JSON::Object::Ptr root;
 
@@ -676,12 +700,15 @@ bool SchemaImporter::Import_(
 
         try
         {
-            auto directory = StructBX::Tools::SettingsManager::GetSetting_(
-                "directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
-            directory += "/" + database_identifier;
-            Poco::File file(directory);
-            if(!file.exists())
-                file.createDirectory();
+            if(!g_dry_run)
+            {
+                auto directory = StructBX::Tools::SettingsManager::GetSetting_(
+                    "directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
+                directory += "/" + database_identifier;
+                Poco::File file(directory);
+                if(!file.exists())
+                    file.createDirectory();
+            }
         }
         catch(std::exception& exception)
         {
@@ -701,6 +728,11 @@ bool SchemaImporter::Import_(
         error_code_ = ERR_SCHEMA_IMPORT_FAIL;
         return false;
     }
+
+    // Expose the resolver for a downstream data importer: rows must be written
+    // with the same resolved identifiers the schema phase just decided.
+    resolver_ = std::make_shared<SchemaIdentityResolver>(resolver);
+
 
     std::vector<std::string> created_tables;
     std::vector<std::string> created_columns;
@@ -841,6 +873,9 @@ bool SchemaImporter::Import_(
 
             try
             {
+                if(g_dry_run)
+                    continue;
+
                 auto directory = StructBX::Tools::SettingsManager::GetSetting_(
                     "directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
                 directory += "/" + database_identifier + "/" + table_identifier;
