@@ -45,7 +45,9 @@ class StructBX::Query::TransferBundleWriter
 
     private:
         bool WriteHeader_(const std::string& name, std::uint64_t size, char type);
-        bool WriteData_(const char* data, std::size_t size);
+        // `entry_data` marks the write as payload of the current entry, the only
+        // bytes PadEntry_() accounts for when computing the padding.
+        bool WriteData_(const char* data, std::size_t size, bool entry_data = false);
         bool PadEntry_();
 
         std::string path_;
@@ -60,6 +62,19 @@ class StructBX::Query::TransferBundleWriter
 class StructBX::Query::TransferBundleReader
 {
     public:
+        // The reason of the last failure, so the caller can report a specific
+        // error instead of collapsing every cause into a single message.
+        enum class ErrorKind
+        {
+            kNone,
+            kOpenFailed,
+            kReadFailed,
+            kUnsafeName,
+            kTooLarge,
+            kEntryIncomplete,
+            kExtractFailed
+        };
+
         TransferBundleReader(const std::string& path, std::uint64_t max_uncompressed_bytes);
 
         bool Open_();
@@ -78,10 +93,21 @@ class StructBX::Query::TransferBundleReader
         // ignored for the destination, but still validated as safe).
         bool ExtractEntryTo_(const std::string& file_path);
 
+        // Discards the payload and padding of the current entry, so an entry the
+        // caller does not care about cannot desynchronise the rest of the archive.
+        bool SkipEntry_();
+
         void Close_();
         const std::string& get_error() const { return error_; }
+        ErrorKind get_error_kind() const { return error_kind_; }
 
     private:
+        void Fail_(ErrorKind kind, const std::string& message);
+        // Reads until `size` bytes are obtained or the stream ends; `obtained`
+        // reports how many were actually read so a short read is never mistaken
+        // for valid data.
+        bool ReadExact_(char* destination, std::size_t size, std::size_t& obtained);
+        bool Discard_(std::uint64_t size);
         bool SkipCurrentEntry_();
 
         std::string path_;
@@ -92,6 +118,7 @@ class StructBX::Query::TransferBundleReader
         std::string current_name_;
         std::uint64_t current_size_ = 0;
         std::string error_;
+        ErrorKind error_kind_ = ErrorKind::kNone;
 };
 
 #endif //STRUCTBX_QUERY_TRANSFERBUNDLE_H

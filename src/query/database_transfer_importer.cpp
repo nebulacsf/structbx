@@ -22,6 +22,8 @@
 #include <Poco/JSON/Parser.h>
 #include <Poco/Nullable.h>
 #include <Poco/Path.h>
+#include <Poco/Random.h>
+#include <Poco/Timestamp.h>
 
 #include "controllers/tables/column_types.h"
 #include "core/error_codes.h"
@@ -37,6 +39,63 @@ using namespace StructBX::Controllers::Tables;
 namespace
 {
     const std::size_t kIdentifierLength = 20;
+
+    // Removes the staging directory of an import on every exit path, so a failed
+    // transfer cannot leave NDJSON or file copies behind in the temp directory.
+    struct StagingGuard
+    {
+        std::string* path = nullptr;
+
+        ~StagingGuard()
+        {
+            if(path == nullptr || path->empty())
+                return;
+
+            try
+            {
+                Poco::File directory(*path);
+                if(directory.exists())
+                    directory.remove(true);
+            }
+            catch(std::exception& exception)
+            {
+                StructBX::Tools::OutputLogger::Debug_(
+                    "Error on database_transfer_importer.cpp on StagingGuard: " + std::string(exception.what()));
+            }
+        }
+    };
+
+    std::string UniqueStagingName_()
+    {
+        Poco::Timestamp now;
+        Poco::Random random;
+        random.seed();
+
+        return "structbx-import-"
+            + std::to_string(now.epochMicroseconds())
+            + "-"
+            + std::to_string(random.next(1000000));
+    }
+
+    const char* ErrorCodeFor_(StructBX::Query::TransferBundleReader::ErrorKind kind)
+    {
+        switch(kind)
+        {
+            case StructBX::Query::TransferBundleReader::ErrorKind::kOpenFailed:
+            case StructBX::Query::TransferBundleReader::ErrorKind::kReadFailed:
+                return ERR_TRANSFER_ARCHIVE_UNREADABLE;
+            case StructBX::Query::TransferBundleReader::ErrorKind::kUnsafeName:
+                return ERR_TRANSFER_ENTRY_UNSAFE;
+            case StructBX::Query::TransferBundleReader::ErrorKind::kTooLarge:
+                return ERR_TRANSFER_ARCHIVE_TOO_LARGE;
+            case StructBX::Query::TransferBundleReader::ErrorKind::kEntryIncomplete:
+                return ERR_TRANSFER_ARCHIVE_INCOMPLETE;
+            case StructBX::Query::TransferBundleReader::ErrorKind::kExtractFailed:
+                return ERR_TRANSFER_ENTRY_EXTRACT_FAIL;
+            default:
+                return ERR_TRANSFER_BUNDLE_INVALID;
+        }
+    }
 
     // Same shape as the schema importer: a parsed JSON object lives inside the Var
     // as a JSON::Object::Ptr, so isStruct() is not a reliable type test.
@@ -253,6 +312,7 @@ bool DatabaseTransferImporter::Import_(
     }
 
     std::string staging_dir;
+    StagingGuard staging_guard{&staging_dir};
     std::string schema_json;
     std::string manifest_json;
     std::vector<FileEntry> files;
@@ -365,13 +425,15 @@ bool DatabaseTransferImporter::StageBundle_(
         StructBX::Tools::SettingsManager::GetSetting_("transfer_max_upload_mb", 50)) * 1000000;
 
     const std::string temp_dir = StructBX::Tools::SettingsManager::GetSetting_("directory_for_temp_files", "/tmp");
-    staging_dir = temp_dir + "/structbx-import-" + std::to_string(reinterpret_cast<std::uintptr_t>(this));
+    staging_dir = temp_dir + "/" + UniqueStagingName_();
 
     TransferBundleReader reader(bundle_path, max_bytes);
     if(!reader.Open_())
     {
         error_ = reader.get_error();
-        error_code_ = ERR_TRANSFER_BUNDLE_INVALID;
+        error_code_ = ErrorCodeFor_(reader.get_error_kind());
+        StructBX::Tools::OutputLogger::Debug_(
+            "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
         return false;
     }
 
@@ -386,7 +448,9 @@ bool DatabaseTransferImporter::StageBundle_(
             if(!reader.ReadEntryBytes_(manifest_json))
             {
                 error_ = reader.get_error();
-                error_code_ = ERR_TRANSFER_BUNDLE_INVALID;
+                error_code_ = ErrorCodeFor_(reader.get_error_kind());
+                StructBX::Tools::OutputLogger::Debug_(
+                    "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
                 return false;
             }
             continue;
@@ -397,7 +461,9 @@ bool DatabaseTransferImporter::StageBundle_(
             if(!reader.ReadEntryBytes_(schema_json))
             {
                 error_ = reader.get_error();
-                error_code_ = ERR_TRANSFER_BUNDLE_INVALID;
+                error_code_ = ErrorCodeFor_(reader.get_error_kind());
+                StructBX::Tools::OutputLogger::Debug_(
+                    "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
                 return false;
             }
             continue;
@@ -409,7 +475,9 @@ bool DatabaseTransferImporter::StageBundle_(
             if(!reader.ExtractEntry_(staging_dir))
             {
                 error_ = reader.get_error();
-                error_code_ = ERR_TRANSFER_BUNDLE_INVALID;
+                error_code_ = ErrorCodeFor_(reader.get_error_kind());
+                StructBX::Tools::OutputLogger::Debug_(
+                    "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
                 return false;
             }
             data_paths[table] = staging_dir + "/" + name;
@@ -422,7 +490,19 @@ bool DatabaseTransferImporter::StageBundle_(
             std::size_t first = name.find('/', 6);
             std::size_t second = name.find('/', first + 1);
             if(first == std::string::npos || second == std::string::npos)
+            {
+                // An entry the importer cannot attribute still has to be consumed,
+                // otherwise every entry after it is read misaligned.
+                if(!reader.SkipEntry_())
+                {
+                    error_ = reader.get_error();
+                    error_code_ = ErrorCodeFor_(reader.get_error_kind());
+                    StructBX::Tools::OutputLogger::Debug_(
+                        "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
+                    return false;
+                }
                 continue;
+            }
 
             FileEntry entry;
             entry.archive_name = name;
@@ -432,7 +512,9 @@ bool DatabaseTransferImporter::StageBundle_(
             if(!reader.ExtractEntry_(staging_dir))
             {
                 error_ = reader.get_error();
-                error_code_ = ERR_TRANSFER_BUNDLE_INVALID;
+                error_code_ = ErrorCodeFor_(reader.get_error_kind());
+                StructBX::Tools::OutputLogger::Debug_(
+                    "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
                 return false;
             }
             entry.staged_path = staging_dir + "/" + name;
@@ -444,14 +526,18 @@ bool DatabaseTransferImporter::StageBundle_(
     if(!last)
     {
         error_ = reader.get_error().empty() ? "The transfer archive is invalid." : reader.get_error();
-        error_code_ = ERR_TRANSFER_BUNDLE_INVALID;
+        error_code_ = reader.get_error().empty() ? ERR_TRANSFER_BUNDLE_INVALID : ErrorCodeFor_(reader.get_error_kind());
+        StructBX::Tools::OutputLogger::Debug_(
+            "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
         return false;
     }
 
     if(schema_json.empty())
     {
         error_ = "The transfer does not contain a schema document.";
-        error_code_ = ERR_TRANSFER_BUNDLE_INVALID;
+        error_code_ = ERR_TRANSFER_SCHEMA_MISSING;
+        StructBX::Tools::OutputLogger::Debug_(
+            "Error on database_transfer_importer.cpp on StageBundle_(): " + error_);
         return false;
     }
 

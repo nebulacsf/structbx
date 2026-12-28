@@ -615,9 +615,37 @@ export const errorCodes = {
         en: "The transfer file exceeds the configured maximum size.",
         es: "El archivo de transferencia supera el tamaño máximo configurado."
     },
+    "transfer.cpp:Import:validate_input:temp_file_missing": {
+        en: "The uploaded transfer file could not be read by the server.",
+        es: "El servidor no pudo leer el archivo de transferencia subido."
+    },
     "database_transfer_importer.cpp:Import_:validate_bundle:invalid_bundle": {
         en: "The file is not a valid StructBX database transfer.",
         es: "El archivo no es una transferencia de base de datos de StructBX válida."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:archive_unreadable": {
+        en: "The transfer archive could not be read; the file may be incomplete or corrupted.",
+        es: "No se pudo leer el archivo de transferencia; el archivo puede estar incompleto o dañado."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:archive_incomplete": {
+        en: "The transfer archive ended before all its entries were read.",
+        es: "El archivo de transferencia terminó antes de leerse todas sus entradas."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:archive_too_large": {
+        en: "The transfer exceeds the configured maximum size.",
+        es: "La transferencia supera el tamaño máximo configurado."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:entry_unsafe": {
+        en: "The transfer archive contains an entry with an unsafe name.",
+        es: "El archivo de transferencia contiene una entrada con un nombre no seguro."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:entry_extract_failed": {
+        en: "An entry of the transfer archive could not be written to disk.",
+        es: "No se pudo escribir en disco una entrada del archivo de transferencia."
+    },
+    "database_transfer_importer.cpp:Import_:validate_bundle:schema_missing": {
+        en: "The transfer does not contain a schema document.",
+        es: "La transferencia no contiene un documento de esquema."
     },
     "database_transfer_importer.cpp:Import_:validate_bundle:unsupported_version": {
         en: "The transfer format version of the file is not supported by this installation.",

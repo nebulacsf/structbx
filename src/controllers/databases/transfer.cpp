@@ -148,7 +148,7 @@ Transfer::Import::Import(Tools::FunctionData& function_data) :
         const std::string bundle_path = ReadTempPath_(file);
         if(bundle_path.empty())
         {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The transfer file is not a valid StructBX database transfer.", ERR_TRANSFER_BUNDLE_INVALID);
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The uploaded transfer file could not be read by the server.", ERR_TRANSFER_IMPORT_TEMP_MISSING);
             return;
         }
 

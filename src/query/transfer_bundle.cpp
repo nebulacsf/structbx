@@ -112,7 +112,7 @@ bool TransferBundleWriter::AddBytes_(const std::string& name, const std::string&
 
     if(!WriteHeader_(name, content.size(), '0'))
         return false;
-    if(!WriteData_(content.data(), content.size()))
+    if(!WriteData_(content.data(), content.size(), true))
         return false;
 
     return PadEntry_();
@@ -145,14 +145,24 @@ bool TransferBundleWriter::AddFile_(const std::string& name, const std::string& 
     }
 
     std::array<char, 65536> buffer;
+    std::uint64_t copied = 0;
     while(input)
     {
         input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         const std::streamsize count = input.gcount();
         if(count <= 0)
             break;
-        if(!WriteData_(buffer.data(), static_cast<std::size_t>(count)))
+        if(!WriteData_(buffer.data(), static_cast<std::size_t>(count), true))
             return false;
+        copied += static_cast<std::uint64_t>(count);
+    }
+
+    // The header declares the size read before copying; a mismatch would leave
+    // every following entry misaligned, so it is a hard error.
+    if(copied != size)
+    {
+        error_ = "The file '" + source_path + "' changed size while it was being archived.";
+        return false;
     }
 
     return PadEntry_();
@@ -219,7 +229,7 @@ bool TransferBundleWriter::WriteHeader_(const std::string& name, std::uint64_t s
     return WriteData_(header.data(), header.size());
 }
 
-bool TransferBundleWriter::WriteData_(const char* data, std::size_t size)
+bool TransferBundleWriter::WriteData_(const char* data, std::size_t size, bool entry_data)
 {
     if(size > 0 && written_bytes_ + size > max_bytes_)
     {
@@ -237,7 +247,8 @@ bool TransferBundleWriter::WriteData_(const char* data, std::size_t size)
         }
 
         written_bytes_ += size;
-        entry_data_written_ += size;
+        if(entry_data)
+            entry_data_written_ += size;
         return true;
     }
     catch(std::exception& exception)
@@ -256,7 +267,7 @@ bool TransferBundleWriter::PadEntry_()
         return true;
 
     const std::array<char, kBlockSize> zero{};
-    return WriteData_(zero.data(), padding);
+    return WriteData_(zero.data(), padding, false);
 }
 
 // ---------------------------------------------------------------------------
@@ -269,16 +280,85 @@ TransferBundleReader::TransferBundleReader(const std::string& path, std::uint64_
 {
 }
 
+void TransferBundleReader::Fail_(ErrorKind kind, const std::string& message)
+{
+    // The first failure is the one that explains the import, later ones are
+    // side effects of an already broken stream.
+    if(error_.empty())
+    {
+        error_ = message;
+        error_kind_ = kind;
+    }
+}
+
 bool TransferBundleReader::Open_()
 {
+    error_.clear();
+    error_kind_ = ErrorKind::kNone;
+
     file_.open(path_, std::ios::binary);
     if(!file_.is_open())
     {
-        error_ = "The transfer file could not be opened.";
+        Fail_(ErrorKind::kOpenFailed, "The transfer file could not be opened.");
         return false;
     }
 
     decompressor_ = std::make_unique<Poco::InflatingInputStream>(file_, Poco::InflatingStreamBuf::STREAM_GZIP);
+    return true;
+}
+
+bool TransferBundleReader::ReadExact_(char* destination, std::size_t size, std::size_t& obtained)
+{
+    obtained = 0;
+    while(obtained < size)
+    {
+        try
+        {
+            decompressor_->read(destination + obtained, static_cast<std::streamsize>(size - obtained));
+        }
+        catch(std::exception& exception)
+        {
+            Fail_(ErrorKind::kReadFailed, std::string("The transfer could not be read: ") + exception.what());
+            return false;
+        }
+
+        const std::streamsize count = decompressor_->gcount();
+        if(count <= 0)
+        {
+            // eof is a clean end of the stream; anything else is a broken gzip.
+            if(!decompressor_->eof() && !decompressor_->good())
+            {
+                Fail_(ErrorKind::kReadFailed, "The transfer could not be read.");
+                return false;
+            }
+            return false;
+        }
+
+        obtained += static_cast<std::size_t>(count);
+    }
+
+    return true;
+}
+
+bool TransferBundleReader::Discard_(std::uint64_t size)
+{
+    std::array<char, kBlockSize> buffer;
+    std::uint64_t remaining = size;
+    while(remaining > 0)
+    {
+        const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+        std::size_t obtained = 0;
+        if(!ReadExact_(buffer.data(), wanted, obtained))
+        {
+            if(error_.empty())
+                Fail_(ErrorKind::kEntryIncomplete, "The transfer ended before the entry was complete.");
+            return false;
+        }
+
+        remaining -= obtained;
+        read_bytes_ += obtained;
+    }
+
     return true;
 }
 
@@ -289,10 +369,16 @@ bool TransferBundleReader::ReadNextEntry_(std::string& name, std::uint64_t& size
     last = false;
 
     std::array<char, kBlockSize> header{};
-    decompressor_->read(header.data(), static_cast<std::streamsize>(header.size()));
-    if(!decompressor_->good() && !decompressor_->eof())
+    std::size_t obtained = 0;
+    if(!ReadExact_(header.data(), header.size(), obtained))
     {
-        error_ = "The transfer could not be read.";
+        if(error_.empty() && obtained == 0)
+        {
+            Fail_(ErrorKind::kEntryIncomplete, "The transfer ended before the archive was complete.");
+            return false;
+        }
+        if(error_.empty())
+            Fail_(ErrorKind::kEntryIncomplete, "The transfer ended in the middle of an entry header.");
         return false;
     }
 
@@ -308,9 +394,30 @@ bool TransferBundleReader::ReadNextEntry_(std::string& name, std::uint64_t& size
 
     if(zero)
     {
+        // A single zero block ends the archive; the second one is optional.
         std::array<char, kBlockSize> second{};
-        decompressor_->read(second.data(), static_cast<std::streamsize>(second.size()));
+        std::size_t second_obtained = 0;
+        ReadExact_(second.data(), second.size(), second_obtained);
         last = true;
+        return false;
+    }
+
+    // The ustar checksum covers the whole header with its own field read as
+    // spaces. A mismatch means the stream is misaligned or corrupted, which is a
+    // different problem from an entry with an unexpected name.
+    const std::uint64_t declared_checksum = ReadOctal_(header.data() + 148, 8);
+    std::uint64_t computed_checksum = 0;
+    for(std::size_t index = 0; index < header.size(); index++)
+    {
+        const bool in_checksum_field = (index >= 148 && index < 156);
+        computed_checksum += in_checksum_field
+            ? static_cast<unsigned char>(' ')
+            : static_cast<unsigned char>(header[index]);
+    }
+
+    if(declared_checksum != computed_checksum)
+    {
+        Fail_(ErrorKind::kReadFailed, "The transfer archive is corrupted: an entry header has an invalid checksum.");
         return false;
     }
 
@@ -319,7 +426,7 @@ bool TransferBundleReader::ReadNextEntry_(std::string& name, std::uint64_t& size
     current_name_ = name_buffer;
     if(!SafeName_(current_name_))
     {
-        error_ = "The archive contains an unsafe entry name.";
+        Fail_(ErrorKind::kUnsafeName, "The archive contains an unsafe entry name: " + current_name_);
         return false;
     }
 
@@ -329,7 +436,7 @@ bool TransferBundleReader::ReadNextEntry_(std::string& name, std::uint64_t& size
 
     if(read_bytes_ + current_size_ > max_bytes_)
     {
-        error_ = "The transfer exceeds the configured maximum size.";
+        Fail_(ErrorKind::kTooLarge, "The transfer exceeds the configured maximum size.");
         return false;
     }
 
@@ -345,18 +452,18 @@ bool TransferBundleReader::ReadEntryBytes_(std::string& content)
     std::uint64_t remaining = current_size_;
     while(remaining > 0)
     {
-        const std::streamsize wanted = static_cast<std::streamsize>(std::min<std::uint64_t>(remaining, buffer.size()));
-        decompressor_->read(buffer.data(), wanted);
-        const std::streamsize count = decompressor_->gcount();
-        if(count <= 0)
+        const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+        std::size_t obtained = 0;
+        if(!ReadExact_(buffer.data(), wanted, obtained))
         {
-            error_ = "The transfer ended before the entry was complete.";
+            if(error_.empty())
+                Fail_(ErrorKind::kEntryIncomplete, "The transfer ended before the entry was complete.");
             return false;
         }
 
-        content.append(buffer.data(), static_cast<std::size_t>(count));
-        remaining -= static_cast<std::uint64_t>(count);
-        read_bytes_ += static_cast<std::uint64_t>(count);
+        content.append(buffer.data(), obtained);
+        remaining -= static_cast<std::uint64_t>(obtained);
+        read_bytes_ += static_cast<std::uint64_t>(obtained);
     }
 
     return SkipCurrentEntry_();
@@ -364,10 +471,14 @@ bool TransferBundleReader::ReadEntryBytes_(std::string& content)
 
 bool TransferBundleReader::ExtractEntry_(const std::string& destination)
 {
-    Poco::Path target(destination);
-    target.append(current_name_);
-    target.makeDirectory();
-    return ExtractEntryTo_(target.toString());
+    // The destination is assembled explicitly: Poco::Path::makeDirectory() only
+    // marks the path as a directory, it does not create anything, and using it
+    // here turned the entry name into a directory path.
+    std::string base = destination;
+    while(base.size() > 1 && base.back() == '/')
+        base.pop_back();
+
+    return ExtractEntryTo_(base + "/" + current_name_);
 }
 
 bool TransferBundleReader::ExtractEntryTo_(const std::string& file_path)
@@ -382,14 +493,14 @@ bool TransferBundleReader::ExtractEntryTo_(const std::string& file_path)
     }
     catch(std::exception& exception)
     {
-        error_ = std::string("The destination directory could not be created: ") + exception.what();
+        Fail_(ErrorKind::kExtractFailed, std::string("The destination directory could not be created: ") + exception.what());
         return false;
     }
 
     std::ofstream output(file_path, std::ios::binary | std::ios::trunc);
     if(!output.is_open())
     {
-        error_ = "The destination file could not be created: " + file_path;
+        Fail_(ErrorKind::kExtractFailed, "The destination file could not be created: " + file_path);
         return false;
     }
 
@@ -397,38 +508,41 @@ bool TransferBundleReader::ExtractEntryTo_(const std::string& file_path)
     std::uint64_t remaining = current_size_;
     while(remaining > 0)
     {
-        const std::streamsize wanted = static_cast<std::streamsize>(std::min<std::uint64_t>(remaining, buffer.size()));
-        decompressor_->read(buffer.data(), wanted);
-        const std::streamsize count = decompressor_->gcount();
-        if(count <= 0)
+        const std::size_t wanted = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+        std::size_t obtained = 0;
+        if(!ReadExact_(buffer.data(), wanted, obtained))
         {
-            error_ = "The transfer ended before the entry was complete.";
+            output.close();
+            if(error_.empty())
+                Fail_(ErrorKind::kEntryIncomplete, "The transfer ended before the entry was complete.");
             return false;
         }
 
-        output.write(buffer.data(), count);
-        remaining -= static_cast<std::uint64_t>(count);
-        read_bytes_ += static_cast<std::uint64_t>(count);
+        output.write(buffer.data(), static_cast<std::streamsize>(obtained));
+        remaining -= static_cast<std::uint64_t>(obtained);
+        read_bytes_ += static_cast<std::uint64_t>(obtained);
     }
 
     output.close();
     return SkipCurrentEntry_();
 }
 
+bool TransferBundleReader::SkipEntry_()
+{
+    if(current_name_.empty() && current_size_ == 0)
+        return true;
+
+    if(current_size_ > 0 && !Discard_(current_size_))
+        return false;
+
+    return SkipCurrentEntry_();
+}
+
 bool TransferBundleReader::SkipCurrentEntry_()
 {
-    const std::size_t padding = static_cast<std::size_t>((kBlockSize - (current_size_ % kBlockSize)) % kBlockSize);
-    std::array<char, kBlockSize> buffer;
-    std::uint64_t remaining = padding;
-    while(remaining > 0)
-    {
-        const std::streamsize wanted = static_cast<std::streamsize>(std::min<std::uint64_t>(remaining, buffer.size()));
-        decompressor_->read(buffer.data(), wanted);
-        const std::streamsize count = decompressor_->gcount();
-        if(count <= 0)
-            break;
-        remaining -= static_cast<std::uint64_t>(count);
-    }
+    const std::uint64_t padding = (kBlockSize - (current_size_ % kBlockSize)) % kBlockSize;
+    if(padding > 0 && !Discard_(padding))
+        return false;
 
     current_name_.clear();
     current_size_ = 0;

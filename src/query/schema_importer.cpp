@@ -1115,8 +1115,12 @@ bool SchemaImporter::Import_(
                     continue;
                 }
 
+                // The value is bound twice: once for the equality and once for the
+                // NULL comparison, so a filter with no value still matches a stored
+                // NULL instead of being duplicated on every import.
                 std::vector<TextParam> filter_key = {
-                    Text_(view_identifier), Text_(column_identifier), Text_(child.op), Text_(child.value)
+                    Text_(view_identifier), Text_(column_identifier), Text_(child.op),
+                    Text_(child.value), Text_(child.value)
                 };
                 if(ScalarExists_(
                     db,
