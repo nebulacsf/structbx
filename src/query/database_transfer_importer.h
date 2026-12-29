@@ -110,6 +110,11 @@ class StructBX::Query::DatabaseTransferImporter
         std::string error_;
         std::string error_code_;
         std::shared_ptr<SchemaIdentityResolver> resolver_;
+
+        // Destination column identifier -> logical column type, read from the schema
+        // document of the bundle. The rows need it to know which values are temporal
+        // and must be normalized before they reach the statement.
+        std::map<std::string, std::string> column_types_;
 };
 
 #endif //STRUCTBX_QUERY_DATABASETRANSFERIMPORTER_H

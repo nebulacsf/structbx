@@ -13,6 +13,10 @@
 
 #include <Poco/Data/RecordSet.h>
 #include <Poco/Data/Statement.h>
+#include <Poco/DateTime.h>
+#include <Poco/DateTimeFormat.h>
+#include <Poco/DateTimeFormatter.h>
+#include <Poco/DateTimeParser.h>
 #include <Poco/Dynamic/Var.h>
 #include <Poco/Exception.h>
 #include <Poco/File.h>
@@ -55,10 +59,37 @@ namespace
         return parameter;
     }
 
+    // Poco serializes a DateTime as ISO8601 ('2026-11-30T19:44:32Z'), which MySQL
+    // rejects as a temporal literal. The exporter formats temporal columns in the
+    // SELECT, so this is only a safety net for a value that reaches the writer
+    // without going through that expression.
     std::string VarText_(const Poco::Dynamic::Var& value)
     {
         if(value.isEmpty())
             return kNullSentinel;
+
+        if(value.isDate() || value.isDateTime())
+        {
+            try
+            {
+                Poco::DateTime date;
+                int timezone_difference = 0;
+                if(Poco::DateTimeParser::tryParse(
+                    Poco::DateTimeFormat::ISO8601_FORMAT,
+                    value.toString(),
+                    date,
+                    timezone_difference))
+                {
+                    const std::string sortable =
+                        Poco::DateTimeFormatter::format(date, Poco::DateTimeFormat::SORTABLE_FORMAT);
+                    if(!sortable.empty())
+                        return sortable;
+                }
+            }
+            catch(std::exception&)
+            {
+            }
+        }
 
         try
         {
@@ -106,13 +137,13 @@ namespace
         }
         catch(Poco::Exception& error)
         {
-            StructBX::Tools::OutputLogger::Debug_(
+            StructBX::Tools::OutputLogger::Warning_(
                 "Error on database_transfer_exporter.cpp on RunSelect_(): " + error.displayText());
             return false;
         }
         catch(std::exception& error)
         {
-            StructBX::Tools::OutputLogger::Debug_(
+            StructBX::Tools::OutputLogger::Warning_(
                 "Error on database_transfer_exporter.cpp on RunSelect_(): " + std::string(error.what()));
             return false;
         }
@@ -438,6 +469,30 @@ bool DatabaseTransferExporter::TopologicalSort_(std::vector<Table>& tables)
     return true;
 }
 
+// MySQL renders a DATETIME as ISO8601 text when Poco converts it to a string, and
+// then rejects that same text as a temporal literal when the importer binds it
+// back. Formatting the temporal columns in the SELECT avoids the round trip, and
+// the alias keeps the column name so the NDJSON keys of the transfer do not change.
+std::string DatabaseTransferExporter::SelectExpression_(const Column& column)
+{
+    const std::string identifier = "`" + column.identifier + "`";
+
+    if(column.column_type == ColumnType::Date)
+        return "DATE_FORMAT(" + identifier + ", '%Y-%m-%d') AS " + identifier;
+
+    if(column.column_type == ColumnType::Time)
+        return "DATE_FORMAT(" + identifier + ", '%H:%i:%s') AS " + identifier;
+
+    if(
+        column.column_type == ColumnType::Timestamp
+        || column.column_type == ColumnType::CreatedDate
+        || column.column_type == ColumnType::UpdatedDate
+    )
+        return "DATE_FORMAT(" + identifier + ", '%Y-%m-%d %H:%i:%s') AS " + identifier;
+
+    return identifier;
+}
+
 bool DatabaseTransferExporter::ExportTableRows_(const std::string& database_identifier, Table& table, const std::string& ndjson_path)
 {
     if(table.columns.empty())
@@ -457,7 +512,7 @@ bool DatabaseTransferExporter::ExportTableRows_(const std::string& database_iden
     {
         if(!select_columns.empty())
             select_columns += ", ";
-        select_columns += "`" + column.identifier + "`";
+        select_columns += SelectExpression_(column);
     }
 
     std::ofstream output(ndjson_path, std::ios::binary | std::ios::trunc);

@@ -14,6 +14,10 @@
 
 #include <Poco/Data/RecordSet.h>
 #include <Poco/Data/Statement.h>
+#include <Poco/DateTime.h>
+#include <Poco/DateTimeFormat.h>
+#include <Poco/DateTimeFormatter.h>
+#include <Poco/DateTimeParser.h>
 #include <Poco/Dynamic/Var.h>
 #include <Poco/Exception.h>
 #include <Poco/File.h>
@@ -167,20 +171,97 @@ namespace
         Poco::Nullable<std::string> value;
     };
 
-    NullText Bind_(const Poco::Dynamic::Var& value)
+    bool IsTemporalColumnType_(const std::string& column_type)
+    {
+        return column_type == ColumnType::Date
+            || column_type == ColumnType::Time
+            || column_type == ColumnType::Timestamp
+            || column_type == ColumnType::CreatedDate
+            || column_type == ColumnType::UpdatedDate;
+    }
+
+    bool IsDigits_(const std::string& value, std::size_t offset, std::size_t count)
+    {
+        if(value.size() < offset + count)
+            return false;
+
+        for(std::size_t index = offset; index < offset + count; index++)
+        {
+            if(!std::isdigit(static_cast<unsigned char>(value[index])))
+                return false;
+        }
+        return true;
+    }
+
+    // Poco serializes a DateTime as ISO8601 text ('2026-11-30T19:44:32Z') and that
+    // is also what a bundle exported before the temporal columns were formatted in
+    // the SELECT carries. MySQL rejects it as a literal, so it is reduced to the
+    // canonical 'YYYY-MM-DD HH:MM:SS' before it reaches the statement.
+    std::string NormalizeTemporal_(const std::string& value)
+    {
+        if(
+            value.size() < 19
+            || value[4] != '-' || value[7] != '-' || value[10] != 'T'
+            || value[13] != ':' || value[16] != ':'
+            || !IsDigits_(value, 0, 4) || !IsDigits_(value, 5, 2) || !IsDigits_(value, 8, 2)
+            || !IsDigits_(value, 11, 2) || !IsDigits_(value, 14, 2) || !IsDigits_(value, 17, 2)
+        )
+            return value;
+
+        Poco::DateTime date;
+        int timezone_difference = 0;
+        try
+        {
+            if(!Poco::DateTimeParser::tryParse(
+                Poco::DateTimeFormat::ISO8601_FORMAT, value, date, timezone_difference))
+                return value;
+        }
+        catch(std::exception&)
+        {
+            return value;
+        }
+
+        const std::string sortable =
+            Poco::DateTimeFormatter::format(date, Poco::DateTimeFormat::SORTABLE_FORMAT);
+
+        // MySQL accepts 'YYYY-MM-DD' for a DATETIME column (midnight) and rejects a
+        // time part for a DATE column, so a midnight value drops it and stays valid
+        // for both.
+        if(sortable.size() == 19 && sortable.compare(10, 9, " 00:00:00") == 0)
+            return sortable.substr(0, 10);
+
+        return sortable;
+    }
+
+    bool IsAutoManagedTemporal_(const std::string& column_type)
+    {
+        return column_type == ColumnType::CreatedDate || column_type == ColumnType::UpdatedDate;
+    }
+
+    NullText Bind_(const Poco::Dynamic::Var& value, bool temporal, bool auto_managed)
     {
         NullText parameter;
-        if(!value.isEmpty())
+        if(value.isEmpty())
         {
-            try
-            {
-                // An empty string is valid data and must stay a non-null empty
-                // string; only an empty Var means NULL.
-                parameter.value = value.convert<std::string>();
-            }
-            catch(std::exception&)
-            {
-            }
+            // created-date and updated-date are NOT NULL with DEFAULT CURRENT_TIMESTAMP
+            // in the destination, while the source of an older database may still hold
+            // NULL: such a value cannot be written as NULL, and the import time is what
+            // the column default would produce anyway.
+            if(auto_managed)
+                parameter.value = Poco::DateTimeFormatter::format(
+                    Poco::Timestamp(), Poco::DateTimeFormat::SORTABLE_FORMAT);
+            return parameter;
+        }
+
+        try
+        {
+            // An empty string is valid data and must stay a non-null empty
+            // string; only an empty Var means NULL.
+            const std::string text = value.convert<std::string>();
+            parameter.value = temporal ? NormalizeTemporal_(text) : text;
+        }
+        catch(std::exception&)
+        {
         }
         return parameter;
     }
@@ -198,28 +279,16 @@ namespace
         }
         catch(Poco::Exception& error)
         {
-            StructBX::Tools::OutputLogger::Debug_(
+            StructBX::Tools::OutputLogger::Warning_(
                 "Error on database_transfer_importer.cpp on ExecStatement_(): " + error.displayText());
             return false;
         }
         catch(std::exception& error)
         {
-            StructBX::Tools::OutputLogger::Debug_(
+            StructBX::Tools::OutputLogger::Warning_(
                 "Error on database_transfer_importer.cpp on ExecStatement_(): " + std::string(error.what()));
             return false;
         }
-    }
-
-    std::string JoinColumns_(const std::vector<std::string>& values, const std::string& separator)
-    {
-        std::string joined;
-        for(const auto& value : values)
-        {
-            if(!joined.empty())
-                joined += separator;
-            joined += value;
-        }
-        return joined;
     }
 
     // Reads a schema document into the same in-memory representation the
@@ -353,6 +422,17 @@ bool DatabaseTransferImporter::Import_(
         error_ = "The schema identities could not be resolved.";
         error_code_ = ERR_TRANSFER_IMPORT_FAIL;
         return false;
+    }
+
+    column_types_.clear();
+    for(const auto& table : document.tables)
+    {
+        for(const auto& column : table.columns)
+        {
+            const std::string mapped = resolver_->MapColumn_(column.identifier);
+            if(!mapped.empty())
+                column_types_[mapped] = column.column_type;
+        }
     }
 
     // 2. replace empties the tables of the bundle before loading. It is the only
@@ -645,8 +725,12 @@ bool DatabaseTransferImporter::ImportTableRows_(
     const std::string table_identifier = resolver_->MapTable_(table.source_table);
     if(table_identifier.empty())
     {
-        report.rows_failed += table.expected_rows;
-        return true;
+        // A table of the bundle that the schema phase did not map means the
+        // destination does not match the transfer; counting the rows as failed
+        // would hide the real problem.
+        error_ = "The table '" + table.source_table + "' of the transfer does not exist in the destination schema.";
+        error_code_ = ERR_TRANSFER_IMPORT_FAIL;
+        return false;
     }
 
     std::ifstream input(table.ndjson_path, std::ios::binary);
@@ -668,63 +752,189 @@ bool DatabaseTransferImporter::ImportTableRows_(
         return true;
 
     // A batch accumulates rows with the same destination column set (the exporter
-    // emits every column of a table for every row), then flushes as one multi-row
-    // INSERT. add_only skips existing rows before they enter the batch.
-    std::vector<std::string> batch_columns;
-    std::vector<NullText> batch_values;
-    std::size_t batch_width = 0;
-    std::uint64_t pending_rows = 0;
-
-    auto flush = [&]()
+    // emits every column of a table for every row). The existing rows of the whole
+    // batch are looked up with one IN (...) query and the counters are published
+    // only once the INSERT of the batch has succeeded.
+    struct PendingRow
     {
-        if(batch_values.empty())
+        std::string identifier;
+        std::vector<NullText> values;
+    };
+
+    std::vector<std::string> batch_columns;
+    std::vector<PendingRow> pending;
+    std::size_t batch_width = 0;
+
+    auto find_existing = [&](const std::vector<PendingRow>& rows, std::set<std::string>& existing) -> bool
+    {
+        existing.clear();
+        if(rows.empty())
             return true;
 
-        const std::string column_list = JoinColumns_(batch_columns, ", ");
-        std::string placeholders;
-        for(std::size_t i = 0; i < batch_width; i++)
+        std::string in_list;
+        for(std::size_t index = 0; index < rows.size(); index++)
         {
-            if(i > 0)
-                placeholders += ", ";
-            placeholders += "?";
+            if(index > 0)
+                in_list += ", ";
+            in_list += "?";
         }
 
-        std::string sql =
-            "INSERT INTO `" + database_identifier + "`.`" + table_identifier + "` ("
-            + column_list + ") VALUES ";
-
-        // One VALUES tuple per row.
-        for(std::size_t row = 0; row < batch_values.size() / batch_width; row++)
+        try
         {
-            if(row > 0)
-                sql += ", ";
-            sql += "(" + placeholders + ")";
+            Poco::Data::Statement statement(db);
+            statement << "SELECT `identifier` FROM `" + database_identifier + "`.`" + table_identifier
+                + "` WHERE `identifier` IN (" + in_list + ")";
+
+            std::vector<Poco::Nullable<std::string>> parameters(rows.size());
+            for(std::size_t index = 0; index < rows.size(); index++)
+            {
+                parameters[index] = rows[index].identifier;
+                statement , Poco::Data::Keywords::use(parameters[index]);
+            }
+
+            statement.execute();
+            Poco::Data::RecordSet record_set(statement);
+            for(auto it = record_set.begin(); it != record_set.end(); ++it)
+                existing.insert((*it).get(0).convert<std::string>());
+
+            return true;
+        }
+        catch(Poco::Exception& error)
+        {
+            StructBX::Tools::OutputLogger::Warning_(
+                "Error on database_transfer_importer.cpp on ImportTableRows_(): " + error.displayText());
+            return false;
+        }
+        catch(std::exception& error)
+        {
+            StructBX::Tools::OutputLogger::Warning_(
+                "Error on database_transfer_importer.cpp on ImportTableRows_(): " + std::string(error.what()));
+            return false;
+        }
+    };
+
+    auto flush = [&]() -> bool
+    {
+        if(pending.empty())
+            return true;
+
+        // An error of the existence query used to be read as "the row already
+        // exists", which silently discarded data; it now fails the batch.
+        std::set<std::string> existing;
+        if(!find_existing(pending, existing))
+        {
+            report.rows_failed += pending.size();
+            pending.clear();
+            return false;
         }
 
-        if(options.conflict == TransferConflict::kUpsert)
+        std::vector<const PendingRow*> to_insert;
+        std::uint64_t created = 0;
+        std::uint64_t skipped = 0;
+
+        for(const auto& row : pending)
         {
-            std::string update_clause;
+            const bool is_existing = existing.find(row.identifier) != existing.end();
+
+            // replace emptied the destination table before the rows, so nothing of
+            // it can be in the way.
+            if(options.conflict == TransferConflict::kReplace)
+            {
+                to_insert.push_back(&row);
+                created++;
+                continue;
+            }
+
+            if(is_existing)
+                skipped++;
+            else
+                created++;
+
+            // add_only never touches a row that is already there; upsert sends it to
+            // the INSERT and lets ON DUPLICATE KEY UPDATE overwrite it.
+            if(options.conflict == TransferConflict::kAddOnly && is_existing)
+                continue;
+
+            to_insert.push_back(&row);
+        }
+
+        if(options.dry_run)
+        {
+            report.rows_created += created;
+            report.rows_skipped += skipped;
+            pending.clear();
+            return true;
+        }
+
+        if(!to_insert.empty())
+        {
+            std::string column_list;
             for(const auto& column : batch_columns)
             {
-                if(column == "identifier")
-                    continue;
-                if(!update_clause.empty())
-                    update_clause += ", ";
-                update_clause += "`" + column + "` = VALUES(`" + column + "`)";
+                if(!column_list.empty())
+                    column_list += ", ";
+                column_list += "`" + column + "`";
             }
-            if(!update_clause.empty())
-                sql += " ON DUPLICATE KEY UPDATE " + update_clause;
+
+            std::string placeholders;
+            for(std::size_t i = 0; i < batch_width; i++)
+            {
+                if(i > 0)
+                    placeholders += ", ";
+                placeholders += "?";
+            }
+
+            std::string sql =
+                "INSERT INTO `" + database_identifier + "`.`" + table_identifier + "` ("
+                + column_list + ") VALUES ";
+
+            // One VALUES tuple per row.
+            for(std::size_t row = 0; row < to_insert.size(); row++)
+            {
+                if(row > 0)
+                    sql += ", ";
+                sql += "(" + placeholders + ")";
+            }
+
+            if(options.conflict == TransferConflict::kUpsert)
+            {
+                std::string update_clause;
+                for(const auto& column : batch_columns)
+                {
+                    if(column == "identifier")
+                        continue;
+                    if(!update_clause.empty())
+                        update_clause += ", ";
+                    update_clause += "`" + column + "` = VALUES(`" + column + "`)";
+                }
+                if(!update_clause.empty())
+                    sql += " ON DUPLICATE KEY UPDATE " + update_clause;
+            }
+
+            std::vector<NullText> insert_values;
+            insert_values.reserve(to_insert.size() * batch_width);
+            for(const auto* row : to_insert)
+            {
+                for(const auto& value : row->values)
+                    insert_values.push_back(value);
+            }
+
+            if(!ExecStatement_(db, sql, insert_values))
+            {
+                // The whole batch is one statement: a rejected row rejects every row
+                // it carries, and none of them was created. A row that was left out
+                // because it already existed stays counted as skipped.
+                report.rows_failed += to_insert.size();
+                report.rows_skipped += skipped;
+                pending.clear();
+                return false;
+            }
         }
 
-        const bool ok = ExecStatement_(db, sql, batch_values);
-        if(!ok)
-            report.rows_failed += pending_rows;
-
-        batch_columns.clear();
-        batch_values.clear();
-        batch_width = 0;
-        pending_rows = 0;
-        return ok;
+        report.rows_created += created;
+        report.rows_skipped += skipped;
+        pending.clear();
+        return true;
     };
 
     std::string line;
@@ -765,8 +975,12 @@ bool DatabaseTransferImporter::ImportTableRows_(
             if(destination_column.empty())
                 continue;
 
+            const auto type = column_types_.find(destination_column);
+            const bool temporal = type != column_types_.end() && IsTemporalColumnType_(type->second);
+            const bool auto_managed = type != column_types_.end() && IsAutoManagedTemporal_(type->second);
+
             columns.push_back(destination_column);
-            values.push_back(Bind_(it->second));
+            values.push_back(Bind_(it->second, temporal, auto_managed));
 
             if(source_column == "identifier")
                 row_identifier = ReadString_(object, "identifier");
@@ -789,61 +1003,12 @@ bool DatabaseTransferImporter::ImportTableRows_(
             batch_width = columns.size();
         }
 
-        const bool exists = [&]()
-        {
-            try
-            {
-                Poco::Data::Statement statement(db);
-                Poco::Nullable<std::string> identifier(row_identifier);
-                statement << "SELECT `identifier` FROM `" + database_identifier + "`.`" + table_identifier + "` WHERE `identifier` = ?"
-                    , Poco::Data::Keywords::use(identifier);
-                statement.execute();
-                Poco::Data::RecordSet record_set(statement);
-                return record_set.rowCount() > 0;
-            }
-            catch(std::exception&)
-            {
-                return true;
-            }
-        }();
+        PendingRow row;
+        row.identifier = row_identifier;
+        row.values = std::move(values);
+        pending.push_back(std::move(row));
 
-        if(options.dry_run)
-        {
-            if(options.conflict == TransferConflict::kReplace)
-                report.rows_created++;
-            else if(exists)
-                report.rows_skipped++;
-            else
-                report.rows_created++;
-            continue;
-        }
-
-        if(options.conflict == TransferConflict::kAddOnly && exists)
-        {
-            report.rows_skipped++;
-            continue;
-        }
-
-        // Upsert counts an existing row as an update, reported as skipped because
-        // the row was already present; a new row is created. add_only only
-        // reaches this point for a row that does not exist yet.
-        if(options.conflict == TransferConflict::kUpsert)
-        {
-            if(exists)
-                report.rows_skipped++;
-            else
-                report.rows_created++;
-        }
-        else
-        {
-            report.rows_created++;
-        }
-
-        for(auto& value : values)
-            batch_values.push_back(value);
-        pending_rows++;
-
-        if(batch_values.size() / batch_width >= batch_rows)
+        if(pending.size() >= batch_rows)
             flush();
     }
 
@@ -866,8 +1031,9 @@ bool DatabaseTransferImporter::PlaceFiles_(
         const std::string table_identifier = resolver_->MapTable_(file.source_table);
         if(table_identifier.empty())
         {
-            report.files_failed++;
-            continue;
+            error_ = "The table '" + file.source_table + "' of the transfer does not exist in the destination schema.";
+            error_code_ = ERR_TRANSFER_IMPORT_FAIL;
+            return false;
         }
 
         if(options.dry_run)

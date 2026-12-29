@@ -63,6 +63,10 @@ class StructBX::Query::DatabaseTransferExporter
         bool CollectFiles_(const std::string& database_identifier, const Table& table, ExportedTable& exported);
         bool WriteManifest_(const std::string& database_identifier, const std::vector<ExportedTable>& tables, std::string& manifest);
 
+        // SELECT expression of one column of a table, with the temporal types
+        // rendered in the canonical MySQL form.
+        static std::string SelectExpression_(const Column& column);
+
         std::string id_user_;
         std::string error_;
         std::string error_code_;

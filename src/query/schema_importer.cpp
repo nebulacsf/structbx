@@ -721,17 +721,19 @@ bool SchemaImporter::Import_(
     // the whole instance, so an object whose identifier is already taken (by the
     // source database itself, when a database is duplicated inside the same
     // installation) is renamed and every reference follows it.
-    SchemaIdentityResolver resolver(database_identifier);
+    // The resolver is owned from the start and shared with whoever follows: the
+    // data importer reads the same object, so it sees the mappings decided in the
+    // phases below. A copy taken before resolving exposes empty maps and makes
+    // the row importer drop every row.
+    resolver_ = std::make_shared<SchemaIdentityResolver>(database_identifier);
+    SchemaIdentityResolver& resolver = *resolver_;
+
     if(!resolver.Load_(db))
     {
         error_ = "The identifiers of the instance could not be read.";
         error_code_ = ERR_SCHEMA_IMPORT_FAIL;
         return false;
     }
-
-    // Expose the resolver for a downstream data importer: rows must be written
-    // with the same resolved identifiers the schema phase just decided.
-    resolver_ = std::make_shared<SchemaIdentityResolver>(resolver);
 
 
     std::vector<std::string> created_tables;
