@@ -40,4 +40,13 @@ export class Table{
     async delete(identifier){
         return await new Request(`/api/tables/delete?identifier=${identifier}`, "DEL").Exec_();
     }
+    async restore(identifier){
+        const data = new FormData();
+        data.append('identifier', identifier);
+
+        return await new Request("/api/tables/restore", "PUT", data, false).Exec_();
+    }
+    async purge(identifier){
+        return await new Request(`/api/tables/purge?identifier=${identifier}`, "DEL").Exec_();
+    }
 }

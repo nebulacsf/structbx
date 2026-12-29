@@ -93,6 +93,9 @@ void StructBX::Core::Core::AddBasicSettings_()
     Tools::SettingsManager::AddSetting_("rootcert", Tools::DValue::Type::kString, Tools::DValue(""));
     Tools::SettingsManager::AddSetting_("logger_output_file", Tools::DValue::Type::kString, Tools::DValue("structbx.log"));
     Tools::SettingsManager::AddSetting_("debug", Tools::DValue::Type::kBoolean, Tools::DValue(false));
+
+    // Days a deleted resource stays recoverable before the purge can remove it.
+    Tools::SettingsManager::AddSetting_("trash_retention_days", Tools::DValue::Type::kInteger, Tools::DValue(30));
 }
 
 void StructBX::Core::Core::SetupSettings_()

@@ -25,6 +25,25 @@ export class TableData{
     async delete(identifier, table_identifier){
         return await new Request(`/api/tables/data/delete?identifier=${identifier}&table-identifier=${table_identifier}`, "DEL").Exec_();
     }
+    async readTrash(table_identifier, page){
+        const query = page == undefined ? '' : `&page=${page}`;
+        return await new Request(`/api/tables/trash/read?table-identifier=${table_identifier}${query}`).Exec_();
+    }
+    async restoreFromTrash(trash_identifier, table_identifier){
+        const data = new FormData();
+        data.append('identifier', trash_identifier);
+        data.append('table-identifier', table_identifier);
+
+        return await new Request("/api/tables/trash/restore", "PUT", data, false).Exec_();
+    }
+    // Without an identifier the whole trash of the table is purged.
+    async purgeFromTrash(table_identifier, trash_identifier = ''){
+        const query = trash_identifier == ''
+            ? `table-identifier=${table_identifier}`
+            : `identifier=${trash_identifier}&table-identifier=${table_identifier}`;
+
+        return await new Request(`/api/tables/trash/purge?${query}`, "DEL").Exec_();
+    }
     async importData(data){
         return await new Request("/api/tables/data/import", "POST", data, true).Exec_();
     }

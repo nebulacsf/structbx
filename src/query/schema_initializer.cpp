@@ -475,7 +475,62 @@ ENGINE = InnoDB;)"
 
         {"019_add_version_read_endpoint",
          "Register the version read endpoint on existing installations, because the seed data only runs on a fresh database.",
-         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/general/version/read', 'endpoint.general.version.read', 'GET')"}
+         "INSERT IGNORE INTO `endpoints` (`endpoint`, `title`, `action`) VALUES ('/api/general/version/read', 'endpoint.general.version.read', 'GET')"},
+
+        // Trash: the deleted_at column is orthogonal to the lifecycle state of
+        // resource_state.h. Archiving hides a resource and stays reachable, while
+        // deleting means the user wants it gone and the column is what keeps it
+        // recoverable until it is purged. The endpoints of the trash do not need a
+        // patch: FunctionsCatalog::Register_ writes them from the code on startup.
+        {"020_add_databases_deleted_at",
+         "Add the soft delete mark to the databases, so a deleted database stays recoverable.",
+         "ALTER TABLE `databases` ADD COLUMN `deleted_at` DATETIME NULL DEFAULT NULL"},
+
+        {"021_add_tables_deleted_at",
+         "Add the soft delete mark to the tables, so a deleted table keeps its metadata and records.",
+         "ALTER TABLE `tables` ADD COLUMN `deleted_at` DATETIME NULL DEFAULT NULL"},
+
+        {"022_add_views_deleted_at",
+         "Add the soft delete mark to the views, so a deleted view stays recoverable.",
+         "ALTER TABLE `views` ADD COLUMN `deleted_at` DATETIME NULL DEFAULT NULL"},
+
+        {"023_add_tables_columns_deleted_at",
+         "Add the soft delete mark to the columns, so a deleted column keeps its data until it is purged.",
+         "ALTER TABLE `tables_columns` ADD COLUMN `deleted_at` DATETIME NULL DEFAULT NULL"},
+
+        {"024_add_trash_rows_table",
+         "Add the record trash, which stores the snapshot of a deleted record so it can be restored without touching the data reads.",
+         "CREATE TABLE IF NOT EXISTS `trash_rows` (`id` INT AUTO_INCREMENT NOT NULL, `identifier` VARCHAR(20) NOT NULL, `id_database` VARCHAR(20) NOT NULL, `id_table` VARCHAR(20) NOT NULL, `id_row` VARCHAR(20) NOT NULL, `label` VARCHAR(500) NULL DEFAULT NULL, `snapshot` LONGTEXT NOT NULL, `files` TEXT NULL DEFAULT NULL, `deleted_by` VARCHAR(20) NULL DEFAULT NULL, `deleted_at` DATETIME NOT NULL DEFAULT current_timestamp(), PRIMARY KEY (`id`), CONSTRAINT `UQ_trash_rows_identifier` UNIQUE (`identifier`), INDEX `IX_trash_rows_id_table` (`id_table` ASC), INDEX `IX_trash_rows_id_database` (`id_database` ASC), INDEX `IX_trash_rows_deleted_at` (`deleted_at` ASC)) ENGINE = InnoDB;"},
+
+        {"025_index_deleted_at_columns",
+         "Index the soft delete marks, because every read of the metadata filters them.",
+         "CREATE INDEX `IX_databases_deleted_at` ON `databases` (`deleted_at` ASC)"},
+
+        {"026_index_tables_deleted_at",
+         "Index the soft delete mark of the tables, because every listing filters it.",
+         "CREATE INDEX `IX_tables_deleted_at` ON `tables` (`deleted_at` ASC)"},
+
+        {"027_index_views_deleted_at",
+         "Index the soft delete mark of the views, because every listing filters it.",
+         "CREATE INDEX `IX_views_deleted_at` ON `views` (`deleted_at` ASC)"},
+
+        {"028_index_tables_columns_deleted_at",
+         "Index the soft delete mark of the columns, because every column listing filters it.",
+         "CREATE INDEX `IX_tables_columns_deleted_at` ON `tables_columns` (`deleted_at` ASC)"},
+
+        {"029_backfill_databases_deleted_at",
+         "Mark the databases written by the legacy deletion flow, so they are hidden by the same filter as a new deletion. The membership of those databases was already deleted physically, so they cannot be restored, only purged.",
+         "UPDATE `databases` SET `deleted_at` = current_timestamp() WHERE `state` = 'DELETED' AND `deleted_at` IS NULL"},
+
+        // A LONGTEXT column reports a length of 4294967295, and adding one to it
+        // overflows the 32 bit size libmysqlclient computes for the fetch buffer,
+        // so reading the column through a prepared statement aborts the process
+        // on the assertion `param->buffer_length != 0` of setup_one_fetch_function.
+        // 024 is left untouched because it is already recorded: the fix is a new
+        // patch that narrows the column on existing installations too.
+        {"030_alter_trash_rows_snapshot_mediumtext",
+         "Narrow the snapshot column of the trash to MEDIUMTEXT, because the length of a LONGTEXT column overflows the fetch buffer of libmysqlclient and aborts the restore.",
+         "ALTER TABLE `trash_rows` MODIFY COLUMN `snapshot` MEDIUMTEXT NOT NULL"}
     };
 
     void InsertSeedData_(Poco::Data::Session& session)

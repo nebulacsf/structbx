@@ -26,6 +26,8 @@ Tables::Tables(Tools::FunctionData& function_data) :
     ,struct_add_(function_data)
     ,struct_modify_(function_data)
     ,struct_delete_(function_data)
+    ,struct_restore_(function_data)
+    ,struct_purge_(function_data)
     ,struct_duplicate_(function_data)
 {
 
@@ -122,6 +124,7 @@ void Tables::Read::ReadTablesByDatabase(StructBX::Functions::Action::Ptr action)
         "FROM tables " \
         "WHERE " \
             "id_database = ? " \
+            "AND deleted_at IS NULL " \
             "AND ((? = '' AND state != 'archived') OR state = ?)"
     );
     action->AddParameter_("database_identifier", get_database_id(), false);
@@ -160,7 +163,7 @@ void Tables::ReadSpecific::ReadTableByIdentifier(StructBX::Functions::Action::Pt
     action->set_sql_code(
         "SELECT " \
             "t.identifier, t.name, t.state, t.public_form, t.description, t.id_column_display, t.date_format, t.created_at " \
-            ",t.id_database, d.name AS database_name " \
+            ",t.id_database, d.name AS database_name, t.deleted_at " \
         "FROM tables t " \
         "LEFT JOIN `databases` d ON d.identifier = t.id_database " \
         "WHERE " \
@@ -357,7 +360,7 @@ Tables::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(funct
 void Tables::Add::VerifyTableNameNotTaken(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND id_database = (SELECT id FROM `databases` WHERE identifier = ?)");
+    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND id_database = (SELECT id FROM `databases` WHERE identifier = ?) AND deleted_at IS NULL");
     action->SetupCondition_("verify-table-existence", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() > 0)
@@ -495,7 +498,7 @@ Tables::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData
 
 void Tables::Modify::VerifyTableExists(StructBX::Functions::Action::Ptr action)
 {
-    action->set_sql_code("SELECT id FROM tables WHERE identifier = ? AND id_database = ?");
+    action->set_sql_code("SELECT id FROM tables WHERE identifier = ? AND id_database = ? AND deleted_at IS NULL");
     action->set_final(false);
     action->SetupCondition_("verify-table-existence", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
@@ -525,7 +528,7 @@ void Tables::Modify::VerifyTableExists(StructBX::Functions::Action::Ptr action)
 void Tables::Modify::VerifyTableNewName(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND identifier != ? AND id_database = ?");
+    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND identifier != ? AND id_database = ? AND deleted_at IS NULL");
     action->SetupCondition_("verify-table-existence", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() > 0)
@@ -679,16 +682,9 @@ Tables::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData
             return;
         }
 
-        // Action 3: Drop table
-        auto action3 = self.AddAction_("drop_mysql_table");
-        action3->set_sql_code("DROP TABLE IF EXISTS " + database_id + "." + identifier->get()->ToString_());
-        if(!action3->Work_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Cannot delete table, there are references to it.", ERR_TBL_DELETE_FAIL);
-            return;
-        }
-
-        // Action 2: Delete table record
+        // Action 2: Mark the table as deleted. The physical table, its records and
+        // its uploaded files stay until the purge, which is what makes the deletion
+        // recoverable. Every read of the metadata already hides a deleted table.
         self.IdentifyParameters_(action2);
         if(!action2->Work_())
         {
@@ -696,36 +692,7 @@ Tables::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData
             return;
         }
 
-        // Delete table directory
-        try
-        {
-            auto directory = StructBX::Tools::SettingsManager::GetSetting_("directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
-            directory += "/" + database_id + "/" + identifier->get()->ToString_();
-            Poco::File file(directory);
-            if(file.exists())
-            {
-                self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
-                return;
-            }
-            file.remove(true);
-
-            // Send results
-            self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
-        }
-        catch(Poco::FileException& e)
-        {
-            StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/tables.cpp on Delete::Delete(): " + e.displayText());
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to delete form file directory.", ERR_DB_DIR_CREATE_FAIL);
-            return;
-        }
-        catch(std::exception& e)
-        {
-            StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/tables.cpp on Delete::Delete(): " + std::string(e.what()));
-            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to delete form file directory.", ERR_DB_DIR_CREATE_FAIL);
-            return;
-        }
-
-        self.JSONResponse_(HTTP::Status::kHTTP_OK, "OK.");
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
     });
 
     get_functions()->push_back(function);
@@ -733,7 +700,7 @@ Tables::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionData
 
 void Tables::Delete::VerifyTableExistsForDelete(StructBX::Functions::Action::Ptr action)
 {
-    action->set_sql_code("SELECT identifier FROM tables WHERE identifier = ? AND id_database = ?");
+    action->set_sql_code("SELECT identifier FROM tables WHERE identifier = ? AND id_database = ? AND deleted_at IS NULL");
     action->set_final(false);
     action->SetupCondition_("verify-table-existence", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
@@ -762,9 +729,214 @@ void Tables::Delete::VerifyTableExistsForDelete(StructBX::Functions::Action::Ptr
 
 void Tables::Delete::DeleteTableMetadata(StructBX::Functions::Action::Ptr action)
 {
-    action->set_sql_code("DELETE FROM tables WHERE identifier = ? AND id_database = ?");
+    action->set_sql_code("UPDATE tables SET deleted_at = current_timestamp() WHERE identifier = ? AND id_database = ?");
     action->AddParameter_("identifier", "", true);
     action->AddParameter_("database_identifier", get_database_id(), false);
+}
+
+Tables::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function PUT /api/tables/restore
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/restore", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.restore");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action1 = function->AddAction_("verify_deleted_table_exists");
+    VerifyDeletedTableOwnership(action1);
+
+    auto action2 = function->AddAction_("restore_table_metadata");
+    RestoreTable(action2);
+
+    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        self.IdentifyParameters_(action2);
+        if(!action2->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to restore the table.", ERR_TBL_RESTORE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Tables::Restore::VerifyDeletedTableOwnership(StructBX::Functions::Action::Ptr action)
+{
+    // The name of the table is free again once it is in the trash, so the
+    // restore rejects a name that another live table of the database took while
+    // this one was deleted.
+    action->set_sql_code(
+        "SELECT t.identifier " \
+        "FROM tables t " \
+        "WHERE t.identifier = ? AND t.id_database = ? AND t.deleted_at IS NOT NULL " \
+            "AND NOT EXISTS (SELECT 1 FROM tables o WHERE o.id_database = t.id_database " \
+                "AND o.deleted_at IS NULL AND o.name = t.name)"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-table", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() < 1)
+        {
+            self.set_custom_error("The requested table cannot be restored from the trash.");
+            self.set_custom_error_code(ERR_TBL_RESTORE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The table identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+    action->AddParameter_("database_identifier", get_database_id(), false);
+}
+
+void Tables::Restore::RestoreTable(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "UPDATE tables SET deleted_at = NULL, state = ? " \
+        "WHERE identifier = ? AND id_database = ? AND deleted_at IS NOT NULL"
+    );
+    action->AddParameter_("state", std::string(Core::ResourceState::Active), false);
+    action->AddParameter_("identifier", "", true);
+    action->AddParameter_("database_identifier", get_database_id(), false);
+}
+
+Tables::Purge::Purge(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function DEL /api/tables/purge
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/purge", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.purge");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action1 = function->AddAction_("verify_deleted_table_for_purge");
+    VerifyDeletedTableForPurge(action1);
+
+    auto database_id = get_database_id();
+    function->SetupCustomProcess_([database_id, action1](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        const std::string identifier =
+            action1->get_results()->begin()->get()->ExtractField_("identifier")->ToString_();
+
+        const std::string error = PurgeTable_(self, database_id, identifier);
+        if(!error.empty())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, error, ERR_TBL_PURGE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Tables::Purge::VerifyDeletedTableForPurge(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "SELECT identifier FROM tables " \
+        "WHERE identifier = ? AND id_database = ? AND deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-table", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() < 1)
+        {
+            self.set_custom_error("The requested table is not in the trash.");
+            self.set_custom_error_code(ERR_TBL_PURGE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The table identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+    action->AddParameter_("database_identifier", get_database_id(), false);
+}
+
+std::string Tables::Purge::PurgeTable_(StructBX::Functions::Function& self, const std::string& id_database, const std::string& identifier)
+{
+    // The purge is the destructive path the old delete was: physical first,
+    // metadata second, so a failure never leaves a physical table no metadata
+    // claims. Every step is idempotent because DDL cannot be rolled back.
+
+    // Record snapshots of the table
+    auto delete_trash = self.AddAction_("purge_table_trash_rows");
+    delete_trash->set_suppress_debug(true);
+    delete_trash->set_sql_code("DELETE FROM `trash_rows` WHERE `id_table` = ?");
+    delete_trash->AddParameter_("identifier", identifier, false);
+    if(!delete_trash->Work_())
+        return "Failed to delete the trashed records of the table.";
+
+    // Physical table, with its records
+    auto drop = self.AddAction_("purge_drop_table");
+    drop->set_suppress_debug(true);
+    drop->set_sql_code("DROP TABLE IF EXISTS `" + id_database + "`.`" + identifier + "`");
+    if(!drop->Work_())
+        return "Failed to drop the physical table.";
+
+    // Metadata row: cascades to columns, views, permissions and changes
+    auto delete_table = self.AddAction_("purge_table_metadata");
+    delete_table->set_suppress_debug(true);
+    delete_table->set_sql_code("DELETE FROM tables WHERE identifier = ? AND id_database = ? AND deleted_at IS NOT NULL");
+    delete_table->AddParameter_("identifier", identifier, false);
+    delete_table->AddParameter_("database_identifier", id_database, false);
+    if(!delete_table->Work_())
+        return "Failed to delete the table metadata.";
+
+    // Uploaded files of the table
+    try
+    {
+        auto directory = StructBX::Tools::SettingsManager::GetSetting_("directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
+        directory += "/" + id_database + "/" + identifier;
+        Poco::File file(directory);
+        if(file.exists())
+            file.remove(true);
+    }
+    catch(Poco::FileException& e)
+    {
+        StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/tables.cpp on Purge::PurgeTable_(): " + e.displayText());
+        return "Failed to delete the table file directory.";
+    }
+    catch(std::exception& e)
+    {
+        StructBX::Tools::OutputLogger::Debug_("Error on controllers/tables/tables.cpp on Purge::PurgeTable_(): " + std::string(e.what()));
+        return "Failed to delete the table file directory.";
+    }
+
+    return "";
 }
 
 Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
@@ -1432,7 +1604,7 @@ Tables::Duplicate::Duplicate(Tools::FunctionData& function_data) : Tools::Functi
 void Tables::Duplicate::VerifySourceTable(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT identifier FROM tables WHERE identifier = ? AND id_database = ?");
+    action->set_sql_code("SELECT identifier FROM tables WHERE identifier = ? AND id_database = ? AND deleted_at IS NULL");
     action->SetupCondition_("verify-source-table", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() != 1)
@@ -1461,7 +1633,7 @@ void Tables::Duplicate::VerifySourceTable(StructBX::Functions::Action::Ptr actio
 void Tables::Duplicate::VerifyNewNameNotTaken(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND id_database = (SELECT id FROM `databases` WHERE identifier = ?)");
+    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND id_database = (SELECT id FROM `databases` WHERE identifier = ?) AND deleted_at IS NULL");
     action->SetupCondition_("verify-new-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() > 0)

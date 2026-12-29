@@ -12,6 +12,8 @@ Views::Views(Tools::FunctionData& function_data) :
     ,struct_modify_(function_data)
     ,struct_modify_default_(function_data)
     ,struct_delete_(function_data)
+    ,struct_restore_(function_data)
+    ,struct_purge_(function_data)
 {
     
 }
@@ -37,7 +39,7 @@ void Views::Read::ReadViewsByTable(StructBX::Functions::Action::Ptr action)
         "FROM views v " \
         "JOIN tables f ON f.identifier = v.id_table " \
         "WHERE " \
-            "f.identifier = ? " \
+            "f.identifier = ? AND v.deleted_at IS NULL " \
         "ORDER BY v.id ASC"
     );
 
@@ -74,7 +76,7 @@ void Views::ReadSpecific::ReadViewByIdentifier(StructBX::Functions::Action::Ptr 
         "FROM views v " \
         "JOIN tables f ON f.identifier = v.id_table " \
         "WHERE " \
-            "f.identifier = ? AND v.identifier = ?"
+            "f.identifier = ? AND v.identifier = ? AND v.deleted_at IS NULL"
     );
 
     action->AddParameter_("table-identifier", "", true)
@@ -387,7 +389,8 @@ void Views::Delete::CountViewsByTable(StructBX::Functions::Action::Ptr action)
     action->set_sql_code(
         "SELECT COUNT(*) AS cnt "
         "FROM views "
-        "WHERE id_table = (SELECT id_table FROM views WHERE identifier = ?)"
+        "WHERE deleted_at IS NULL "
+            "AND id_table = (SELECT id_table FROM views WHERE identifier = ?)"
     );
     action->SetupCondition_("count-views", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
@@ -439,9 +442,12 @@ void Views::Delete::ClearDefaultView(StructBX::Functions::Action::Ptr action)
 
 void Views::Delete::DeleteView(StructBX::Functions::Action::Ptr action)
 {
+    // Soft delete: the view is marked and its definition stays, so it can come
+    // back from the trash. Every read of the views already hides a marked one.
     action->set_sql_code(
-        "DELETE FROM views " \
-        "WHERE identifier = ?"
+        "UPDATE views " \
+        "SET deleted_at = current_timestamp() " \
+        "WHERE identifier = ? AND deleted_at IS NULL"
     );
     action->AddParameter_("identifier", "", true)
     ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -449,6 +455,187 @@ void Views::Delete::DeleteView(StructBX::Functions::Action::Ptr action)
         if(param->get_value()->ToString_() == "")
         {
             param->set_error("The view identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+}
+
+Views::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function PUT /api/tables/views/restore
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/restore", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.views.restore");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action1 = function->AddAction_("verify_deleted_view_exists");
+    VerifyDeletedViewExists(action1);
+
+    auto action2 = function->AddAction_("restore_view_metadata");
+    RestoreView(action2);
+
+    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        self.IdentifyParameters_(action2);
+        if(!action2->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to restore the view.", ERR_VIEW_RESTORE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Views::Restore::VerifyDeletedViewExists(StructBX::Functions::Action::Ptr action)
+{
+    // Only a view of the current table that is really in the trash can come back.
+    action->set_sql_code(
+        "SELECT v.identifier " \
+        "FROM views v " \
+        "JOIN tables f ON f.identifier = v.id_table " \
+        "WHERE v.identifier = ? AND f.identifier = ? AND v.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-view", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() != 1)
+        {
+            self.set_custom_error("The requested view cannot be restored from the trash.");
+            self.set_custom_error_code(ERR_VIEW_RESTORE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The view identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true)
+    ->SetupCondition_("condition-identifier-table", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The table identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+}
+
+void Views::Restore::RestoreView(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "UPDATE views v " \
+        "JOIN tables f ON f.identifier = v.id_table " \
+        "SET v.deleted_at = NULL " \
+        "WHERE v.identifier = ? AND f.identifier = ? AND v.deleted_at IS NOT NULL"
+    );
+    action->AddParameter_("identifier", "", true);
+    action->AddParameter_("table-identifier", "", true);
+}
+
+Views::Purge::Purge(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function DEL /api/tables/views/purge
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/purge", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.views.purge");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action1 = function->AddAction_("verify_deleted_view_for_purge");
+    VerifyDeletedViewForPurge(action1);
+
+    function->SetupCustomProcess_([action1](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        // The children of the view fall by cascade when the view row is deleted
+        auto delete_view = self.AddAction_("purge_delete_view_metadata");
+        delete_view->set_suppress_debug(true);
+        delete_view->set_sql_code(
+            "DELETE v FROM views v " \
+            "JOIN tables f ON f.identifier = v.id_table " \
+            "WHERE v.identifier = ? AND f.identifier = ? AND v.deleted_at IS NOT NULL"
+        );
+        delete_view->AddParameter_("identifier", action1->get_results()->begin()->get()->ExtractField_("identifier")->ToString_(), false);
+        delete_view->AddParameter_(
+            "table-identifier",
+            self.GetParameter_("table-identifier")->get()->ToString_(),
+            false
+        );
+        if(!delete_view->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to purge the view.", ERR_VIEW_PURGE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Views::Purge::VerifyDeletedViewForPurge(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "SELECT v.identifier " \
+        "FROM views v " \
+        "JOIN tables f ON f.identifier = v.id_table " \
+        "WHERE v.identifier = ? AND f.identifier = ? AND v.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-view", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() != 1)
+        {
+            self.set_custom_error("The requested view is not in the trash.");
+            self.set_custom_error_code(ERR_VIEW_PURGE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The view identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true)
+    ->SetupCondition_("condition-identifier-table", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The table identifier cannot be empty.");
             return false;
         }
         return true;

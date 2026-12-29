@@ -64,6 +64,19 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
             void ClearDefaultView(StructBX::Functions::Action::Ptr action);
             void DeleteView(StructBX::Functions::Action::Ptr action);
         };
+        struct Restore : public Tools::FunctionData
+        {
+            Restore(Tools::FunctionData& function_data);
+
+            void VerifyDeletedViewExists(StructBX::Functions::Action::Ptr action);
+            void RestoreView(StructBX::Functions::Action::Ptr action);
+        };
+        struct Purge : public Tools::FunctionData
+        {
+            Purge(Tools::FunctionData& function_data);
+
+            void VerifyDeletedViewForPurge(StructBX::Functions::Action::Ptr action);
+        };
 
     private:
         Read struct_read_;
@@ -72,6 +85,8 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
         Modify struct_modify_;
         ModifyDefault struct_modify_default_;
         Delete struct_delete_;
+        Restore struct_restore_;
+        Purge struct_purge_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_TABLES_VIEWS_H

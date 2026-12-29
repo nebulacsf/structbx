@@ -176,6 +176,9 @@ export class Notification
         this.clean = clean;
         this.title = title;
         this.notification = null;
+        this.has_action_ = false;
+        this.action_label_ = '';
+        this.action_handler_ = null;
     }
 
     variant_()
@@ -249,6 +252,10 @@ export class Notification
 
         toast.append(icon, body);
 
+        const action = this.action_button_();
+        if (action)
+            toast.append(action);
+
         if (close)
         {
             const button = document.createElement('button');
@@ -298,7 +305,7 @@ export class Notification
         if (!target.hasAttribute('aria-live'))
             target.setAttribute('aria-live', 'polite');
 
-        const duration = this.duration_();
+        const duration = this.action_duration_(this.duration_());
         const signature = this.signature_(message);
 
         // Repeating the message that is already on top of the stack refreshes
@@ -328,6 +335,56 @@ export class Notification
     ShowNoClose_(message)
     {
         return this.Show_(message, false);
+    }
+
+    // A toast that carries an action (today only "Undo") cannot close itself
+    // before the user reaches the button, so the auto-close is disabled and the
+    // countdown bar is dropped. The message signature stays the same, so an
+    // identical repetition refreshes the card already on screen.
+    ShowWithAction_(message, label, on_action)
+    {
+        this.has_action_ = true;
+        this.action_label_ = label;
+        this.action_handler_ = on_action;
+
+        const result = this.Show_(message, true);
+
+        this.has_action_ = false;
+        this.action_label_ = '';
+        this.action_handler_ = null;
+
+        return result;
+    }
+
+    // The duration of a toast that carries an action is zero: it stays until
+    // the user dismisses it or presses the button.
+    action_duration_(duration)
+    {
+        if (!this.has_action_ || !this.action_handler_)
+            return duration;
+
+        return 0;
+    }
+
+    action_button_()
+    {
+        if (!this.has_action_ || !this.action_handler_)
+            return null;
+
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-link btn-sm app-toast__action';
+        button.textContent = this.action_label_;
+        button.addEventListener('click', (event) =>
+        {
+            event.preventDefault();
+            const handler = this.action_handler_;
+            if (handler)
+                handler();
+            close_(button.closest('.app-toast'));
+        });
+
+        return button;
     }
 
     // Drops the oldest toasts of the same stack, keeping room for the new one.

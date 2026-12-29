@@ -16,6 +16,8 @@ Databases::Databases(Tools::FunctionData& function_data) :
     ,struct_add_(function_data)
     ,struct_modify_(function_data)
     ,struct_delete_(function_data)
+    ,struct_restore_(function_data)
+    ,struct_purge_(function_data)
 {
     
 }
@@ -145,6 +147,7 @@ void Databases::Read::ReadDatabases(StructBX::Functions::Action::Ptr action)
         "FROM `databases` s " \
         "JOIN databases_users su ON su.id_database = s.identifier " \
         "WHERE su.id_user = ? " \
+            "AND s.deleted_at IS NULL " \
             "AND ((? = '' AND s.state != 'archived') OR s.state = ?)"
     );
     action->AddParameter_("id_user", get_id_user(), false);
@@ -197,7 +200,8 @@ void Databases::ReadSpecific::ReadDatabaseByIdentifier(StructBX::Functions::Acti
         "SELECT s.identifier, s.name, s.state, s.logo, s.description, s.created_at " \
         "FROM `databases` s " \
         "JOIN databases_users su ON su.id_database = s.identifier " \
-        "WHERE su.id_user = ? AND s.identifier = ?" \
+        "WHERE su.id_user = ? AND s.identifier = ? " \
+            "AND s.deleted_at IS NULL" \
     );
     action->AddParameter_("id_user", get_id_user(), false);
     action->AddParameter_("identifier", get_database_id(), true);
@@ -419,7 +423,8 @@ void Databases::Change::GetDatabaseForSwitch(StructBX::Functions::Action::Ptr ac
         "SELECT s.identifier, s.name, s.state, s.logo, s.description, s.created_at " \
         "FROM `databases` s " \
         "JOIN databases_users su ON su.id_database = s.identifier " \
-        "WHERE su.id_user = ? AND s.identifier = ?" \
+        "WHERE su.id_user = ? AND s.identifier = ? " \
+            "AND s.deleted_at IS NULL" \
     );
     action->AddParameter_("id_user", get_id_user(), false);
     action->AddParameter_("id_database", StructBX::Tools::DValue::Ptr(new StructBX::Tools::DValue()), true)
@@ -596,13 +601,9 @@ Databases::Delete::Delete(Tools::FunctionData& function_data) :
     auto action2 = function->AddAction_("mark_database_deleted");
     MarkDatabaseDeleted(action2);
 
-    // Action 3: Delete users from database
-    auto action3 = function->AddAction_("delete_database_users");
-    DeleteDatabaseUsers(action3);
-
     // Setup Custom Process
     auto id_user = get_id_user();
-    function->SetupCustomProcess_([id_user, action0, action1, action2, action3](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([id_user, action0, action1, action2](StructBX::Functions::Function& self)
     {
         // Action 0: Count user databases
         if(!action0->Work_())
@@ -618,17 +619,12 @@ Databases::Delete::Delete(Tools::FunctionData& function_data) :
             return;
         }
 
-        // Action 2: Mark database as deleted
+        // Action 2: Mark database as deleted. The membership is kept on purpose:
+        // it is what keeps the database recoverable, and the reads already hide
+        // a database whose deleted_at is set.
         if(!action2->Work_())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action2->get_custom_error(), action2->get_custom_error_code());
-            return;
-        }
-
-        // Action 3: Delete database users
-        if(!action3->Work_())
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action3->get_custom_error(), action3->get_custom_error_code());
             return;
         }
 
@@ -643,8 +639,9 @@ void Databases::Delete::CountUserDatabases(StructBX::Functions::Action::Ptr acti
 {
     action->set_sql_code(
         "SELECT COUNT(*) AS cnt "
-        "FROM databases_users "
-        "WHERE id_user = ?"
+        "FROM databases_users su "
+        "JOIN `databases` s ON s.identifier = su.id_database "
+        "WHERE su.id_user = ? AND s.deleted_at IS NULL"
     );
     action->SetupCondition_("count-user-databases", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
@@ -664,11 +661,13 @@ void Databases::Delete::CountUserDatabases(StructBX::Functions::Action::Ptr acti
 
 void Databases::Delete::VerifyUserDatabaseOwnership(StructBX::Functions::Action::Ptr action)
 {
+    // Only the database the request names is verified, and only while it is
+    // alive: a deleted database stays recoverable but must never be modified.
     action->set_sql_code(
         "SELECT s.identifier " \
         "FROM `databases` s " \
         "JOIN databases_users su ON su.id_database = s.identifier " \
-        "WHERE su.id_user = ?"
+        "WHERE su.id_user = ? AND s.identifier = ? AND s.deleted_at IS NULL"
     );
     action->SetupCondition_("verify-user-in-database", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
@@ -683,15 +682,28 @@ void Databases::Delete::VerifyUserDatabaseOwnership(StructBX::Functions::Action:
     });
 
     action->AddParameter_("id_user", get_id_user(), false);
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->ToString_() == "")
+        {
+            param->set_error("The database identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
 }
 
 void Databases::Delete::MarkDatabaseDeleted(StructBX::Functions::Action::Ptr action)
 {
+    // Deleting a database is a soft delete: the marker is written and the
+    // membership is kept, because losing it is what made the old deletion
+    // unrecoverable. The physical database and its records stay until a purge.
     action->set_sql_code(
         "UPDATE `databases` s " \
         "JOIN databases_users su ON su.id_database = s.identifier " \
-        "SET s.state = 'DELETED' " \
-        "WHERE su.id_user = ? AND s.identifier = ?"
+        "SET s.deleted_at = current_timestamp() " \
+        "WHERE su.id_user = ? AND s.identifier = ? AND s.deleted_at IS NULL"
     );
 
     action->AddParameter_("id_user", get_id_user(), false);
@@ -707,10 +719,74 @@ void Databases::Delete::MarkDatabaseDeleted(StructBX::Functions::Action::Ptr act
     });
 }
 
-void Databases::Delete::DeleteDatabaseUsers(StructBX::Functions::Action::Ptr action)
+Databases::Restore::Restore(Tools::FunctionData& function_data) :
+    Tools::FunctionData(function_data)
 {
-    action->set_sql_code("DELETE FROM databases_users WHERE id_database = ?");
+    // Function PUT /api/databases/restore
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/databases/restore", HTTP::EnumMethods::kHTTP_PUT, "endpoint.databases.restore");
 
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Action 1: Verify the membership over the deleted database
+    auto action1 = function->AddAction_("verify_deleted_database_ownership");
+    VerifyDeletedDatabaseOwnership(action1);
+
+    // Action 2: Clear the deletion mark
+    auto action2 = function->AddAction_("restore_database");
+    RestoreDatabase(action2);
+
+    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        // The membership is shared, so every other user of the database sees it
+        // again: the update keys on the identifier, not on the current user.
+        action2->SetValueToParamater_(
+            StructBX::Tools::DValue::Ptr(
+                new StructBX::Tools::DValue(action1->get_results()->begin()->get()->ExtractField_("identifier")->ToString_())),
+            "identifier"
+        );
+        if(!action2->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action2->get_custom_error(), action2->get_custom_error_code());
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Databases::Restore::VerifyDeletedDatabaseOwnership(StructBX::Functions::Action::Ptr action)
+{
+    // Only a database that is actually deleted can be restored, so an arbitrary
+    // identifier cannot be used to probe or to touch a live database.
+    action->set_sql_code(
+        "SELECT s.identifier " \
+        "FROM `databases` s " \
+        "JOIN databases_users su ON su.id_database = s.identifier " \
+        "WHERE su.id_user = ? AND s.identifier = ? AND s.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-database", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() < 1)
+        {
+            self.set_custom_error("The requested database is not in the trash.");
+            self.set_custom_error_code(ERR_DB_RESTORE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("id_user", get_id_user(), false);
     action->AddParameter_("identifier", "", true)
     ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
     {
@@ -721,4 +797,162 @@ void Databases::Delete::DeleteDatabaseUsers(StructBX::Functions::Action::Ptr act
         }
         return true;
     });
+}
+
+void Databases::Restore::RestoreDatabase(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "UPDATE `databases` SET deleted_at = NULL, state = 'active' WHERE identifier = ?"
+    );
+    action->AddParameter_("identifier", "", true);
+}
+
+Databases::Purge::Purge(Tools::FunctionData& function_data) :
+    Tools::FunctionData(function_data)
+{
+    // Function DEL /api/databases/purge
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/databases/purge", HTTP::EnumMethods::kHTTP_DEL, "endpoint.databases.purge");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Action 1: Verify the membership over a deleted database
+    auto action1 = function->AddAction_("verify_deleted_database_for_purge");
+    VerifyDeletedDatabaseForPurge(action1);
+
+    function->SetupCustomProcess_([action1](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        const std::string identifier =
+            action1->get_results()->begin()->get()->ExtractField_("identifier")->ToString_();
+
+        const std::string error = PurgeDatabase_(self, identifier);
+        if(!error.empty())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, error, ERR_DB_PURGE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Databases::Purge::VerifyDeletedDatabaseForPurge(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "SELECT s.identifier " \
+        "FROM `databases` s " \
+        "JOIN databases_users su ON su.id_database = s.identifier " \
+        "WHERE su.id_user = ? AND s.identifier = ? AND s.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-database", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() < 1)
+        {
+            self.set_custom_error("The requested database is not in the trash.");
+            self.set_custom_error_code(ERR_DB_PURGE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("id_user", get_id_user(), false);
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->ToString_() == "")
+        {
+            param->set_error("The database identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+}
+
+std::string Databases::Purge::PurgeDatabase_(StructBX::Functions::Function& self, const std::string& identifier)
+{
+    // The purge is the destructive path the old delete used to be: physical
+    // first, metadata second, so a failure never leaves a physical database that
+    // no metadata claims. Every step is idempotent, which is the only defense
+    // available because DDL cannot be rolled back.
+
+    // Snapshots of the records of every table of the database
+    auto delete_trash = self.AddAction_("purge_database_trash_rows");
+    delete_trash->set_suppress_debug(true);
+    delete_trash->set_sql_code("DELETE FROM `trash_rows` WHERE `id_database` = ?");
+    delete_trash->AddParameter_("identifier", identifier, false);
+    if(!delete_trash->Work_())
+        return "Failed to delete the trashed records of the database.";
+
+    // Physical tables of the database. The metadata rows fall by cascade once the
+    // database row is deleted, so they are not deleted one by one here.
+    auto tables_action = self.AddAction_("purge_database_tables");
+    tables_action->set_suppress_debug(true);
+    tables_action->set_sql_code("SELECT identifier FROM `tables` WHERE id_database = ?");
+    tables_action->AddParameter_("identifier", identifier, false);
+    if(!tables_action->Work_())
+        return "Failed to read the tables of the database.";
+
+    std::vector<std::string> table_identifiers;
+    for(auto& row : *tables_action->get_results())
+    {
+        auto table_identifier = row->ExtractField_("identifier");
+        if(!table_identifier->IsNull_())
+            table_identifiers.push_back(table_identifier->ToString_());
+    }
+
+    for(const auto& table_identifier : table_identifiers)
+    {
+        auto drop = self.AddAction_("purge_database_drop_table");
+        drop->set_suppress_debug(true);
+        drop->set_sql_code("DROP TABLE IF EXISTS `" + identifier + "`.`" + table_identifier + "`");
+        if(!drop->Work_())
+            return "Failed to drop the table '" + table_identifier + "' of the database.";
+    }
+
+    // Physical database
+    auto drop_database = self.AddAction_("purge_drop_database");
+    drop_database->set_suppress_debug(true);
+    drop_database->set_sql_code("DROP DATABASE IF EXISTS `" + identifier + "`");
+    if(!drop_database->Work_())
+        return "Failed to drop the database.";
+
+    // Metadata row: cascades to tables, columns, views and the membership
+    auto delete_database = self.AddAction_("purge_database_metadata");
+    delete_database->set_suppress_debug(true);
+    delete_database->set_sql_code("DELETE FROM `databases` WHERE identifier = ? AND deleted_at IS NOT NULL");
+    delete_database->AddParameter_("identifier", identifier, false);
+    if(!delete_database->Work_())
+        return "Failed to delete the database metadata.";
+
+    // Uploaded files of the database
+    try
+    {
+        auto directory = StructBX::Tools::SettingsManager::GetSetting_("directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
+        directory += "/" + identifier;
+        Poco::File file(directory);
+        if(file.exists())
+            file.remove(true);
+    }
+    catch(Poco::FileException& e)
+    {
+        StructBX::Tools::OutputLogger::Debug_("Error on controllers/databases/databases.cpp on Purge::PurgeDatabase_(): " + e.displayText());
+        return "Failed to delete the database file directory.";
+    }
+    catch(std::exception& e)
+    {
+        StructBX::Tools::OutputLogger::Debug_("Error on controllers/databases/databases.cpp on Purge::PurgeDatabase_(): " + std::string(e.what()));
+        return "Failed to delete the database file directory.";
+    }
+
+    return "";
 }

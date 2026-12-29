@@ -159,7 +159,7 @@ bool BackendHandler::SetupFunctionData_()
             "SELECT s.identifier " \
             "FROM `databases` s " \
             "JOIN databases_users su ON su.id_database = s.identifier " \
-            "WHERE su.id_user = ? AND s.state != 'archived' LIMIT 1"
+            "WHERE su.id_user = ? AND s.state != 'archived' AND s.deleted_at IS NULL LIMIT 1"
         );
         action.AddParameter_("id_user", function_data_.get_id_user(), false);
         if(action.Work_())

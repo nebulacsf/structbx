@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Verifies the schema patch contract described in AGENTS.md:
 #
-#   1. Running the server with --db-update a second time applies no patch.
+#   1. Running the server with --db-update twice applies no patch on the
+#      second run.
 #   2. Every PatchDef of src/query/schema_initializer.cpp (kPatches) is recorded
 #      in the schema_patches table of the metadata database.
 #
-# The first check is the real idempotence guard: a patch that is applied twice
-# means the tracking row was never written, which is exactly the failure mode a
-# broken patch introduces. The second check catches a patch that was appended to
-# kPatches and never reached an installation.
+# The contract is the second run, not the first: a metadata database that has
+# not received the patches of the current binary yet applies them on the first
+# run and must then be idle. A patch applied twice on the second run means the
+# tracking row was never written, which is exactly the failure mode a broken
+# patch introduces. The first run is still checked for a failed patch, because
+# a patch that throws is recorded nowhere and would stay pending forever. The
+# second check catches a patch that was appended to kPatches and never reached
+# an installation.
 #
 # Usage:
 #
@@ -88,21 +93,40 @@ else
     pass_ "$(printf '%s\n' "$DECLARED_PATCHES" | wc -l | tr -d ' ') patches declared in kPatches"
 fi
 
-# --- 2. A repeat --db-update applies nothing --------------------------------
+# --- 2. A second --db-update applies nothing --------------------------------
 
 printf '\n--db-update idempotence\n'
 
-UPDATE_OUTPUT="$("$SERVER_BIN" --config "$CONFIG_FILE" --db-update 2>&1)"
-UPDATE_STATUS=$?
+# First run: brings the metadata database up to date, so it may legitimately
+# apply the patches this binary declares. It must not fail a patch, though.
+FIRST_OUTPUT="$("$SERVER_BIN" --config "$CONFIG_FILE" --db-update 2>&1)"
+FIRST_STATUS=$?
 
-if [ "$UPDATE_STATUS" -ne 0 ]; then
-    fail_ "--db-update exited with status $UPDATE_STATUS" "$UPDATE_OUTPUT"
+if [ "$FIRST_STATUS" -ne 0 ]; then
+    fail_ "the first --db-update exited with status $FIRST_STATUS" "$FIRST_OUTPUT"
 else
-    APPLIED="$(printf '%s\n' "$UPDATE_OUTPUT" | grep -c 'Patch applied:')"
-    if [ "$APPLIED" -eq 0 ]; then
-        pass_ "a repeat --db-update applies no patch"
+    FIRST_APPLIED="$(printf '%s\n' "$FIRST_OUTPUT" | grep -c 'Patch applied:')"
+    info_ "the first --db-update applied $FIRST_APPLIED patch(es)"
+
+    if printf '%s\n' "$FIRST_OUTPUT" | grep -q 'Error applying patch'; then
+        fail_ "the first --db-update reported a failed patch" \
+            "$(printf '%s\n' "$FIRST_OUTPUT" | grep 'Error applying patch')"
+    fi
+
+    # Second run: the contract of AGENTS.md. Nothing may be applied again.
+    SECOND_OUTPUT="$("$SERVER_BIN" --config "$CONFIG_FILE" --db-update 2>&1)"
+    SECOND_STATUS=$?
+
+    if [ "$SECOND_STATUS" -ne 0 ]; then
+        fail_ "the second --db-update exited with status $SECOND_STATUS" "$SECOND_OUTPUT"
     else
-        fail_ "a repeat --db-update applied $APPLIED patch(es)" "$(printf '%s\n' "$UPDATE_OUTPUT" | grep 'Patch applied:')"
+        REPLAYED="$(printf '%s\n' "$SECOND_OUTPUT" | grep -c 'Patch applied:')"
+        if [ "$REPLAYED" -eq 0 ]; then
+            pass_ "a second --db-update applies no patch"
+        else
+            fail_ "a second --db-update re-applied $REPLAYED patch(es)" \
+                "$(printf '%s\n' "$SECOND_OUTPUT" | grep 'Patch applied:')"
+        fi
     fi
 fi
 

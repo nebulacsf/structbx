@@ -761,6 +761,10 @@ export const uiTexts = {
         en: "Database deleted.",
         es: "Base de datos eliminada."
     },
+    "settings.database_deleted_undo": {
+        en: "Database deleted. You can undo this.",
+        es: "Base de datos eliminada. Puedes deshacerlo."
+    },
     "settings.endpoints_read_failed": {
         en: "Could not access endpoints.",
         es: "No se pudo acceder a los endpoints."
@@ -1335,6 +1339,10 @@ export const uiTexts = {
         en: "Table deleted successfully.",
         es: "Tabla eliminada exitosamente."
     },
+    "table_settings.table_deleted_undo": {
+        en: "Table deleted. It stays in the trash until it is purged.",
+        es: "Tabla eliminada. Permanece en la papelera hasta que se purgue."
+    },
     "table_settings.go_to_public_form": {
         en: "Go to public form",
         es: "Ir al formulario público"
@@ -1762,9 +1770,23 @@ export const uiTexts = {
     "table.settings_permissions_tab": { en: "Permissions", es: "Permisos" },
     "table.settings_row_policies_tab": { en: "Policies", es: "Políticas" },
     "table.settings_danger_tab": { en: "Danger zone", es: "Zona de riesgo" },
+    "table.settings_trash_tab": { en: "Trash", es: "Papelera" },
+    "table.settings_trash": { en: "Trash", es: "Papelera" },
+    "table.settings_trash_hint": { en: "Records deleted from this table. Restoring them brings the record back, purging removes it for good.", es: "Registros eliminados de esta tabla. Restaurarlos devuelve el registro, purgarlos lo elimina definitivamente." },
+    "table.settings_trash_purge_all_btn": { en: "Empty trash", es: "Vaciar papelera" },
+    "table.settings_trash_record": { en: "Record", es: "Registro" },
+    "table.settings_trash_deleted_at": { en: "Deleted", es: "Eliminado" },
+    "table.settings_trash_actions": { en: "Actions", es: "Acciones" },
+    "table.settings_trash_restore_btn": { en: "Restore", es: "Restaurar" },
+    "table.settings_trash_purge_btn": { en: "Purge", es: "Purgar" },
+    "table.settings_trash_restored": { en: "Record restored.", es: "Registro restaurado." },
+    "table.settings_trash_purged": { en: "Trash purged.", es: "Papelera purgada." },
+    "table.settings_trash_empty": { en: "The trash is empty.", es: "La papelera está vacía." },
+    "table.deleted_undo": { en: "Deleted. You can undo this.", es: "Eliminado. Puedes deshacerlo." },
+    "common.undo": { en: "Undo", es: "Deshacer" },
     "table.settings_delete_table": { en: "Delete table", es: "Eliminar tabla" },
-    "table.settings_delete_table_hint": { en: "Deletes the table and every record in it. This action cannot be undone.", es: "Elimina la tabla y todos sus registros. Esta acción no se puede deshacer." },
-    "table.settings_irreversible": { en: "This action cannot be undone:", es: "Esta acción no se puede deshacer:" },
+    "table.settings_delete_table_hint": { en: "Deletes the table and every record in it. The table stays in the trash until it is purged.", es: "Elimina la tabla y todos sus registros. La tabla queda en la papelera hasta que se purgue." },
+    "table.settings_irreversible": { en: "Purge the trash to remove it for good:", es: "Purga la papelera para eliminarlo definitivamente:" },
     "table.settings_delete_btn": { en: "Delete table", es: "Eliminar tabla" },
     "table.settings_duplicate_table": { en: "Duplicate table", es: "Duplicar tabla" },
     "table.settings_duplicate_hint": { en: "Creates a copy of this table with its columns, views, filters and permissions. Records are not copied.", es: "Crea una copia de esta tabla con sus columnas, vistas, filtros y permisos. Los registros no se copian." },
@@ -2004,6 +2026,8 @@ export const uiTexts = {
     "endpoint.databases.modify": { en: "Databases: Modify", es: "Bases de datos: Modificar" },
     "endpoint.databases.read": { en: "Databases: Read", es: "Bases de datos: Leer" },
     "endpoint.databases.read.identifier": { en: "Databases: Read (1)", es: "Bases de datos: Leer (1)" },
+    "endpoint.databases.purge": { en: "Databases: Purge", es: "Bases de datos: Purgar" },
+    "endpoint.databases.restore": { en: "Databases: Restore", es: "Bases de datos: Restaurar" },
     "endpoint.databases.schema.export": { en: "Databases: Schema: Export", es: "Bases de datos: Esquema: Exportar" },
     "endpoint.databases.schema.import": { en: "Databases: Schema: Import", es: "Bases de datos: Esquema: Importar" },
     "endpoint.databases.transfer.export": { en: "Databases: Transfer: Export", es: "Bases de datos: Transferencia: Exportar" },
@@ -2055,6 +2079,8 @@ export const uiTexts = {
     "endpoint.tables.columns.position.modify": { en: "Columns: Position: Modify", es: "Columnas: Posición: Modificar" },
     "endpoint.tables.columns.read": { en: "Columns: Read", es: "Columnas: Leer" },
     "endpoint.tables.columns.read.identifier": { en: "Columns: Read (1)", es: "Columnas: Leer (1)" },
+    "endpoint.tables.columns.purge": { en: "Columns: Purge", es: "Columnas: Purgar" },
+    "endpoint.tables.columns.restore": { en: "Columns: Restore", es: "Columnas: Restaurar" },
     "endpoint.tables.columns.visible.modify": { en: "Columns: Visible: Modify", es: "Columnas: Visibilidad: Modificar" },
     "endpoint.tables.data.add": { en: "Data: Add", es: "Datos: Añadir" },
     "endpoint.tables.data.delete": { en: "Data: Delete", es: "Datos: Eliminar" },
@@ -2065,6 +2091,11 @@ export const uiTexts = {
     "endpoint.tables.data.read": { en: "Data: Read", es: "Datos: Leer" },
     "endpoint.tables.data.read.changeInt": { en: "Data: Changes: Read", es: "Datos: Cambios: Leer" },
     "endpoint.tables.delete": { en: "Tables: Delete", es: "Tablas: Eliminar" },
+    "endpoint.tables.purge": { en: "Tables: Purge", es: "Tablas: Purgar" },
+    "endpoint.tables.restore": { en: "Tables: Restore", es: "Tablas: Restaurar" },
+    "endpoint.tables.trash.read": { en: "Trash: Read", es: "Papelera: Leer" },
+    "endpoint.tables.trash.restore": { en: "Trash: Restore", es: "Papelera: Restaurar" },
+    "endpoint.tables.trash.purge": { en: "Trash: Purge", es: "Papelera: Purgar" },
     "endpoint.tables.duplicate": { en: "Tables: Duplicate", es: "Tablas: Duplicar" },
     "endpoint.tables.filters.add": { en: "Filters: Add", es: "Filtros: Añadir" },
     "endpoint.tables.filters.delete": { en: "Filters: Delete", es: "Filtros: Eliminar" },
@@ -2096,6 +2127,8 @@ export const uiTexts = {
     "endpoint.tables.views.add": { en: "Views: Add", es: "Vistas: Añadir" },
     "endpoint.tables.views.default": { en: "Views: Default", es: "Vistas: Predeterminada" },
     "endpoint.tables.views.delete": { en: "Views: Delete", es: "Vistas: Eliminar" },
+    "endpoint.tables.views.purge": { en: "Views: Purge", es: "Vistas: Purgar" },
+    "endpoint.tables.views.restore": { en: "Views: Restore", es: "Vistas: Restaurar" },
     "endpoint.tables.views.modify": { en: "Views: Modify", es: "Vistas: Modificar" },
     "endpoint.tables.views.read": { en: "Views: Read", es: "Vistas: Leer" },
     "endpoint.tables.views.read.identifier": { en: "Views: Read (1)", es: "Vistas: Leer (1)" },

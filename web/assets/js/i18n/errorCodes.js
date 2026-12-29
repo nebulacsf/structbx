@@ -79,6 +79,14 @@ export const errorCodes = {
         en: "Cannot delete the last database. You must belong to at least one database.",
         es: "No se puede eliminar la última base de datos. Debes pertenecer al menos a una base de datos."
     },
+    "databases.cpp:restoreDatabase:validate_existence:not_in_trash": {
+        en: "The requested database is not in the trash.",
+        es: "La base de datos solicitada no está en la papelera."
+    },
+    "databases.cpp:purgeDatabase:execute_purge:purge_failed": {
+        en: "The database could not be purged.",
+        es: "No se pudo purgar la base de datos."
+    },
 
     // Users
     "users.cpp:deleteUser:validate_self_delete:cannot_delete_self": {
@@ -243,6 +251,22 @@ export const errorCodes = {
         en: "This resource is archived: its records are not available.",
         es: "Este recurso está archivado: sus registros no están disponibles."
     },
+    "data.cpp:deleteRecord:execute_delete:delete_failed": {
+        en: "The record could not be deleted.",
+        es: "No se pudo eliminar el registro."
+    },
+    "data.cpp:trashRecord:validate_existence:not_in_trash": {
+        en: "The requested record is not in the trash.",
+        es: "El registro solicitado no está en la papelera."
+    },
+    "data.cpp:restoreRecord:execute_restore:restore_failed": {
+        en: "The record could not be restored.",
+        es: "No se pudo restaurar el registro."
+    },
+    "data.cpp:purgeRecord:execute_purge:purge_failed": {
+        en: "The trash could not be purged.",
+        es: "No se pudo purgar la papelera."
+    },
 
     // Columns
     "columns.cpp:deleteColumn:validate_last:cannot_delete_last": {
@@ -305,6 +329,18 @@ export const errorCodes = {
         en: "The default value must be one of the column options.",
         es: "El valor por defecto debe ser una de las opciones de la columna."
     },
+    "columns.cpp:deleteColumn:execute_delete:delete_failed": {
+        en: "The column could not be deleted.",
+        es: "No se pudo eliminar la columna."
+    },
+    "columns.cpp:restoreColumn:validate_existence:not_in_trash": {
+        en: "The requested column cannot be restored from the trash.",
+        es: "La columna solicitada no se puede restaurar desde la papelera."
+    },
+    "columns.cpp:purgeColumn:execute_purge:purge_failed": {
+        en: "The column could not be purged.",
+        es: "No se pudo purgar la columna."
+    },
 
     // Views
     "views.cpp:deleteView:validate_last:cannot_delete_last": {
@@ -318,6 +354,14 @@ export const errorCodes = {
     "views.cpp:setDefaultView:validate_input:table_id_empty": {
         en: "The table identifier cannot be empty.",
         es: "El identificador de la tabla no puede estar vacío."
+    },
+    "views.cpp:restoreView:validate_existence:not_in_trash": {
+        en: "The requested view cannot be restored from the trash.",
+        es: "La vista solicitada no se puede restaurar desde la papelera."
+    },
+    "views.cpp:purgeView:execute_purge:purge_failed": {
+        en: "The view could not be purged.",
+        es: "No se pudo purgar la vista."
     },
 
     // Tables
@@ -348,6 +392,14 @@ export const errorCodes = {
     "tables.cpp:duplicateTable:validate_uniqueness:name_taken": {
         en: "A table with this name already exists in this database.",
         es: "Ya existe una tabla con este nombre en esta base de datos."
+    },
+    "tables.cpp:restoreTable:validate_existence:not_in_trash": {
+        en: "The requested table cannot be restored from the trash.",
+        es: "La tabla solicitada no se puede restaurar desde la papelera."
+    },
+    "tables.cpp:purgeTable:execute_purge:purge_failed": {
+        en: "The table could not be purged.",
+        es: "No se pudo purgar la tabla."
     },
 
     // Auth

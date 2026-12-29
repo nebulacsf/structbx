@@ -21,3 +21,4 @@ rootcert: ""
 logger_output_file: "${CONFIG_OUTPUT_DIR}/structbx.log"
 debug: true
 directory_for_uploaded_files : "${UPLOADED_FILES_DIR}"
+trash_retention_days : 30

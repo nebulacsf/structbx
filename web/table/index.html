@@ -1219,6 +1219,9 @@
                                         <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_row_policies"
                                                 aria-controls="component_settings_row_policies" aria-selected="false" tabindex="-1"
                                                 data-tab="row_policies" data-i18n="table.settings_row_policies_tab">Policies</button>
+                                        <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_trash"
+                                                aria-controls="component_settings_trash" aria-selected="false" tabindex="-1"
+                                                data-tab="trash" data-i18n="table.settings_trash_tab">Trash</button>
                                         <button type="button" class="app-tabs__tab" role="tab" id="component_settings_tab_danger"
                                                 aria-controls="component_settings_general_delete" aria-selected="false" tabindex="-1"
                                                 data-tab="danger" data-i18n="table.settings_danger_tab">Danger zone</button>
@@ -1669,6 +1672,45 @@
                                             <!-- /Contents -->
                                         </article>
                                         <!-- /Settings: Row Policies -->
+
+                                        <!-- Settings: Trash -->
+                                        <article id="component_settings_trash" class="app-card app-tab-panel" data-tab-panel="trash">
+                                            <!-- Card header -->
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_trash">Trash</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_trash_hint">Records deleted from this table. Restoring them brings the record back, purging removes it for good.</p>
+                                                </div>
+                                                <div class="app-card__actions">
+                                                    <button type="button" class="btn btn-danger purge_all" data-i18n="table.settings_trash_purge_all_btn">Empty trash</button>
+                                                </div>
+                                            </header>
+                                            <!-- /Card header -->
+                                            <!-- Contents -->
+                                            <div class="app-card__body">
+
+                                                <div class="notifications"></div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-bordered">
+                                                        <thead class="text-center align-middle text-nowrap">
+                                                            <tr>
+                                                                <th scope="col" data-i18n="table.settings_trash_record">Record</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_deleted_at">Deleted</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_actions">Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                                <nav class="mt-2">
+                                                    <ul class="pagination justify-content-center mb-0" id="component_settings_trash_pagination"></ul>
+                                                </nav>
+
+                                            </div>
+                                            <!-- /Contents -->
+                                        </article>
+                                        <!-- /Settings: Trash -->
 
                                         <!-- Settings: General: Delete -->
                                         <article id="component_settings_general_delete" class="app-card app-card--danger app-tab-panel" data-tab-panel="danger">

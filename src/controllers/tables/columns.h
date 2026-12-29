@@ -105,6 +105,19 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
             void VerifyColumnExists(StructBX::Functions::Action::Ptr action);
             void DeleteColumnMetadata(StructBX::Functions::Action::Ptr action);
         };
+        struct Restore : public Tools::FunctionData
+        {
+            Restore(Tools::FunctionData& function_data);
+
+            void VerifyDeletedColumnExists(StructBX::Functions::Action::Ptr action);
+            void RestoreColumn(StructBX::Functions::Action::Ptr action);
+        };
+        struct Purge : public Tools::FunctionData
+        {
+            Purge(Tools::FunctionData& function_data);
+
+            void VerifyDeletedColumnForPurge(StructBX::Functions::Action::Ptr action);
+        };
 
     private:
         Read struct_read_;
@@ -114,6 +127,8 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
         ModifyPosition struct_modify_position_;
         ModifyVisible struct_modify_visible_;
         Delete struct_delete_;
+        Restore struct_restore_;
+        Purge struct_purge_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_TABLES_COLUMNS_H

@@ -46,6 +46,8 @@
 #define ERR_DB_CREATE_FAIL ERR_CODE("databases.cpp", "createDatabase", "execute_create", "create_failed")
 #define ERR_DB_DELETE_FAIL ERR_CODE("databases.cpp", "deleteDatabase", "execute_delete", "delete_failed")
 #define ERR_DB_DIR_CREATE_FAIL ERR_CODE("databases.cpp", "createDatabase", "create_directory", "dir_create_failed")
+#define ERR_DB_RESTORE_FAIL ERR_CODE("databases.cpp", "restoreDatabase", "validate_existence", "not_in_trash")
+#define ERR_DB_PURGE_FAIL ERR_CODE("databases.cpp", "purgeDatabase", "execute_purge", "purge_failed")
 
 // Users controller
 #define ERR_USR_ID_EMPTY ERR_CODE("users.cpp", "modifyUser", "validate_input", "id_empty")
@@ -88,6 +90,8 @@
 #define ERR_TBL_DELETE_FAIL ERR_CODE("tables.cpp", "deleteTable", "execute_delete", "delete_failed")
 #define ERR_TBL_DUPLICATE_FAIL ERR_CODE("tables.cpp", "duplicateTable", "execute_duplicate", "duplicate_failed")
 #define ERR_TBL_DUPLICATE_NAME_TAKEN ERR_CODE("tables.cpp", "duplicateTable", "validate_uniqueness", "name_taken")
+#define ERR_TBL_RESTORE_FAIL ERR_CODE("tables.cpp", "restoreTable", "validate_existence", "not_in_trash")
+#define ERR_TBL_PURGE_FAIL ERR_CODE("tables.cpp", "purgeTable", "execute_purge", "purge_failed")
 
 // Data controller
 #define ERR_DATA_TABLE_ID_EMPTY ERR_CODE("data.cpp", "readRecords", "validate_input", "table_id_empty")
@@ -104,6 +108,10 @@
 #define ERR_DATA_RESOURCE_READ_ONLY ERR_CODE("data.cpp", "checkPermissions", "verify_state", "resource_read_only")
 #define ERR_DATA_RESOURCE_MAINTENANCE ERR_CODE("data.cpp", "checkPermissions", "verify_state", "resource_maintenance")
 #define ERR_DATA_RESOURCE_ARCHIVED ERR_CODE("data.cpp", "checkPermissions", "verify_state", "resource_archived")
+#define ERR_DATA_DELETE_FAIL ERR_CODE("data.cpp", "deleteRecord", "execute_delete", "delete_failed")
+#define ERR_DATA_TRASH_NOT_FOUND ERR_CODE("data.cpp", "trashRecord", "validate_existence", "not_in_trash")
+#define ERR_DATA_TRASH_RESTORE_FAIL ERR_CODE("data.cpp", "restoreRecord", "execute_restore", "restore_failed")
+#define ERR_DATA_TRASH_PURGE_FAIL ERR_CODE("data.cpp", "purgeRecord", "execute_purge", "purge_failed")
 
 // Columns controller
 #define ERR_COL_TABLE_ID_EMPTY ERR_CODE("columns.cpp", "readColumns", "validate_input", "table_id_empty")
@@ -132,6 +140,9 @@
 #define ERR_COL_CREATE_RECORDS_CONFIRM ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "create_records_confirm")
 #define ERR_COL_CREATE_RECORDS_FAIL ERR_CODE("columns.cpp", "modifyColumn", "execute_type_change", "create_records_failed")
 #define ERR_COL_DATE_FORMAT_INVALID ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "date_format_invalid")
+#define ERR_COL_DELETE_FAIL ERR_CODE("columns.cpp", "deleteColumn", "execute_delete", "delete_failed")
+#define ERR_COL_RESTORE_FAIL ERR_CODE("columns.cpp", "restoreColumn", "validate_existence", "not_in_trash")
+#define ERR_COL_PURGE_FAIL ERR_CODE("columns.cpp", "purgeColumn", "execute_purge", "purge_failed")
 
 // Views controller
 #define ERR_VIEW_TABLE_ID_EMPTY ERR_CODE("views.cpp", "readViews", "validate_input", "table_id_empty")
@@ -140,6 +151,8 @@
 #define ERR_VIEW_LAST_DELETE ERR_CODE("views.cpp", "deleteView", "validate_last", "cannot_delete_last")
 #define ERR_VIEW_DEFAULT_NOT_FOUND ERR_CODE("views.cpp", "setDefaultView", "validate_existence", "not_in_table")
 #define ERR_VIEW_DEFAULT_TABLE_EMPTY ERR_CODE("views.cpp", "setDefaultView", "validate_input", "table_id_empty")
+#define ERR_VIEW_RESTORE_FAIL ERR_CODE("views.cpp", "restoreView", "validate_existence", "not_in_trash")
+#define ERR_VIEW_PURGE_FAIL ERR_CODE("views.cpp", "purgeView", "execute_purge", "purge_failed")
 
 // Filters controller
 #define ERR_FILT_VIEW_ID_EMPTY ERR_CODE("filters.cpp", "readFilters", "validate_input", "view_id_empty")

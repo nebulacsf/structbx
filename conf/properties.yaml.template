@@ -21,3 +21,4 @@ rootcert: ""
 logger_output_file: "/var/log/structbx/structbx.log"
 debug: false
 directory_for_uploaded_files : "/var/www/structbx-web-uploaded"
+trash_retention_days : 30

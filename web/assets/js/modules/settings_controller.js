@@ -2054,7 +2054,21 @@ export class SettingsController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_deleted') : 'Database deleted.');
+            // The database is kept in the metadata with a deleted_at mark, so the
+            // toast can offer an undo that restores it without reloading the page.
+            const i18n = window.structbxI18n;
+
+            new Notification('SUCCESS').ShowWithAction_(
+                i18n ? i18n.t('settings.database_deleted_undo') : 'Database deleted. You can undo this.',
+                i18n ? i18n.t('common.undo') : 'Undo',
+                () => {
+                    this.database.restore(identifier).then(restore_response => {
+                        const restore_result = new ResponseManager(restore_response, '', 'target.databases_restore');
+                        if(restore_result.Verify_())
+                            this.readDatabases();
+                    });
+                }
+            );
             hideModal('#component_databases_delete');
             this.closeDatabaseDetail();
 

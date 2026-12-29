@@ -80,6 +80,7 @@ set(
     ${PROJECT_SOURCE_DIR}/src/query/condition.cpp
     ${PROJECT_SOURCE_DIR}/src/query/database_manager.cpp
     ${PROJECT_SOURCE_DIR}/src/query/schema_initializer.cpp
+    ${PROJECT_SOURCE_DIR}/src/query/trash_manager.cpp
     ${PROJECT_SOURCE_DIR}/src/query/schema_serializer.cpp
     ${PROJECT_SOURCE_DIR}/src/query/schema_importer.cpp
     ${PROJECT_SOURCE_DIR}/src/query/schema_identity_resolver.cpp

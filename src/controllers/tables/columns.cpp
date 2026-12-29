@@ -217,7 +217,7 @@ namespace
         action.set_suppress_debug(true);
         action.set_sql_code(
             "SELECT COALESCE(tc.identifier, "
-            "  (SELECT identifier FROM tables_columns WHERE id_table = t.identifier LIMIT 1)) AS identifier "
+            "  (SELECT identifier FROM tables_columns WHERE id_table = t.identifier AND deleted_at IS NULL LIMIT 1)) AS identifier "
             "FROM tables t "
             "LEFT JOIN tables_columns tc ON tc.identifier = t.id_column_display "
             "WHERE t.identifier = ?"
@@ -610,6 +610,8 @@ Columns::Columns(Tools::FunctionData& function_data) :
     ,struct_modify_position_(function_data)
     ,struct_modify_visible_(function_data)
     ,struct_delete_(function_data)
+    ,struct_restore_(function_data)
+    ,struct_purge_(function_data)
 {
     
 }
@@ -642,7 +644,8 @@ void Columns::Read::ReadColumnsByTable(StructBX::Functions::Action::Ptr action)
         "JOIN tables t ON t.identifier = tc.id_table " \
         "LEFT JOIN views_columns vc ON vc.id_column = tc.identifier AND vc.id_view = ? " \
         "WHERE " \
-            "t.identifier = ? "
+            "t.identifier = ? " \
+            "AND tc.deleted_at IS NULL "
         "ORDER BY COALESCE(vc.position, tc.position) ASC"
     );
     action->AddParameter_("view-identifier", "", true);
@@ -682,7 +685,8 @@ void Columns::ReadSpecific::ReadColumnByIdentifier(StructBX::Functions::Action::
         "FROM tables_columns tc " \
         "JOIN tables t ON t.identifier = tc.id_table " \
         "WHERE " \
-            "tc.identifier = ? AND t.identifier = ?"
+            "tc.identifier = ? AND t.identifier = ? " \
+            "AND tc.deleted_at IS NULL"
     );
     action->AddParameter_("identifier", "", true)
     ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -848,7 +852,7 @@ void Columns::Add::InsertColumnMetadata(StructBX::Functions::Action::Ptr action)
         "SELECT ?,? "
             ",MAX(position) + 10 "
             ",?,?,?,?,?,id_table,? "
-        "FROM tables_columns WHERE id_table = ?"
+        "FROM tables_columns WHERE id_table = ? AND deleted_at IS NULL"
     );
 
     action->AddParameter_("identifier", "", false);
@@ -2085,36 +2089,38 @@ Columns::Delete::Delete(Tools::FunctionData& function_data) : Tools::FunctionDat
             return;
         }
 
-        // Check if column is the display column
-        auto action_check_display = self.AddAction_("check_is_display_column");
-        action_check_display->set_sql_code(
-            "SELECT 1 FROM `tables` WHERE `identifier` = ? AND `id_column_display` = ?"
+        // A deleted column must never leave the table without a display column,
+        // because the display column is what every linked read and every listing
+        // shows. When the deleted column is the display one, another live column
+        // of the table takes its place automatically.
+        auto action_reassign_display = self.AddAction_("reassign_display_column");
+        action_reassign_display->set_suppress_debug(true);
+        action_reassign_display->set_sql_code(
+            "UPDATE `tables` t " \
+            "SET t.`id_column_display` = (" \
+                "SELECT c.`identifier` FROM `tables_columns` c " \
+                "WHERE c.`id_table` = t.`identifier` AND c.`deleted_at` IS NULL " \
+                    "AND c.`identifier` != ? " \
+                "ORDER BY c.`position` ASC, c.`id` ASC LIMIT 1" \
+            ") " \
+            "WHERE t.`identifier` = ? AND t.`id_column_display` = ?"
         );
-        action_check_display->AddParameter_("table_identifier", table_identifier->get()->ToString_(), false);
-        action_check_display->AddParameter_("column_identifier", column_identifier->get()->ToString_(), false);
-        if(action_check_display->Work_() && action_check_display->get_results()->size() > 0)
-        {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST,
-                "Cannot delete this column because it is set as the display column for the table. Please set another column as the display column first.",
-                ERR_COL_IS_DISPLAY);
-            return;
-        }
+        action_reassign_display->AddParameter_("column_identifier", column_identifier->get()->ToString_(), false);
+        action_reassign_display->AddParameter_("table_identifier", table_identifier->get()->ToString_(), false);
+        action_reassign_display->AddParameter_("current_display_column", column_identifier->get()->ToString_(), false);
 
-        // Delete metadata first (cascades to views_columns, etc.)
+        // Delete metadata: the column is marked, not removed. The physical column
+        // and its data stay, which is what makes the deletion recoverable, and the
+        // reads already hide a marked column.
         if(!action2->Work_())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action2->get_custom_error(), action2->get_custom_error_code());
             return;
         }
 
-        // Drop column physically with backtick quoting
-        auto delete_from_table = self.AddAction_("drop_mysql_column");
-        delete_from_table->set_sql_code(
-            "ALTER TABLE `" + database_id + "`.`" + table_identifier->get()->ToString_() + "` " +
-            "DROP COLUMN IF EXISTS `" + column_identifier->get()->ToString_() + "`");
-        if(!delete_from_table->Work_())
+        if(!action_reassign_display->Work_())
         {
-            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, delete_from_table->get_custom_error(), delete_from_table->get_custom_error_code());
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to reassign the display column.", ERR_COL_DELETE_FAIL);
             return;
         }
 
@@ -2130,7 +2136,7 @@ void Columns::Delete::VerifyColumnExists(StructBX::Functions::Action::Ptr action
     action->set_sql_code(
         "SELECT identifier AS column_identifier " \
         "FROM tables_columns " \
-        "WHERE identifier = ? AND id_table = ?"
+        "WHERE identifier = ? AND id_table = ? AND deleted_at IS NULL"
     );
     action->set_final(false);
     action->SetupCondition_("verify-table-existence", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
@@ -2173,7 +2179,7 @@ void Columns::Delete::CountColumnsByTable(StructBX::Functions::Action::Ptr actio
     action->set_sql_code(
         "SELECT COUNT(*) AS cnt "
         "FROM tables_columns "
-        "WHERE id_table = ?"
+        "WHERE id_table = ? AND deleted_at IS NULL"
     );
     action->set_final(false);
     action->SetupCondition_("count-columns", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
@@ -2203,7 +2209,7 @@ void Columns::Delete::CountColumnsByTable(StructBX::Functions::Action::Ptr actio
 
 void Columns::Delete::DeleteColumnMetadata(StructBX::Functions::Action::Ptr action)
 {
-    action->set_sql_code("DELETE FROM tables_columns WHERE identifier = ?");
+    action->set_sql_code("UPDATE tables_columns SET deleted_at = current_timestamp() WHERE identifier = ? AND deleted_at IS NULL");
 
     action->AddParameter_("identifier", "", true)
     ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
@@ -2211,6 +2217,203 @@ void Columns::Delete::DeleteColumnMetadata(StructBX::Functions::Action::Ptr acti
         if(param->get_value()->ToString_() == "")
         {
             param->set_error("The column identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+}
+
+Columns::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function PUT /api/tables/columns/restore
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/restore", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.columns.restore");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action1 = function->AddAction_("verify_deleted_column_exists");
+    VerifyDeletedColumnExists(action1);
+
+    auto action2 = function->AddAction_("restore_column_metadata");
+    RestoreColumn(action2);
+
+    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        self.IdentifyParameters_(action2);
+        if(!action2->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to restore the column.", ERR_COL_RESTORE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Columns::Restore::VerifyDeletedColumnExists(StructBX::Functions::Action::Ptr action)
+{
+    // The physical column is still in the table while it is in the trash, so a
+    // restore only has to clear the mark. The name must be free among the live
+    // columns of the table, because a deleted column released it.
+    action->set_sql_code(
+        "SELECT c.identifier AS column_identifier " \
+        "FROM tables_columns c " \
+        "WHERE c.identifier = ? AND c.id_table = ? AND c.deleted_at IS NOT NULL " \
+            "AND NOT EXISTS (SELECT 1 FROM tables_columns o WHERE o.id_table = c.id_table " \
+                "AND o.deleted_at IS NULL AND o.name = c.name)"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-column", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() != 1)
+        {
+            self.set_custom_error("The requested column cannot be restored from the trash.");
+            self.set_custom_error_code(ERR_COL_RESTORE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The column identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true)
+    ->SetupCondition_("condition-identifier-table", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The table identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+}
+
+void Columns::Restore::RestoreColumn(StructBX::Functions::Action::Ptr action)
+{
+    action->set_sql_code(
+        "UPDATE tables_columns SET deleted_at = NULL " \
+        "WHERE identifier = ? AND id_table = ? AND deleted_at IS NOT NULL"
+    );
+    action->AddParameter_("identifier", "", true);
+    action->AddParameter_("table-identifier", "", true);
+}
+
+Columns::Purge::Purge(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function DEL /api/tables/columns/purge
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/purge", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.columns.purge");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action1 = function->AddAction_("verify_deleted_column_for_purge");
+    VerifyDeletedColumnForPurge(action1);
+
+    auto database_id = get_database_id();
+    function->SetupCustomProcess_([database_id, action1](StructBX::Functions::Function& self)
+    {
+        if(!action1->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        auto table_parameter = self.GetParameter_("table-identifier");
+        auto column_parameter = self.GetParameter_("identifier");
+        if(table_parameter == self.get_parameters().end() || column_parameter == self.get_parameters().end())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table and column identifiers are required.", ERR_COL_COL_ID_EMPTY);
+            return;
+        }
+
+        // Physical column first, metadata second: a failure never leaves a
+        // metadata row whose physical column is already gone.
+        auto drop_column = self.AddAction_("purge_drop_column");
+        drop_column->set_suppress_debug(true);
+        drop_column->set_sql_code(
+            "ALTER TABLE `" + database_id + "`.`" + table_parameter->get()->ToString_() + "` " +
+            "DROP COLUMN IF EXISTS `" + column_parameter->get()->ToString_() + "`");
+        if(!drop_column->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to drop the physical column.", ERR_COL_PURGE_FAIL);
+            return;
+        }
+
+        auto delete_metadata = self.AddAction_("purge_delete_column_metadata");
+        delete_metadata->set_suppress_debug(true);
+        delete_metadata->set_sql_code(
+            "DELETE FROM tables_columns WHERE identifier = ? AND id_table = ? AND deleted_at IS NOT NULL");
+        delete_metadata->AddParameter_("identifier", column_parameter->get()->ToString_(), false);
+        delete_metadata->AddParameter_("table-identifier", table_parameter->get()->ToString_(), false);
+        if(!delete_metadata->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to delete the column metadata.", ERR_COL_PURGE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Columns::Purge::VerifyDeletedColumnForPurge(StructBX::Functions::Action::Ptr action)
+{
+    // A column that is still the display column of the table cannot be purged:
+    // dropping it would leave the table without the column every listing shows.
+    action->set_sql_code(
+        "SELECT c.identifier AS column_identifier " \
+        "FROM tables_columns c " \
+        "WHERE c.identifier = ? AND c.id_table = ? AND c.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-deleted-column", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() != 1)
+        {
+            self.set_custom_error("The requested column is not in the trash.");
+            self.set_custom_error_code(ERR_COL_PURGE_FAIL);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true)
+    ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The column identifier cannot be empty.");
+            return false;
+        }
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true)
+    ->SetupCondition_("condition-identifier-table", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The table identifier cannot be empty.");
             return false;
         }
         return true;

@@ -72,6 +72,23 @@ class StructBX::Controllers::Tables::Tables : public Tools::FunctionData
             void VerifyTableExistsForDelete(StructBX::Functions::Action::Ptr action);
             void DeleteTableMetadata(StructBX::Functions::Action::Ptr action);
         };
+        struct Restore : public Tools::FunctionData
+        {
+            Restore(Tools::FunctionData& function_data);
+
+            void VerifyDeletedTableOwnership(StructBX::Functions::Action::Ptr action);
+            void RestoreTable(StructBX::Functions::Action::Ptr action);
+        };
+        struct Purge : public Tools::FunctionData
+        {
+            Purge(Tools::FunctionData& function_data);
+
+            void VerifyDeletedTableForPurge(StructBX::Functions::Action::Ptr action);
+
+            // Destructive path of a deleted table: records, physical table,
+            // metadata, uploaded files. Returns an empty string on success.
+            static std::string PurgeTable_(StructBX::Functions::Function& self, const std::string& id_database, const std::string& identifier);
+        };
         struct Duplicate : public Tools::FunctionData
         {
             Duplicate(Tools::FunctionData& function_data);
@@ -99,6 +116,8 @@ class StructBX::Controllers::Tables::Tables : public Tools::FunctionData
         Add struct_add_;
         Modify struct_modify_;
         Delete struct_delete_;
+        Restore struct_restore_;
+        Purge struct_purge_;
         Duplicate struct_duplicate_;
 };
 

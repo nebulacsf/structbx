@@ -7,6 +7,11 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include <Poco/JSON/Array.h>
+#include <Poco/JSON/Object.h>
+#include <Poco/JSON/Parser.h>
+#include <Poco/File.h>
+
 #include "controllers/tables/data.h"
 #include "controllers/tables/column_types.h"
 #include "controllers/tables/columns.h"
@@ -113,6 +118,52 @@ std::string BuildInClauseValues(const std::string& value)
     }
     return result;
 }
+
+// A snapshot has to stay well below the MEDIUMTEXT ceiling of the column that
+// stores it, because the restore reads it back through a prepared statement.
+// A value over this size is truncated: a partially restored record is better
+// than a snapshot that cannot be read at all.
+constexpr std::size_t kSnapshotMaxValueBytes = 65535;
+
+// Cuts a value to at most max_bytes without breaking a UTF-8 sequence, because
+// the snapshot travels as JSON and a broken sequence would corrupt it.
+std::string TruncateSnapshotValue_(const std::string& value, std::size_t max_bytes)
+{
+    if(value.size() <= max_bytes)
+        return value;
+
+    std::size_t end = max_bytes;
+    // A continuation byte starts with 10xxxxxx: step back to the lead byte of
+    // the character it belongs to, so the character is dropped whole.
+    while(end > 0 && (static_cast<unsigned char>(value[end]) & 0xC0) == 0x80)
+        --end;
+
+    return value.substr(0, end);
+}
+
+// Serializes a record into the JSON snapshot the trash keeps. NULLs travel as
+// JSON null and every other value as text, so the restore reads the snapshot
+// back with a single INSERT and lets MySQL cast each value to its column type.
+std::string BuildRecordSnapshot_(StructBX::Query::Row::Ptr row)
+{
+    Poco::JSON::Object::Ptr snapshot = new Poco::JSON::Object();
+
+    for(auto& field : *row)
+    {
+        const std::string column_name = field->get_column_name();
+        if(field->IsNull_())
+        {
+            snapshot->set(column_name, Poco::Dynamic::Var());
+            continue;
+        }
+
+        snapshot->set(column_name, TruncateSnapshotValue_(field->ToString_(), kSnapshotMaxValueBytes));
+    }
+
+    std::ostringstream out;
+    snapshot->stringify(out);
+    return out.str();
+}
 }
 
 Tables::Data::Data(Tools::FunctionData& function_data) :
@@ -125,6 +176,7 @@ Tables::Data::Data(Tools::FunctionData& function_data) :
     ,struct_import_(function_data)
     ,struct_modify_(function_data)
     ,struct_delete_(function_data)
+    ,struct_trash_(function_data)
 {
     
 }
@@ -184,7 +236,7 @@ void Tables::Data::VerifyPermissionsReadFromLink::CheckReadViaLinkPermission(Str
         "JOIN `databases` d ON d.identifier = f.id_database " \
         "WHERE f.identifier = ? " \
             "AND fp.id_user = ? " \
-            "AND (SELECT COUNT(1) FROM tables_columns fc WHERE fc.link_to = f.identifier) > 0"
+            "AND (SELECT COUNT(1) FROM tables_columns fc WHERE fc.link_to = f.identifier AND fc.deleted_at IS NULL) > 0"
     );
     action->SetupCondition_("verify-permissions", Query::ConditionType::kError, [](StructBX::Functions::Action& action)
     {
@@ -965,7 +1017,7 @@ void Tables::Data::ProcessTableRead_(
             "FROM tables_columns fc " \
             "JOIN tables f ON f.identifier = fc.id_table " \
             "LEFT JOIN views_columns vc ON vc.id_column = fc.identifier AND vc.id_view = ? " \
-            "WHERE f.identifier = ? " \
+            "WHERE f.identifier = ? AND fc.deleted_at IS NULL " \
             "ORDER BY COALESCE(vc.position, fc.position) ASC "
         );
         table_columns->set_final(false);
@@ -985,7 +1037,7 @@ void Tables::Data::ProcessTableRead_(
                 ",fc.position AS final_position " \
             "FROM tables_columns fc " \
             "JOIN tables f ON f.identifier = fc.id_table " \
-            "WHERE f.identifier = ? " \
+            "WHERE f.identifier = ? AND fc.deleted_at IS NULL " \
             "ORDER BY fc.position ASC "
         );
         table_columns->set_final(false);
@@ -1370,7 +1422,7 @@ void Tables::Data::Read::GetTableColumns(StructBX::Functions::Action::Ptr action
         "FROM tables_columns fc " \
         "JOIN tables f ON f.identifier = fc.id_table " \
         "LEFT JOIN views_columns vc ON vc.id_column = fc.identifier AND vc.id_view = ? " \
-        "WHERE f.identifier = ? " \
+        "WHERE f.identifier = ? AND fc.deleted_at IS NULL " \
         "ORDER BY COALESCE(vc.position, fc.position) ASC "
     );
     action->set_final(false);
@@ -1757,7 +1809,7 @@ void Tables::Data::Add::GetTableColumnsInfo(StructBX::Functions::Action::Ptr act
             "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
         "FROM tables_columns fc " \
         "JOIN tables f ON f.identifier = fc.id_table " \
-        "WHERE f.identifier = ? "
+        "WHERE f.identifier = ? AND fc.deleted_at IS NULL "
     );
     action->set_final(false);
     action->AddParameter_("table-identifier", "", true)
@@ -2275,7 +2327,7 @@ void Tables::Data::Import::GetColumnsForImport(StructBX::Functions::Action::Ptr 
             "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
         "FROM tables_columns fc " \
         "JOIN tables f ON f.identifier = fc.id_table " \
-        "WHERE f.identifier = ? AND f.id_database = ? "
+        "WHERE f.identifier = ? AND f.id_database = ? AND fc.deleted_at IS NULL "
     );
     action->set_final(false);
     action->AddParameter_("table-identifier", "", true)
@@ -2674,7 +2726,7 @@ void Tables::Data::Modify::GetTableColumns(StructBX::Functions::Action::Ptr acti
             "FROM tables_columns_options o WHERE o.id_column = fc.identifier) AS options " \
         "FROM tables_columns fc " \
         "JOIN tables f ON f.identifier = fc.id_table " \
-        "WHERE f.identifier = ? "
+        "WHERE f.identifier = ? AND fc.deleted_at IS NULL "
     );
     action->set_final(false);
     action->AddParameter_("table-identifier", "", true)
@@ -2733,90 +2785,117 @@ Tables::Data::Delete::Delete(Tools::FunctionData& function_data) : Tools::Functi
             return;
         }
 
-        // Delete record files
-        for(auto it : *table_columns->get_results())
+        const std::string table_id = table_identifier->get()->ToString_();
+
+        auto identifier_parameter = self.GetParameter_("identifier");
+        if(identifier_parameter == self.get_parameters().end())
         {
-            // Get column
-            auto identifier = it.get()->ExtractField_("identifier");
-            auto column_type = it.get()->ExtractField_("column_type");
-
-            // Verify identifier is not null
-            if(identifier->IsNull_())
-                continue;
-
-            // Verify if is image or file
-            if(column_type->IsNull_())
-                continue;
-            bool r = false;
-            if(column_type->ToString_() == ColumnType::Image || column_type->ToString_() == ColumnType::File)
-                r = true;
-            if(!r)
-                continue;
-
-            // Get file manager
-            auto file_manager = self.get_file_manager();
-            file_manager->set_directory_base(
-                StructBX::Tools::SettingsManager::GetSetting_(
-                    "directory_for_uploaded_files"
-                    ,"/var/www/structbx-web-uploaded") + "/" + std::string(id_database) + "/" + table_identifier->get()->ToString_()
-            );
-
-            // Request filepath
-            auto get_filepath = self.AddAction_("get_filepath");
-            get_filepath->set_sql_code(
-                "SELECT " + identifier->ToString_() + " "
-                "FROM " + id_database + "." + table_identifier->get()->ToString_() + " " \
-                "WHERE identifier = ?"
-            );
-            get_filepath->AddParameter_("identifier", "", true)
-            ->SetupCondition_("condition-identifier", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
-            {
-                if(param->get_value()->ToString_() == "")
-                {
-                    param->set_error("The identifier cannot be empty.");
-                }
-
-                return true;
-            });
-            self.IdentifyParameters_(get_filepath);
-            if(!get_filepath->Work_())
-            {
-                self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "Action failed.", ERR_ACTION_FAILED);
-                return;
-            }
-            auto filepath = get_filepath->get_results()->First_();
-
-            // Process file
-            FileProcessing fp;
-            fp.file_manager = file_manager;
-            if(!filepath->IsNull_() && filepath->ToString_() != "")
-            {
-                fp.filepath = filepath->ToString_();
-                fp.Delete();
-            }
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The record identifier is required.", ERR_DATA_DELETE_FAIL);
+            return;
         }
+        const std::string record_identifier = identifier_parameter->get()->ToString_();
 
-        // Build delete SQL
-        std::string delete_sql = "DELETE FROM " + id_database + "." + table_identifier->get()->ToString_() + " WHERE identifier = ?";
-
-        // Evaluate row-level security policies
+        // Build the delete SQL and the row policy condition that also limits the
+        // snapshot: a record the policies hide is neither read nor trashed.
+        std::string delete_sql = "DELETE FROM " + id_database + "." + table_id + " WHERE identifier = ?";
+        std::string policy_condition = "";
         {
             RowPolicyEvaluator rpe;
             rpe.SetValidColumns(table_columns->get_results());
-            if(!rpe.LoadPolicies(self, table_identifier->get()->ToString_()))
+            if(!rpe.LoadPolicies(self, table_id))
             {
                 self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to load row policies.", ERR_SRV_INTERNAL);
                 return;
             }
             if(!rpe.HasBypass(self, self.get_current_user().get_id()))
             {
-                std::string policy_condition = rpe.BuildCondition(
-                    self, table_identifier->get()->ToString_(), self.get_current_user().get_id(), id_database, table_identifier->get()->ToString_());
-                if(!policy_condition.empty())
-                {
-                    delete_sql += " AND " + policy_condition;
-                }
+                policy_condition = rpe.BuildCondition(
+                    self, table_id, self.get_current_user().get_id(), id_database, table_id);
             }
+        }
+        if(!policy_condition.empty())
+            delete_sql += " AND " + policy_condition;
+
+        // Snapshot of the record, read with the same condition the delete uses so
+        // the trash never keeps a record the policies hide.
+        std::string snapshot_sql = "SELECT * FROM " + id_database + "." + table_id + " WHERE identifier = ?";
+        if(!policy_condition.empty())
+            snapshot_sql += " AND " + policy_condition;
+
+        auto read_record = self.AddAction_("read_record_for_trash");
+        read_record->set_suppress_debug(true);
+        read_record->set_sql_code(snapshot_sql);
+        read_record->AddParameter_("identifier", record_identifier, false);
+        if(!read_record->Work_() || read_record->get_results()->size() < 1)
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The requested record does not exist.", ERR_DATA_DELETE_FAIL);
+            return;
+        }
+        auto record_row = *(read_record->get_results()->begin());
+
+        // Label of the trash row: the value of the display column, which is what
+        // identifies the record to a person without reading the snapshot.
+        std::string label = "";
+        auto display_action = self.AddAction_("read_display_column_for_trash");
+        display_action->set_suppress_debug(true);
+        display_action->set_sql_code("SELECT id_column_display FROM tables WHERE identifier = ?");
+        display_action->AddParameter_("identifier", table_id, false);
+        if(display_action->Work_() && display_action->get_results()->size() > 0)
+        {
+            auto display_field = display_action->get_results()->First_();
+            if(!display_field->IsNull_() && display_field->ToString_() != "")
+            {
+                auto label_field = record_row->ExtractField_(display_field->ToString_());
+                if(!label_field->IsNull_())
+                    label = label_field->ToString_();
+            }
+        }
+        if(label.empty())
+            label = record_identifier;
+
+        // Uploaded files of the record. The paths travel in the trash row so the
+        // purge can delete them, while the delete keeps the files on disk so a
+        // restore still finds them.
+        auto files_array = JSON::Array::Ptr(new JSON::Array());
+        for(auto it : *table_columns->get_results())
+        {
+            auto column_identifier = it.get()->ExtractField_("identifier");
+            auto column_type = it.get()->ExtractField_("column_type");
+            if(column_identifier->IsNull_() || column_type->IsNull_())
+                continue;
+            if(column_type->ToString_() != ColumnType::Image && column_type->ToString_() != ColumnType::File)
+                continue;
+
+            auto file_field = record_row->ExtractField_(column_identifier->ToString_());
+            if(file_field->IsNull_() || file_field->ToString_() == "")
+                continue;
+
+            files_array->set(files_array->size(), file_field->ToString_());
+        }
+        std::ostringstream files_stream;
+        files_array->stringify(files_stream);
+
+        // Save the snapshot before the DELETE, so a failure never loses the record
+        const std::string trash_identifier = Tools::RandomGenerator().GenerateAlphanumericID_(20);
+        auto save_trash = self.AddAction_("save_record_trash");
+        save_trash->set_suppress_debug(true);
+        save_trash->set_sql_code(
+            "INSERT INTO `trash_rows` " \
+                "(`identifier`, `id_database`, `id_table`, `id_row`, `label`, `snapshot`, `files`, `deleted_by`, `deleted_at`) " \
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, current_timestamp())"
+        );
+        save_trash->AddParameter_("identifier", trash_identifier, false);
+        save_trash->AddParameter_("id_database", id_database, false);
+        save_trash->AddParameter_("id_table", table_id, false);
+        save_trash->AddParameter_("id_row", record_identifier, false);
+        save_trash->AddParameter_("label", label, false);
+        save_trash->AddParameter_("snapshot", BuildRecordSnapshot_(record_row), false);
+        save_trash->AddParameter_("files", files_stream.str(), false);
+        save_trash->AddParameter_("deleted_by", self.get_current_user().get_id(), false);
+        if(!save_trash->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to save the record in the trash.", ERR_DATA_DELETE_FAIL);
+            return;
         }
 
         delete_record->set_sql_code(delete_sql);
@@ -2825,6 +2904,13 @@ Tables::Data::Delete::Delete(Tools::FunctionData& function_data) : Tools::Functi
         self.IdentifyParameters_(delete_record);
         if(!delete_record->Work_())
         {
+            // The record stays, so the snapshot would be a ghost: it is removed
+            auto rollback_trash = self.AddAction_("rollback_record_trash");
+            rollback_trash->set_suppress_debug(true);
+            rollback_trash->set_sql_code("DELETE FROM `trash_rows` WHERE `identifier` = ?");
+            rollback_trash->AddParameter_("identifier", trash_identifier, false);
+            rollback_trash->Work_();
+
             self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Action failed.", ERR_ACTION_FAILED);
             return;
         }
@@ -2832,10 +2918,12 @@ Tables::Data::Delete::Delete(Tools::FunctionData& function_data) : Tools::Functi
         // ChangeInt
         auto identifier = delete_record->GetParameter_("identifier");
         auto changeInt = ChangeInt();
-        changeInt.Change(identifier->get()->ToString_(), "delete", table_identifier->get()->ToString_());
+        changeInt.Change(identifier->get()->ToString_(), "delete", table_id);
 
-        // Send results
-        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+        // The trash identifier travels back so the client can undo the deletion
+        auto json_result = JSON::Object::Ptr(new JSON::Object());
+        json_result->set("trash_identifier", trash_identifier);
+        self.CompoundFillResponse_(HTTP::Status::kHTTP_OK, json_result, "Ok.");
     });
 
     get_functions()->push_back(function);
@@ -2846,7 +2934,7 @@ void Tables::Data::Delete::GetTableColumns(StructBX::Functions::Action::Ptr acti
     action->set_sql_code(
         "SELECT * " \
         "FROM tables_columns " \
-        "WHERE id_table = ?"
+        "WHERE id_table = ? AND deleted_at IS NULL"
     );
     action->set_final(false);
     action->AddParameter_("table-identifier", "", true)
@@ -2873,6 +2961,385 @@ void Tables::Data::Delete::SetIdentifierParam(StructBX::Functions::Action::Ptr a
         }
         return true;
     });
+}
+
+Tables::Data::Trash::Trash(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function GET /api/tables/trash/read
+    StructBX::Functions::Function::Ptr function_read =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/trash/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.trash.read");
+
+    function_read->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Reading the trash of a table is a read of that table: without the read
+    // permission the deleted records must not be listed either.
+    auto fpv_read = function_read->AddAction_("trash_read_permission");
+    VerifyPermissionsRead(function_data).CheckReadPermission(fpv_read);
+
+    function_read->SetupCustomProcess_([fpv_read](StructBX::Functions::Function& self)
+    {
+        if(!fpv_read->Work_() && self.get_current_user().get_type() != "system")
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, fpv_read->get_custom_error(), fpv_read->get_custom_error_code());
+            return;
+        }
+
+        auto table_identifier = self.GetParameter_("table-identifier");
+        if(table_identifier == self.get_parameters().end())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
+            return;
+        }
+
+        // The trash is paginated like the table itself: a table can accumulate
+        // thousands of deleted records and the modal shows the newest first.
+        const int page_size = 20;
+        int offset = 0;
+        auto page = self.GetParameter_("page");
+        if(page != self.get_parameters().end())
+        {
+            try
+            {
+                offset = std::stoi(page->get()->ToString_()) * page_size;
+            }
+            catch(std::exception&)
+            {
+                offset = 0;
+            }
+            if(offset < 0)
+                offset = 0;
+        }
+
+        auto read_trash = self.AddAction_("read_trash_rows");
+        read_trash->set_sql_code(
+            "SELECT `identifier`, `id_row`, `label`, `deleted_by`, `deleted_at` " \
+            "FROM `trash_rows` WHERE `id_table` = ? " \
+            "ORDER BY `deleted_at` DESC, `id` DESC " \
+            "LIMIT " + std::to_string(offset) + ", " + std::to_string(page_size)
+        );
+        read_trash->AddParameter_("table-identifier", table_identifier->get()->ToString_(), false);
+        if(!read_trash->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trash.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        auto json_result = read_trash->CreateJSONResult_();
+        if(json_result.isNull())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trash.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        json_result->set("retention_days", Tools::SettingsManager::GetSetting_("trash_retention_days", 30));
+        self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_result);
+    });
+
+    get_functions()->push_back(function_read);
+
+    // Function PUT /api/tables/trash/restore
+    StructBX::Functions::Function::Ptr function_restore =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/trash/restore", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.trash.restore");
+
+    function_restore->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Restoring a record inserts data back into the table, so it asks for the
+    // same permission the add endpoint asks for.
+    auto fpv_restore = function_restore->AddAction_("trash_restore_permission");
+    VerifyPermissionsAdd(function_data).CheckAddPermission(fpv_restore);
+
+    auto id_database = get_database_id();
+    function_restore->SetupCustomProcess_([id_database, fpv_restore](StructBX::Functions::Function& self)
+    {
+        if(!fpv_restore->Work_() && self.get_current_user().get_type() != "system")
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, fpv_restore->get_custom_error(), fpv_restore->get_custom_error_code());
+            return;
+        }
+
+        auto table_identifier = self.GetParameter_("table-identifier");
+        auto trash_identifier = self.GetParameter_("identifier");
+        if(table_identifier == self.get_parameters().end() || trash_identifier == self.get_parameters().end())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table and trash identifiers are required.", ERR_DATA_TABLE_ID_EMPTY);
+            return;
+        }
+        const std::string table_id = table_identifier->get()->ToString_();
+
+        // The snapshot is read with an explicit column list, never SELECT *, and
+        // the column must stay MEDIUMTEXT: the reported length of a LONGTEXT
+        // overflows the fetch buffer of libmysqlclient and aborts the process on
+        // the assertion `param->buffer_length != 0` of setup_one_fetch_function.
+        auto read_trash = self.AddAction_("read_trash_row_for_restore");
+        read_trash->set_sql_code(
+            "SELECT `id_row`, `snapshot` FROM `trash_rows` " \
+            "WHERE `identifier` = ? AND `id_table` = ? AND `id_database` = ?"
+        );
+        read_trash->AddParameter_("identifier", trash_identifier->get()->ToString_(), false);
+        read_trash->AddParameter_("id_table", table_id, false);
+        read_trash->AddParameter_("id_database", id_database, false);
+        if(!read_trash->Work_() || read_trash->get_results()->size() < 1)
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The requested record is not in the trash.", ERR_DATA_TRASH_NOT_FOUND);
+            return;
+        }
+
+        auto trash_row = *(read_trash->get_results()->begin());
+        auto snapshot_field = trash_row->ExtractField_("snapshot");
+        auto row_identifier_field = trash_row->ExtractField_("id_row");
+        if(snapshot_field->IsNull_() || row_identifier_field->IsNull_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The snapshot of the record is not valid.", ERR_DATA_TRASH_RESTORE_FAIL);
+            return;
+        }
+
+        // The snapshot is read back as JSON. Only the columns that still exist in
+        // the table are restored, so a column deleted after the record was trashed
+        // does not break the INSERT.
+        JSON::Object::Ptr snapshot;
+        try
+        {
+            JSON::Parser parser;
+            auto parsed = parser.parse(snapshot_field->ToString_());
+            if(parsed.isEmpty() || parsed.type() != typeid(JSON::Object::Ptr))
+            {
+                self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The snapshot of the record is not valid.", ERR_DATA_TRASH_RESTORE_FAIL);
+                return;
+            }
+            snapshot = parsed.extract<JSON::Object::Ptr>();
+        }
+        catch(const Poco::Exception& error)
+        {
+            Tools::OutputLogger::Error_("Error on controllers/tables/data.cpp on Trash::Trash(): " + error.displayText());
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "The snapshot of the record is not valid.", ERR_DATA_TRASH_RESTORE_FAIL);
+            return;
+        }
+
+        auto read_columns = self.AddAction_("read_live_columns_for_restore");
+        read_columns->set_sql_code(
+            "SELECT `identifier` FROM `tables_columns` " \
+            "WHERE `id_table` = ? AND `deleted_at` IS NULL ORDER BY `position` ASC"
+        );
+        read_columns->AddParameter_("id_table", table_id, false);
+        if(!read_columns->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the table columns.", ERR_DATA_TRASH_RESTORE_FAIL);
+            return;
+        }
+
+        std::vector<std::string> column_names;
+        std::vector<std::string> column_values;
+        std::vector<bool> column_is_null;
+
+        auto push_value = [&](const std::string& column_name)
+        {
+            if(!snapshot->has(column_name))
+                return;
+
+            Poco::Dynamic::Var value = snapshot->get(column_name);
+            column_names.push_back(column_name);
+            if(value.isEmpty())
+            {
+                column_values.push_back("");
+                column_is_null.push_back(true);
+                return;
+            }
+
+            try
+            {
+                column_values.push_back(value.convert<std::string>());
+            }
+            catch(std::exception&)
+            {
+                column_values.push_back("");
+            }
+            column_is_null.push_back(false);
+        };
+
+        // The identifier of the record is restored exactly as it was, so every
+        // relation that points to it keeps working.
+        column_names.push_back("identifier");
+        column_values.push_back(row_identifier_field->ToString_());
+        column_is_null.push_back(false);
+
+        for(auto& row : *read_columns->get_results())
+        {
+            auto column_identifier = row->ExtractField_("identifier");
+            if(column_identifier->IsNull_())
+                continue;
+
+            push_value(column_identifier->ToString_());
+        }
+
+        // The engine columns are not metadata columns, so they are added by hand
+        push_value("_structbx_column_user_owner");
+        push_value("_structbx_column_colorHeader");
+
+        std::string columns_sql = "";
+        std::string values_sql = "";
+        for(std::size_t index = 0; index < column_names.size(); index++)
+        {
+            if(index > 0)
+            {
+                columns_sql += ", ";
+                values_sql += ", ";
+            }
+            columns_sql += "`" + column_names[index] + "`";
+            values_sql += "?";
+        }
+
+        auto insert_record = self.AddAction_("restore_record");
+        insert_record->set_sql_code(
+            "INSERT INTO `" + id_database + "`.`" + table_id + "` (" + columns_sql + ") VALUES (" + values_sql + ")"
+        );
+        for(std::size_t index = 0; index < column_names.size(); index++)
+        {
+            if(column_is_null[index])
+            {
+                insert_record->AddParameter_("c" + std::to_string(index), Tools::DValue::Ptr(new Tools::DValue()), false);
+                continue;
+            }
+            insert_record->AddParameter_("c" + std::to_string(index), column_values[index], false);
+        }
+
+        if(!insert_record->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The record could not be restored.", ERR_DATA_TRASH_RESTORE_FAIL);
+            return;
+        }
+
+        // The record is back, so its trash row is not needed anymore
+        auto delete_trash = self.AddAction_("delete_restored_trash_row");
+        delete_trash->set_suppress_debug(true);
+        delete_trash->set_sql_code("DELETE FROM `trash_rows` WHERE `identifier` = ?");
+        delete_trash->AddParameter_("identifier", trash_identifier->get()->ToString_(), false);
+        delete_trash->Work_();
+
+        ChangeInt().Change(row_identifier_field->ToString_(), "insert", table_id);
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function_restore);
+
+    // Function DEL /api/tables/trash/purge
+    StructBX::Functions::Function::Ptr function_purge =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/trash/purge", HTTP::EnumMethods::kHTTP_DEL, "endpoint.tables.trash.purge");
+
+    function_purge->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    // Purging destroys the snapshot and the uploaded files for good, so it asks
+    // for the delete permission of the table.
+    auto fpv_purge = function_purge->AddAction_("trash_purge_permission");
+    VerifyPermissionsDelete(function_data).CheckDeletePermission(fpv_purge);
+
+    function_purge->SetupCustomProcess_([fpv_purge](StructBX::Functions::Function& self)
+    {
+        if(!fpv_purge->Work_() && self.get_current_user().get_type() != "system")
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_UNAUTHORIZED, fpv_purge->get_custom_error(), fpv_purge->get_custom_error_code());
+            return;
+        }
+
+        auto table_identifier = self.GetParameter_("table-identifier");
+        if(table_identifier == self.get_parameters().end())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The table identifier is required.", ERR_DATA_TABLE_ID_EMPTY);
+            return;
+        }
+        const std::string table_id = table_identifier->get()->ToString_();
+
+        // Purge is the only destructive path of a trashed record: the uploaded
+        // files and the snapshot are removed, and there is no way back.
+        const std::string base_directory =
+            Tools::SettingsManager::GetSetting_("directory_for_uploaded_files", "/var/www/structbx-web-uploaded");
+
+        auto purge_files = [&](const std::string& id_database, const std::string& files_json)
+        {
+            if(files_json.empty())
+                return;
+
+            try
+            {
+                JSON::Parser parser;
+                auto parsed = parser.parse(files_json);
+                if(!parsed.isArray())
+                    return;
+
+                auto files = parsed.extract<JSON::Array::Ptr>();
+                for(std::size_t index = 0; index < files->size(); index++)
+                {
+                    auto file_name = files->get(index);
+                    if(file_name.isEmpty())
+                        continue;
+
+                    std::string path = base_directory + "/" + id_database + "/" + table_id + "/" + file_name.convert<std::string>();
+                    Poco::File file(path);
+                    if(file.exists())
+                        file.remove();
+                }
+            }
+            catch(const Poco::Exception& error)
+            {
+                Tools::OutputLogger::Debug_("Error on controllers/tables/data.cpp on Trash::Trash(): " + error.displayText());
+            }
+        };
+
+        auto trash_identifier = self.GetParameter_("identifier");
+        const bool single = (trash_identifier != self.get_parameters().end() && trash_identifier->get()->ToString_() != "");
+
+        auto read_trash = self.AddAction_("read_trash_rows_for_purge");
+        read_trash->set_suppress_debug(true);
+        read_trash->set_sql_code(
+            single ?
+                "SELECT `identifier`, `id_database`, `files` FROM `trash_rows` WHERE `identifier` = ? AND `id_table` = ?"
+                : "SELECT `identifier`, `id_database`, `files` FROM `trash_rows` WHERE `id_table` = ?"
+        );
+        if(single)
+            read_trash->AddParameter_("identifier", trash_identifier->get()->ToString_(), false);
+        read_trash->AddParameter_("id_table", table_id, false);
+        if(!read_trash->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trash.", ERR_DATA_TRASH_PURGE_FAIL);
+            return;
+        }
+
+        if(single && read_trash->get_results()->size() < 1)
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, "The requested record is not in the trash.", ERR_DATA_TRASH_NOT_FOUND);
+            return;
+        }
+
+        for(auto& row : *read_trash->get_results())
+        {
+            auto id_database = row->ExtractField_("id_database");
+            auto files = row->ExtractField_("files");
+            if(!id_database->IsNull_() && !files->IsNull_())
+                purge_files(id_database->ToString_(), files->ToString_());
+        }
+
+        auto delete_trash = self.AddAction_("purge_trash_rows");
+        delete_trash->set_suppress_debug(true);
+        if(single)
+        {
+            delete_trash->set_sql_code("DELETE FROM `trash_rows` WHERE `identifier` = ? AND `id_table` = ?");
+            delete_trash->AddParameter_("identifier", trash_identifier->get()->ToString_(), false);
+        }
+        else
+        {
+            delete_trash->set_sql_code("DELETE FROM `trash_rows` WHERE `id_table` = ?");
+        }
+        delete_trash->AddParameter_("id_table", table_id, false);
+        if(!delete_trash->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to purge the trash.", ERR_DATA_TRASH_PURGE_FAIL);
+            return;
+        }
+
+        self.JSONResponse_(HTTP::Status::kHTTP_OK, "Ok.");
+    });
+
+    get_functions()->push_back(function_purge);
 }
 
 bool Tables::Data::ParameterVerification::VerifySimpleSelection_(Query::Parameter::Ptr param)

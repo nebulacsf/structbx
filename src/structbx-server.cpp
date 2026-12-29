@@ -14,6 +14,7 @@
 #include "controllers/functions_catalog.h"
 #include "functions/action.h"
 #include "query/schema_initializer.h"
+#include "query/trash_manager.h"
 #include "tools/route.h"
 #include "query/parameter.h"
 #include "tools/dvalue.h"
@@ -97,6 +98,12 @@ int main(int argc, char** argv)
         "Initialize database schema from scratch", false, ""});
     Tools::ArgumentParser::AddOption({"db-update", "",
         "Apply pending database schema patches only", false, ""});
+    Tools::ArgumentParser::AddOption({"purge-trash", "",
+        "Purge the expired trash and exit", false, ""});
+    Tools::ArgumentParser::AddOption({"older-than", "",
+        "Only purge trash older than this many days (default: trash_retention_days)", true, ""});
+    Tools::ArgumentParser::AddOption({"dry-run", "",
+        "Report what the trash purge would remove without removing it", false, ""});
     Tools::ArgumentParser::AddOption({"port", "p",
         "Override server port", true, ""});
     Tools::ArgumentParser::AddOption({"host", "",
@@ -197,6 +204,54 @@ int main(int argc, char** argv)
     {
         StructBX::Query::SchemaInitializer::Update_();
         StructBX::Controllers::FunctionsCatalog::Register_();
+        StructBX::Query::DatabaseManager::StopMySQL_();
+        return 0;
+    }
+
+    // --purge-trash
+    if(Tools::ArgumentParser::HasOption("purge-trash"))
+    {
+        // The purge runs on its own session, but the pending patches go first so
+        // the deleted_at columns and the trash_rows table exist.
+        StructBX::Query::SchemaInitializer::Update_();
+
+        int older_than_days = Tools::SettingsManager::GetSetting_("trash_retention_days", 30);
+        if(Tools::ArgumentParser::HasOption("older-than"))
+        {
+            const std::string raw = Tools::ArgumentParser::GetOptionValue("older-than", "");
+            try
+            {
+                if(!raw.empty())
+                    older_than_days = std::stoi(raw);
+            }
+            catch(const std::exception&)
+            {
+                std::cerr << "[TrashManager] Invalid --older-than value: " << raw << std::endl;
+                StructBX::Query::DatabaseManager::StopMySQL_();
+                return 1;
+            }
+        }
+
+        const bool dry_run = Tools::ArgumentParser::HasOption("dry-run");
+        StructBX::Query::TrashManager::Result result;
+        const std::string error =
+            StructBX::Query::TrashManager::PurgeExpired_(older_than_days, dry_run, result);
+
+        std::cout << "[TrashManager] " << (dry_run ? "Dry run" : "Purged")
+                  << " (older than " << older_than_days << " days): "
+                  << result.rows << " records, "
+                  << result.columns << " columns, "
+                  << result.views << " views, "
+                  << result.tables << " tables, "
+                  << result.databases << " databases." << std::endl;
+
+        if(!error.empty())
+        {
+            std::cerr << "[TrashManager] Error: " << error << std::endl;
+            StructBX::Query::DatabaseManager::StopMySQL_();
+            return 1;
+        }
+
         StructBX::Query::DatabaseManager::StopMySQL_();
         return 0;
     }

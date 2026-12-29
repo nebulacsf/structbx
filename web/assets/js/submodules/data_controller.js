@@ -2304,7 +2304,34 @@ export class DataController extends BaseController{
             if(!result.Verify_())
                 return;
 
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('data.record_deleted') : 'Record deleted.');
+            // The record is in the trash, so the toast carries an Undo that
+            // restores it without leaving the grid. The request is only sent
+            // when the user presses the button.
+            const table_identifier = this.getTableIdentifier();
+            const trash_identifier = response_data.body ? response_data.body.trash_identifier : '';
+            const i18n = window.structbxI18n;
+
+            if(trash_identifier)
+            {
+                new Notification('SUCCESS').ShowWithAction_(
+                    i18n ? i18n.t('table.deleted_undo') : 'Deleted. You can undo this.',
+                    i18n ? i18n.t('common.undo') : 'Undo',
+                    () =>
+                    {
+                        this.tableData.restoreFromTrash(trash_identifier, table_identifier).then((restore_response) =>
+                        {
+                            const restore_result = new ResponseManager(restore_response, '', 'target.data_trash_restore');
+                            if(restore_result.Verify_())
+                                this.changeIntVerification();
+                        });
+                    }
+                );
+            }
+            else
+            {
+                new Notification('SUCCESS').Show_(i18n ? i18n.t('data.record_deleted') : 'Record deleted.');
+            }
+
             hideModal('#component_data_delete');
             hideModal('#component_data_modify');
             this.changeIntVerification();

@@ -35,6 +35,15 @@ export class Database{
     async delete(identifier){
         return await new Request(`/api/databases/delete?identifier=${identifier}`, "DELETE").Exec_();
     }
+    async restore(identifier){
+        const data = new FormData();
+        data.append('identifier', identifier);
+
+        return await new Request("/api/databases/restore", "PUT", data, false).Exec_();
+    }
+    async purge(identifier){
+        return await new Request(`/api/databases/purge?identifier=${identifier}`, "DEL").Exec_();
+    }
     // The schema travels as a file: the export is a download and the import is a
     // multipart upload of that same document.
     async exportSchema(identifier){

@@ -76,6 +76,23 @@ class StructBX::Controllers::Databases::Databases : public Tools::FunctionData
             void MarkDatabaseDeleted(StructBX::Functions::Action::Ptr action);
             void DeleteDatabaseUsers(StructBX::Functions::Action::Ptr action);
         };
+        struct Restore : public Tools::FunctionData
+        {
+            Restore(Tools::FunctionData& function_data);
+
+            void VerifyDeletedDatabaseOwnership(StructBX::Functions::Action::Ptr action);
+            void RestoreDatabase(StructBX::Functions::Action::Ptr action);
+        };
+        struct Purge : public Tools::FunctionData
+        {
+            Purge(Tools::FunctionData& function_data);
+
+            void VerifyDeletedDatabaseForPurge(StructBX::Functions::Action::Ptr action);
+
+            // Destructive path of a deleted database: physical first, metadata
+            // second. Returns an empty string on success.
+            static std::string PurgeDatabase_(StructBX::Functions::Function& self, const std::string& identifier);
+        };
 
     private:
         Users function_users_;
@@ -87,6 +104,8 @@ class StructBX::Controllers::Databases::Databases : public Tools::FunctionData
         Add struct_add_;
         Modify struct_modify_;
         Delete struct_delete_;
+        Restore struct_restore_;
+        Purge struct_purge_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_DATABASES_DATABASES_H

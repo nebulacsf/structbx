@@ -299,6 +299,10 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
             void GetTableColumns(StructBX::Functions::Action::Ptr action);
             void SetIdentifierParam(StructBX::Functions::Action::Ptr action);
         };
+        struct Trash : public Tools::FunctionData
+        {
+            Trash(Tools::FunctionData& function_data);
+        };
 
     private:
         static void ResolveDisplayChain(
@@ -321,6 +325,7 @@ class StructBX::Controllers::Tables::Data : public Tools::FunctionData
         Import struct_import_;
         Modify struct_modify_;
         Delete struct_delete_;
+        Trash struct_trash_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_TABLES_DATA_H

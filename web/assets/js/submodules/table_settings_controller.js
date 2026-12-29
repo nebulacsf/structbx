@@ -7,6 +7,7 @@ import { Table } from '../models/Table.js';
 import { TableColumn } from '../models/TableColumn.js';
 import { TablePermission } from '../models/TablePermission.js';
 import { RowPolicy } from '../models/RowPolicy.js';
+import { TableData } from '../models/TableData.js';
 import { User } from '../models/User.js';
 import { Group } from '../models/Group.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
@@ -49,6 +50,7 @@ export class TableSettingsController extends BaseController{
         this.tableColumn = new TableColumn;
         this.tablePermission = new TablePermission;
         this.rowPolicy = new RowPolicy;
+        this.tableData = new TableData;
         this.user = new User;
         this.group = new Group;
 
@@ -59,6 +61,7 @@ export class TableSettingsController extends BaseController{
         this.notification.row_policy_add = new Notification('WARNING', 5000, '#component_settings_row_policies_add .notifications');
         this.notification.row_policy_modify = new Notification('WARNING', 5000, '#component_settings_row_policies_modify .notifications');
         this.notification.row_policy_delete = new Notification('WARNING', 5000, '#component_settings_row_policies_delete .notifications');
+        this.notification.trash = new Notification('WARNING', 5000, '#component_settings_trash .notifications');
 
         this.options_permissions = new SelectOptions([
             new OptionValue("0", window.structbxI18n ? window.structbxI18n.t('columns.no') : 'No', true),
@@ -186,6 +189,183 @@ export class TableSettingsController extends BaseController{
         });
 
         dom.bind(document, 'submit', '#component_settings_row_policies_delete form', e => this.deleteRowPolicy(e));
+
+        // The trash is read on demand: it is a tab almost nobody opens, so it
+        // never loads while the modal reads its general section.
+        dom.on(dom.qs('#component_settings .app-tabs'), 'app-tabs:change', (e) => {
+            const id = e.detail ? e.detail.id : null;
+            if(id === 'trash')
+                this.readTrash(0);
+        });
+
+        dom.bind(document, 'click', '#component_settings_trash .restore', e => {
+            e.preventDefault();
+            this.restoreFromTrash(e);
+        });
+
+        dom.bind(document, 'click', '#component_settings_trash .purge', e => {
+            e.preventDefault();
+            this.purgeFromTrash(e);
+        });
+
+        dom.bind(document, 'click', '#component_settings_trash .purge_all', e => {
+            e.preventDefault();
+            this.purgeAllFromTrash(e);
+        });
+
+        dom.bind(document, 'click', '#component_settings_trash_pagination .trash-page', e => {
+            e.preventDefault();
+            const page = parseInt(e.delegateTarget.dataset.page, 10);
+            if(Number.isInteger(page) && page >= 0)
+                this.readTrash(page);
+        });
+    }
+
+    // ── Trash ───────────────────────────────────────────────────────────────
+
+    readTrash(page){
+        const wait = new ElementState('#component_settings_trash .notifications', false, 'block', new WaitAnimation().for_block);
+
+        const table_identifier = this.getTableIdentifier();
+        if(table_identifier == undefined){
+            wait.Off_();
+            return;
+        }
+
+        this.tableData.readTrash(table_identifier, page).then(response => {
+            wait.Off_();
+            dom.empty('#component_settings_trash .notifications');
+            dom.empty('#component_settings_trash table tbody');
+            dom.empty('#component_settings_trash_pagination');
+
+            const result = new ResponseManager(response, '#component_settings_trash .notifications', 'target.settings_trash');
+            if(!result.Verify_()) return;
+
+            const rows = (response.body && response.body.data) || [];
+            if(rows.length < 1){
+                new Notification('SUCCESS', 5000, '#component_settings_trash .notifications').Show_(
+                    window.structbxI18n ? window.structbxI18n.t('table.settings_trash_empty') : 'The trash is empty.'
+                );
+                return;
+            }
+
+            const t = (key, fallback) => window.structbxI18n ? window.structbxI18n.t(key) : fallback;
+
+            new UIElementsCreator('#component_settings_trash table tbody', rows).Build_(row => {
+                const tr = document.createElement('tr');
+                tr.dataset.identifier = row.identifier;
+
+                const label = document.createElement('td');
+                label.textContent = row.label || row.id_row || '-';
+                tr.append(label);
+
+                const deleted_at = document.createElement('td');
+                deleted_at.textContent = row.deleted_at ? formatDateTime(row.deleted_at) : '-';
+                tr.append(deleted_at);
+
+                const actions = document.createElement('td');
+                actions.className = 'text-nowrap text-center';
+
+                const restore = document.createElement('button');
+                restore.type = 'button';
+                restore.className = 'btn btn-sm btn-primary restore me-1';
+                restore.textContent = t('table.settings_trash_restore_btn', 'Restore');
+                restore.dataset.identifier = row.identifier;
+
+                const purge = document.createElement('button');
+                purge.type = 'button';
+                purge.className = 'btn btn-sm btn-danger purge';
+                purge.textContent = t('table.settings_trash_purge_btn', 'Purge');
+                purge.dataset.identifier = row.identifier;
+
+                actions.append(restore, purge);
+                tr.append(actions);
+
+                return tr;
+            });
+
+            this.renderTrashPagination_(page, rows.length);
+        });
+    }
+
+    renderTrashPagination_(page, count){
+        const container = dom.qs('#component_settings_trash_pagination');
+        if(!container) return;
+
+        const page_size = 20;
+
+        const previous = document.createElement('li');
+        previous.className = 'page-item' + (page <= 0 ? ' disabled' : '');
+        const previous_button = document.createElement('button');
+        previous_button.type = 'button';
+        previous_button.className = 'page-link trash-page';
+        previous_button.textContent = page;
+        previous_button.dataset.page = page - 1;
+        previous.append(previous_button);
+        container.append(previous);
+
+        const next = document.createElement('li');
+        next.className = 'page-item' + (count < page_size ? ' disabled' : '');
+        const next_button = document.createElement('button');
+        next_button.type = 'button';
+        next_button.className = 'page-link trash-page';
+        next_button.textContent = page + 2;
+        next_button.dataset.page = page + 1;
+        next.append(next_button);
+        container.append(next);
+    }
+
+    restoreFromTrash(e){
+        const table_identifier = this.getTableIdentifier();
+        if(table_identifier == undefined) return;
+
+        const identifier = e.delegateTarget.dataset.identifier;
+
+        this.tableData.restoreFromTrash(identifier, table_identifier).then(response => {
+            const result = new ResponseManager(response, '#component_settings_trash .notifications', 'target.settings_trash');
+            if(!result.Verify_()) return;
+
+            new Notification('SUCCESS', 5000, '#component_settings_trash .notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_trash_restored') : 'Record restored.'
+            );
+
+            this.readTrash(0);
+            this.onChanged();
+        });
+    }
+
+    purgeFromTrash(e){
+        const table_identifier = this.getTableIdentifier();
+        if(table_identifier == undefined) return;
+
+        const identifier = e.delegateTarget.dataset.identifier;
+
+        this.tableData.purgeFromTrash(table_identifier, identifier).then(response => {
+            const result = new ResponseManager(response, '#component_settings_trash .notifications', 'target.settings_trash');
+            if(!result.Verify_()) return;
+
+            new Notification('SUCCESS', 5000, '#component_settings_trash .notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_trash_purged') : 'Trash purged.'
+            );
+
+            this.readTrash(0);
+        });
+    }
+
+    purgeAllFromTrash(e){
+        const table_identifier = this.getTableIdentifier();
+        if(table_identifier == undefined) return;
+
+        this.tableData.purgeFromTrash(table_identifier).then(response => {
+            const result = new ResponseManager(response, '#component_settings_trash .notifications', 'target.settings_trash');
+            if(!result.Verify_()) return;
+
+            new Notification('SUCCESS', 5000, '#component_settings_trash .notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_trash_purged') : 'Trash purged.'
+            );
+
+            this.readTrash(0);
+        });
     }
 
     readSettings(){
@@ -665,7 +845,14 @@ export class TableSettingsController extends BaseController{
             wait.Off_();
             const result = new ResponseManager(response, '#component_settings_delete .notifications', 'target.table_delete');
             if(!result.Verify_()) return;
-            new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('table_settings.table_deleted') : 'Table deleted successfully.');
+
+            // The table keeps its metadata with a deleted_at mark, so the user can
+            // undo the deletion from the table page instead of losing it.
+            const i18n = window.structbxI18n;
+            setFlash(
+                'SUCCESS'
+                ,i18n ? i18n.t('table_settings.table_deleted_undo') : 'Table deleted. You can restore it from the trash.'
+            );
             window.location.href = `/`;
         });
     }
