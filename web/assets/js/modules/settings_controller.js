@@ -17,6 +17,7 @@ import { ElementState, WaitAnimation } from '../core/loading.js';
 import { Notification } from '../core/notification.js';
 import { FormChecker } from '../core/forms.js';
 import { SelectOptions, OptionValue } from '../core/select.js';
+import * as DOME from '../classes/dom_elements.js';
 import { UIElementsCreator, UIElementsPackage } from '../core/ui.js';
 import { MenuManager } from '../core/menu.js';
 import * as dom from '../core/dom.js';
@@ -44,6 +45,13 @@ export class SettingsController extends BaseController{
         this.currentDatabaseName = null;
         this.currentDatabaseDescription = null;
         this.currentDatabaseState = null;
+
+        // Destination selectors of the schema and transfer cards, built once in
+        // build() and refilled every time the list of databases is read.
+        this.select_schema_target = null;
+        this.select_transfer_target = null;
+        // Readable label of every database, used by the confirmation prompts.
+        this.database_labels = new Map();
 
         // Notifications for each entity
         this.notifications = {
@@ -114,6 +122,8 @@ export class SettingsController extends BaseController{
         initShell();
         new MenuManager('#section_settings .sidebar', true);
         initInlineEdit();
+
+        this.buildDestinationSelects_();
 
         super.hideWithoutPermission();
         super.readInstanceName();
@@ -300,7 +310,9 @@ export class SettingsController extends BaseController{
             const button = e.target instanceof Element ? e.target.closest('.database-activate') : null;
             if (button) {
                 e.preventDefault();
-                this.preActivateDatabase(button.getAttribute('database-identifier'));
+                // dataset writes `data-database-identifier`, so the identifier
+                // lives in the dataset of the button (or of the card it is in).
+                this.preActivateDatabase(button.dataset.databaseIdentifier || e.delegateTarget.dataset.databaseIdentifier);
                 return;
             }
             e.preventDefault();
@@ -1326,6 +1338,92 @@ export class SettingsController extends BaseController{
     // --------------------------------------------------
     // SCHEMA EXPORT / IMPORT
     // --------------------------------------------------
+    //
+    // The destination of an import is a CustomSelect fed with the databases of
+    // the instance: the visible label is the name and the identifier travels as
+    // a hint, because the identifier is what the server receives and what a new
+    // database would be called. Typing an identifier that does not exist yet
+    // creates the database, which is how a database is duplicated inside one
+    // instance, so the free value of the component is enabled.
+    buildDestinationSelects_() {
+        this.select_schema_target = this.buildDestinationSelect_('#database_schema_import_target');
+        this.select_transfer_target = this.buildDestinationSelect_('#database_transfer_import_target');
+    }
+
+    buildDestinationSelect_(selector) {
+        const container = dom.qs(selector);
+        if (!container)
+            return null;
+
+        const select = new DOME.CustomSelect(container, {minWidth: 320, maxHeight: 320});
+
+        // The value of the component is submitted under the field the server
+        // already reads, so no extra hidden mirror is needed.
+        select.hiddenInput.setAttribute('name', 'target-database');
+
+        select.enableFreeValue_((text) => {
+            const identifier = String(text ?? '').trim();
+            if (!identifier)
+                return;
+
+            if (!select.findItem_(identifier))
+                this.addDestinationOption_(select, identifier, identifier);
+
+            select.setValue(identifier);
+        });
+
+        return select;
+    }
+
+    addDestinationOption_(select, identifier, name) {
+        const label = name || identifier;
+        const option = dom.escapeHTML(label);
+        const escaped_identifier = dom.escapeHTML(identifier);
+
+        select.AddOption_(escaped_identifier
+            ,`<span class="custom-select-option">
+                <span class="custom-select-option-text">
+                    <span class="custom-select-option-label">${option}</span>
+                    <span class="custom-select-option-hint">${escaped_identifier}</span>
+                </span>
+            </span>`
+            ,{
+                title: label === identifier ? identifier : `${label} (${identifier})`,
+                // The trigger stays on one line with the name only.
+                displayHtml: `<span class="custom-select-option">
+                    <span class="custom-select-option-label">${option}</span>
+                </span>`
+            });
+    }
+
+    populateDestinationSelects_(rows) {
+        // The confirmation prompts name the database the way the user sees it.
+        this.database_labels = new Map(rows.map(row => [row.identifier, row.name || row.identifier]));
+
+        for (const select of [this.select_schema_target, this.select_transfer_target]) {
+            if (!select)
+                continue;
+
+            // The listing is read again after every create and import: refilling
+            // must not drop the choice nor show an option twice.
+            const current = select.getValue();
+            select.ClearOptions_();
+
+            for (const row of rows)
+                this.addDestinationOption_(select, row.identifier, row.name);
+
+            if (!current)
+                continue;
+
+            if (!select.setValue(current))
+            {
+                // A typed identifier has no row of its own until the import runs.
+                this.addDestinationOption_(select, current, current);
+                select.setValue(current);
+            }
+        }
+    }
+
     buildSchemaDatabaseSelector(rows) {
         const select = dom.qs('#database_schema_export_identifier');
         if (!select)
@@ -1336,22 +1434,10 @@ export class SettingsController extends BaseController{
         );
         options.Build_(select);
 
-        // The destination offers the databases of the user as suggestions, but it
-        // is a free text field: an identifier that does not exist yet creates a
-        // database, which is how a database is duplicated inside one instance.
-        const datalist = dom.qs('#database_schema_import_target_list');
-        if (datalist) {
-            datalist.replaceChildren();
-            for (const row of rows) {
-                const option = document.createElement('option');
-                option.value = row.identifier;
-                option.label = row.name;
-                datalist.appendChild(option);
-            }
-        }
+        this.populateDestinationSelects_(rows);
 
         // The transfer card mirrors the schema one: the same databases feed its
-        // export selector and its destination suggestions.
+        // export selector.
         const transfer_select = dom.qs('#database_transfer_export_identifier');
         if (transfer_select) {
             const transfer_options = new SelectOptions(
@@ -1359,34 +1445,29 @@ export class SettingsController extends BaseController{
             );
             transfer_options.Build_(transfer_select);
         }
-
-        const transfer_datalist = dom.qs('#database_transfer_import_target_list');
-        if (transfer_datalist) {
-            transfer_datalist.replaceChildren();
-            for (const row of rows) {
-                const option = document.createElement('option');
-                option.value = row.identifier;
-                option.label = row.name;
-                transfer_datalist.appendChild(option);
-            }
-        }
     }
 
     // The destination is only meaningful when the schema goes inside a database
     // that already exists: in full mode the database of the file is created.
     syncSchemaImportMode() {
-        const mode = dom.value('#database_schema_import_mode');
         const field = dom.qs('#database_schema_import_target_field');
-        const input = dom.qs('#database_schema_import_target');
-
-        if (!field || !input)
+        if (!field)
             return;
 
-        const into = mode === 'into';
+        const into = dom.value('#database_schema_import_mode') === 'into';
         field.classList.toggle('d-none', !into);
-        input.required = into;
+        this.syncDestinationSelection_(this.select_schema_target, into);
+    }
+
+    // A destination left behind while the field is hidden would travel with the
+    // form and land in a confirmation prompt the user is not looking at.
+    syncDestinationSelection_(select, into) {
+        if (!select)
+            return;
+
+        select.hiddenInput.required = into;
         if (!into)
-            input.value = '';
+            select.clearValue();
     }
 
     exportSchema(e) {
@@ -1521,18 +1602,13 @@ export class SettingsController extends BaseController{
     // TRANSFER EXPORT / IMPORT
     // --------------------------------------------------
     syncTransferImportMode() {
-        const mode = dom.value('#database_transfer_import_mode');
         const field = dom.qs('#database_transfer_import_target_field');
-        const input = dom.qs('#database_transfer_import_target');
-
-        if (!field || !input)
+        if (!field)
             return;
 
-        const into = mode === 'into';
+        const into = dom.value('#database_transfer_import_mode') === 'into';
         field.classList.toggle('d-none', !into);
-        input.required = into;
-        if (!into)
-            input.value = '';
+        this.syncDestinationSelection_(this.select_transfer_target, into);
     }
 
     exportTransfer(e) {
@@ -1575,6 +1651,13 @@ export class SettingsController extends BaseController{
         });
     }
 
+    // Readable label of a destination: the name and, in parentheses, the
+    // identifier the prompt asks for. A typed identifier has no name of its own.
+    destinationLabel_(identifier) {
+        const name = this.database_labels.get(identifier);
+        return name ? `${name} (${identifier})` : identifier;
+    }
+
     importTransfer(e) {
         e.preventDefault();
 
@@ -1596,8 +1679,15 @@ export class SettingsController extends BaseController{
         // sent to the server. A dry run never deletes anything and skips it.
         if (!dry_run && conflict === 'replace') {
             const t = (key, params) => window.structbxI18n ? window.structbxI18n.t(key, params) : key;
-            const expected = target || t('settings.transfer_import_replace_confirm_word');
-            const typed = window.prompt(t('settings.transfer_import_replace_confirm', { database: expected }));
+            // The prompt names the database the way the user picked it (the name
+            // and the identifier), while what has to be typed is always the
+            // identifier: a name is not unique and would not identify anything.
+            const label = mode === 'into' ? this.destinationLabel_(target) : '';
+            const expected = mode === 'into' ? target : t('settings.transfer_import_replace_confirm_word');
+            const message = mode === 'into'
+                ? t('settings.transfer_import_replace_confirm', { database: label, identifier: expected })
+                : t('settings.transfer_import_replace_confirm_full', { identifier: expected });
+            const typed = window.prompt(message);
             if (typed === null)
                 return;
             if (typed.trim() !== expected) {

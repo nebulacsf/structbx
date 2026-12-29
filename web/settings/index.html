@@ -31,6 +31,7 @@
         <link rel="stylesheet" href="/assets/css/notifications.css">
         <link rel="stylesheet" href="/assets/css/modal.css">
         <link rel="stylesheet" href="/assets/css/form-layout.css">
+        <link rel="stylesheet" href="/assets/css/custom-select.css">
         <!-- /CSS files -->
 
         <!-- JS Libraries -->
@@ -438,9 +439,8 @@
                                                                 </select>
                                                             </div>
                                                             <div class="app-field d-none" id="database_schema_import_target_field">
-                                                                <label class="app-field__label" for="database_schema_import_target" data-i18n="settings.schema_import_target">Destination database</label>
-                                                                <input class="form-control" id="database_schema_import_target" name="target-database" list="database_schema_import_target_list" autocomplete="off" placeholder="identifier">
-                                                                <datalist id="database_schema_import_target_list"></datalist>
+                                                                <label class="app-field__label" data-i18n="settings.schema_import_target">Destination database</label>
+                                                                <div id="database_schema_import_target"></div>
                                                                 <div class="form-text" data-i18n="settings.schema_import_target_hint">Pick a database of this instance or type a new identifier to create it. Only what is missing is added: existing tables, columns and views of the destination are left untouched.</div>
                                                             </div>
                                                             <div class="app-field app-field--full">
@@ -520,10 +520,9 @@
                                                                 </select>
                                                             </div>
                                                             <div class="app-field d-none" id="database_transfer_import_target_field">
-                                                                <label class="app-field__label" for="database_transfer_import_target" data-i18n="settings.schema_import_target">Destination database</label>
-                                                                <input class="form-control" id="database_transfer_import_target" name="target-database" list="database_transfer_import_target_list" autocomplete="off" placeholder="identifier">
-                                                                <datalist id="database_transfer_import_target_list"></datalist>
-                                                                <div class="form-text" data-i18n="settings.schema_import_target_hint">Pick a database of this instance or type a new identifier to create it. Only what is missing is added: existing tables, columns and views of the destination are left untouched.</div>
+                                                                <label class="app-field__label" data-i18n="settings.schema_import_target">Destination database</label>
+                                                                <div id="database_transfer_import_target"></div>
+                                                                <div class="form-text" data-i18n="settings.transfer_import_target_hint">Pick a database of this instance or type a new identifier to create it.</div>
                                                             </div>
                                                             <div class="app-field app-field--full">
                                                                 <label class="app-field__label" for="database_transfer_import_file" data-i18n="settings.transfer_import_file">Transfer file (.structbx)</label>

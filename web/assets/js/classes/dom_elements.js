@@ -607,6 +607,44 @@ export class CustomSelect
         return false;
     }
 
+    // Clears the current selection: the field goes back to the placeholder text
+    // and the hidden input empties so it is not submitted.
+    clearValue()
+    {
+        if (this.hiddenInput.value === '' && !dom.qs('.custom-select-item.selected', this.options))
+            return false;
+
+        this.hiddenInput.value = '';
+        this.selectedText.innerHTML = this.selectText;
+        this.display.removeAttribute('title');
+
+        for (const option of this.allItems_())
+        {
+            option.classList.remove('selected');
+            option.setAttribute('aria-selected', 'false');
+        }
+
+        dom.emit(this.container, 'customselect:change', ['', this.selectedText.innerHTML]);
+        return true;
+    }
+
+    // Removes every option and restores the empty state. The selection goes with
+    // the options it pointed to, so the field ends up cleared.
+    ClearOptions_()
+    {
+        this.clearValue();
+
+        for (const item of this.allItems_())
+            item.remove();
+
+        this.setActive_(null);
+
+        if (this.emptyState)
+            this.emptyState.classList.remove('d-none');
+
+        return this;
+    }
+
     // Restores a previous selection. When the option still exists it is
     // selected normally; when it disappeared from the linked table the stored
     // text is kept so the field is not left visually empty while the hidden
