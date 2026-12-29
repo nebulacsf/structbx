@@ -49,7 +49,8 @@ cmake -S "$(SOURCE_DIR)" -B "$(1)" -DCMAKE_BUILD_TYPE="$(2)" -DBUILD_STATIC="$(B
 endef
 
 .PHONY: help deps configure dev release run run-release run-db-init run-db-update clean \
-	clean-dev install doxygen web-deps docker-image docker-run changelog release-tag version
+	clean-dev install doxygen web-deps docker-image docker-run changelog release-tag version \
+	test test-i18n test-smoke test-schema
 
 help: ## Show this help
 	@echo "StructBX task runner"
@@ -72,6 +73,8 @@ help: ## Show this help
 	@echo "  VERSION        release version (X.Y.Z)           (-)"
 	@echo "  DRY_RUN        print the changelog without writing it (changelog)"
 	@echo "  ASSUME_YES     skip the release confirmation     (release-tag)"
+	@echo "  STRUCTBX_URL   instance the smoke run talks to   ($(STRUCTBX_URL))"
+	@echo "  STRUCTBX_USER  seed user for the harness         ($(STRUCTBX_USER))"
 
 # --- Dependencies ------------------------------------------------------------
 
@@ -142,6 +145,36 @@ run-db-init: ## Run the server with --db-init
 
 run-db-update: ## Run the server with --db-update
 	@"$(SERVER_BIN)" --config "$(CONFIG_FILE)" --db-update
+
+# --- Testing -----------------------------------------------------------------
+
+# `make test-smoke` boots its own disposable instance (its own port and its own
+# metadata database) and drops everything before returning. `make test-smoke-live`
+# runs the same lifecycle against a server the caller already started.
+# `test-i18n` and `test-schema` need neither a server nor a build of the client.
+STRUCTBX_URL       ?= https://localhost:3001
+STRUCTBX_USER      ?= admin@admin
+STRUCTBX_PASSWORD  ?= admin
+STRUCTBX_CONFIG    ?= $(CONFIG_FILE)
+STRUCTBX_TEST_PORT ?=
+
+test: test-i18n test-schema ## Static checks plus the schema patch verification
+	@echo "- Static checks passed. Run 'make test-smoke' for the end to end run."
+
+test-i18n: ## Cross-check error codes and endpoint titles against the i18n files
+	@STRUCTBX_URL="$(STRUCTBX_URL)" bash "$(SOURCE_DIR)/tests/i18n.sh"
+
+test-schema: ## Verify --db-update is idempotent and every patch is recorded
+	@STRUCTBX_CONFIG="$(STRUCTBX_CONFIG)" bash "$(SOURCE_DIR)/tests/schema.sh"
+
+test-smoke: ## Boot a disposable instance and run the end to end API lifecycle
+	@STRUCTBX_SERVER_BIN="$(SERVER_BIN)" STRUCTBX_CONFIG="$(STRUCTBX_CONFIG)" \
+		$(if $(STRUCTBX_TEST_PORT),STRUCTBX_TEST_PORT="$(STRUCTBX_TEST_PORT)") \
+		bash "$(SOURCE_DIR)/tests/smoke_instance.sh"
+
+test-smoke-live: ## End to end API run against the server already at STRUCTBX_URL
+	@STRUCTBX_URL="$(STRUCTBX_URL)" STRUCTBX_USER="$(STRUCTBX_USER)" \
+		STRUCTBX_PASSWORD="$(STRUCTBX_PASSWORD)" bash "$(SOURCE_DIR)/tests/smoke.sh"
 
 # --- Maintenance -------------------------------------------------------------
 

@@ -121,7 +121,7 @@ ENGINE = InnoDB;)",
   `id_column_display` VARCHAR(20) NULL DEFAULT NULL ,
   `id_view_default` VARCHAR(20) NULL DEFAULT NULL ,
    PRIMARY KEY (`id`),
-  CONSTRAINT `UQ_tables_identifier` UNIQUE (`identifier`)
+  CONSTRAINT `UQ_tables_identifier` UNIQUE (`identifier`),
   CONSTRAINT `UQ_tables_id_column_display` UNIQUE (`id_column_display`)
 )
 ENGINE = InnoDB;)",
