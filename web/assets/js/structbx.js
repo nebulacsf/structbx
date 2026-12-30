@@ -5,6 +5,7 @@
 import { I18n } from './i18n/i18n.js';
 import { on, whenReady, qs, qsa } from './core/dom.js';
 import { initShell } from './core/shell.js';
+import { Notification, consumeFlash } from './core/notification.js';
 
 const savedTheme = localStorage.getItem('structbx_theme');
 if (savedTheme)
@@ -81,6 +82,14 @@ whenReady(async () => {
     window.structbxI18n.translateDOM();
 
     initShell();
+
+    // Shows the result of an action that reloaded the page, such as a deleted
+    // table whose landing page is the start page (#189). It runs here, before
+    // the lazy controller, so the message appears once on the page the user
+    // lands on instead of staying alive until some other page consumes it.
+    const flash = consumeFlash();
+    if (flash && flash.message)
+        new Notification(flash.type || 'SUCCESS').Show_(flash.message);
 
     const pageName = document.body.dataset.page;
     const loader = PAGES[pageName];

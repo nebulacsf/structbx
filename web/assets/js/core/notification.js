@@ -436,6 +436,10 @@ export function clearNotifications(element = '#notifications')
 
 // Flash messages survive a full page navigation, so an action that reloads the
 // page can still report its result once the new document is ready (#189).
+// The canonical consumer is the bootstrap in structbx.js: it runs on every
+// page, so a pending flash is shown once on whatever page the user lands on.
+// Never move that call into a single page controller, or a flash stored before
+// navigating to another page stays alive until that controller runs.
 const FLASH_KEY = 'structbx_flash';
 
 export function setFlash(type, message)
