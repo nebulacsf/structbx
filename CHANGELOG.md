@@ -1,3 +1,29 @@
+# Changelog - StructBX v0.7.0
+
+## New Features & Enhancements (Added)
+
+* Export and import a database schema as a JSON document (#222).
+* Import a schema inside an existing database with identifier (#222).
+* Tabbed databases settings with cards (#222).
+* Transfer a whole database as a .structbx bundle (#222).
+* Add searchable select for import destinations (#222, #224).
+* Add verification harness and test targets (#225).
+* Add recoverable trash for schema and rows (#223).
+* Add trash listings for columns and views (#223).
+* Enforce unique names on schema objects (#223).
+
+---
+
+## Bug Fixes (Fixed)
+
+* Harden transfer import and split settings cards (#222).
+* Preserve temporal columns in transfers (#222).
+* Consume flash messages on every page (#223).
+* Order page boot and queue overlapping reads (#228).
+* Repaint open pages without reloading (#224).
+
+---
+
 # Changelog - StructBX v0.6.2
 
 ## New Features & Enhancements (Added)
