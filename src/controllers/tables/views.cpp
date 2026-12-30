@@ -108,15 +108,43 @@ Views::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(functi
     StructBX::Functions::Function::Ptr function = 
         std::make_shared<StructBX::Functions::Function>("/api/tables/views/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.tables.views.add");
     
-    // Action 1: Save the view
+    // Action 1: The visible name is unique among the live views of the table
+    auto action_name = function->AddAction_("verify_view_name_not_taken");
+    VerifyViewNameNotTaken(action_name);
+
+    // Action 2: Save the view
     auto action1 = function->AddAction_("insert_view");
     InsertView(action1);
 
-    // Action 2: Keep the default view of the table pointing to an existing view
+    // Action 3: Keep the default view of the table pointing to an existing view
     auto action2 = function->AddAction_("set_default_on_first_view");
     SetDefaultOnFirstView(action2);
 
     get_functions()->push_back(function);
+}
+
+void Views::Add::VerifyViewNameNotTaken(StructBX::Functions::Action::Ptr action)
+{
+    // The visible name is unique inside its table and only among the live
+    // views: a view waiting in the trash does not reserve the name.
+    action->set_final(false);
+    action->set_sql_code(
+        "SELECT identifier FROM views WHERE id_table = ? AND name = ? AND deleted_at IS NULL"
+    );
+    action->SetupCondition_("verify-view-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A view with this name already exists in this table.");
+            self.set_custom_error_code(ERR_VIEW_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true);
+    action->AddParameter_("name", "", true);
 }
 
 void Views::Add::SetDefaultOnFirstView(StructBX::Functions::Action::Ptr action)
@@ -183,9 +211,41 @@ Views::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionData(
     StructBX::Functions::Function::Ptr function = 
         std::make_shared<StructBX::Functions::Function>("/api/tables/views/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.views.modify");
     
+    // Action: The visible name is unique among the live views of the table
+    auto action_name = function->AddAction_("verify_view_new_name");
+    VerifyViewNewName(action_name);
+
     auto action1 = function->AddAction_("rename_view");
     RenameView(action1);
     get_functions()->push_back(function);
+}
+
+void Views::Modify::VerifyViewNewName(StructBX::Functions::Action::Ptr action)
+{
+    // The table of the view is resolved through the view being renamed, so the
+    // endpoint keeps its two parameters and the check stays in the same table.
+    action->set_final(false);
+    action->set_sql_code(
+        "SELECT o.identifier " \
+        "FROM views v " \
+        "JOIN views o ON o.id_table = v.id_table AND o.name = ? " \
+            "AND o.deleted_at IS NULL AND o.identifier != v.identifier " \
+        "WHERE v.identifier = ?"
+    );
+    action->SetupCondition_("verify-view-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A view with this name already exists in this table.");
+            self.set_custom_error_code(ERR_VIEW_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("name", "", true);
+    action->AddParameter_("identifier", "", true);
 }
 
 void Views::Modify::RenameView(StructBX::Functions::Action::Ptr action)
@@ -473,14 +533,27 @@ Views::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionDat
     auto action1 = function->AddAction_("verify_deleted_view_exists");
     VerifyDeletedViewExists(action1);
 
+    // The name of a view is free again while it waits in the trash, so another
+    // view of the table can take it. That is checked apart from the existence
+    // one: the two failures need their own message.
+    auto action_name = function->AddAction_("verify_view_name_available");
+    VerifyViewNameAvailable(action_name);
+
     auto action2 = function->AddAction_("restore_view_metadata");
     RestoreView(action2);
 
-    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([action1, action_name, action2](StructBX::Functions::Function& self)
     {
         if(!action1->Work_())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        self.IdentifyParameters_(action_name);
+        if(!action_name->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_name->get_custom_error(), action_name->get_custom_error_code());
             return;
         }
 
@@ -540,6 +613,35 @@ void Views::Restore::VerifyDeletedViewExists(StructBX::Functions::Action::Ptr ac
         }
         return true;
     });
+}
+
+void Views::Restore::VerifyViewNameAvailable(StructBX::Functions::Action::Ptr action)
+{
+    // The name is looked up among the live views of the same table, exactly like
+    // the add and the modify do, so the three agree on what a taken name is.
+    action->set_sql_code(
+        "SELECT o.identifier " \
+        "FROM views v " \
+        "JOIN tables f ON f.identifier = v.id_table " \
+        "JOIN views o ON o.id_table = v.id_table AND o.name = v.name " \
+            "AND o.deleted_at IS NULL AND o.identifier != v.identifier " \
+        "WHERE v.identifier = ? AND f.identifier = ? AND v.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-view-name-available", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A view with this name already exists in this table.");
+            self.set_custom_error_code(ERR_VIEW_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true);
+    action->AddParameter_("table-identifier", "", true);
 }
 
 void Views::Restore::RestoreView(StructBX::Functions::Action::Ptr action)

@@ -99,10 +99,36 @@ RowPolicy::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(fu
     StructBX::Functions::Function::Ptr function = 
         std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/add", HTTP::EnumMethods::kHTTP_POST, "endpoint.tables.row-policy.add");
 
-    auto action1 = function->AddAction_("insert_row_policy");
-    InsertPolicy(action1);
+    auto action1 = function->AddAction_("verify_policy_name_not_taken");
+    VerifyPolicyNameNotTaken(action1);
+
+    auto action2 = function->AddAction_("insert_row_policy");
+    InsertPolicy(action2);
 
     get_functions()->push_back(function);
+}
+
+void RowPolicy::Add::VerifyPolicyNameNotTaken(StructBX::Functions::Action::Ptr action)
+{
+    // Row policies have no logical delete, so every row of the table counts.
+    action->set_final(false);
+    action->set_sql_code(
+        "SELECT identifier FROM tables_row_policies WHERE id_table = ? AND policy_name = ?"
+    );
+    action->SetupCondition_("verify-policy-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A row policy with this name already exists in this table.");
+            self.set_custom_error_code(ERR_ROW_POLICY_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true);
+    action->AddParameter_("policy_name", "", true);
 }
 
 void RowPolicy::Add::InsertPolicy(StructBX::Functions::Action::Ptr action)
@@ -192,6 +218,9 @@ RowPolicy::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionD
     StructBX::Functions::Function::Ptr function = 
         std::make_shared<StructBX::Functions::Function>("/api/tables/row-policy/modify", HTTP::EnumMethods::kHTTP_PUT, "endpoint.tables.row-policy.modify");
 
+    auto action_name = function->AddAction_("verify_policy_new_name");
+    VerifyPolicyNewName(action_name);
+
     auto action1 = function->AddAction_("update_row_policy");
     action1->set_sql_code(
         "UPDATE tables_row_policies "
@@ -203,6 +232,34 @@ RowPolicy::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionD
     UpdatePolicy(action1);
 
     get_functions()->push_back(function);
+}
+
+void RowPolicy::Modify::VerifyPolicyNewName(StructBX::Functions::Action::Ptr action)
+{
+    // The table of the policy is resolved through the policy being modified, so
+    // the endpoint keeps its parameters and the check stays inside the table.
+    action->set_final(false);
+    action->set_sql_code(
+        "SELECT o.identifier " \
+        "FROM tables_row_policies p " \
+        "JOIN tables_row_policies o ON o.id_table = p.id_table AND o.policy_name = ? " \
+            "AND o.identifier != p.identifier " \
+        "WHERE p.identifier = ?"
+    );
+    action->SetupCondition_("verify-policy-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A row policy with this name already exists in this table.");
+            self.set_custom_error_code(ERR_ROW_POLICY_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("policy_name", "", true);
+    action->AddParameter_("identifier", "", true);
 }
 
 void RowPolicy::Modify::UpdatePolicy(StructBX::Functions::Action::Ptr action)

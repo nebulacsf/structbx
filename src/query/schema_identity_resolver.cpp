@@ -200,7 +200,9 @@ std::string SchemaIdentityResolver::Resolve_(
 
     // 1. The object is already in the destination under the identifier of the file.
     // The identifier of a table and of a column is also its physical name, so this
-    // is the same object even when its visible name was edited.
+    // is the same object even when its visible name was edited. Only a live object
+    // counts: a row in the trash is invisible to the user, so an import does not
+    // report it as already present and leaves it untouched.
     if(IsValidIdentifier_(source_identifier, kMaxIdentifierLength) && !scope_value.empty())
     {
         std::vector<TextParam> parameters = { Text_(source_identifier), Text_(scope_value) };
@@ -208,7 +210,7 @@ std::string SchemaIdentityResolver::Resolve_(
         if(SelectScalar_(
             session,
             "SELECT `identifier` FROM `" + entity_table + "` WHERE `identifier` = ? AND `" + scope_column + "` = ? "
-            "ORDER BY `id` ASC",
+            "AND `deleted_at` IS NULL ORDER BY `id` ASC",
             parameters,
             existing))
         {
@@ -222,7 +224,10 @@ std::string SchemaIdentityResolver::Resolve_(
 
     // 2. Recognition by the visible name inside the destination: the first import
     // may have had to rename the object, and a second import of the same file must
-    // still see it as already present.
+    // still see it as already present. Only the live objects count, because a
+    // deleted one does not reserve its name: importing a table, column or view
+    // whose homonym is in the trash creates the missing one instead of reporting
+    // an object the user cannot see as already present.
     if(!name.empty() && !scope_value.empty())
     {
         std::vector<TextParam> parameters = { Text_(name), Text_(scope_value) };
@@ -230,7 +235,7 @@ std::string SchemaIdentityResolver::Resolve_(
         if(SelectScalar_(
             session,
             "SELECT `identifier` FROM `" + entity_table + "` WHERE `name` = ? AND `" + scope_column + "` = ? "
-            "ORDER BY `id` ASC",
+            "AND `deleted_at` IS NULL ORDER BY `id` ASC",
             parameters,
             existing))
         {

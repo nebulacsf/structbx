@@ -231,6 +231,10 @@ Databases::Add::Add(Tools::FunctionData& function_data) :
     auto action1 = function->AddAction_("verify_identifier_uniqueness");
     VerifyIdentifierUniqueness(action1);
 
+    // Action: The visible name is unique among the live databases of the instance
+    auto action_name = function->AddAction_("verify_database_name_not_taken");
+    VerifyDatabaseNameNotTaken(action_name);
+
     // Action2: Add database
     auto action2 = function->AddAction_("insert_database");
     InsertDatabase(action2);
@@ -243,7 +247,7 @@ Databases::Add::Add(Tools::FunctionData& function_data) :
     auto action4 = function->AddAction_("create_mysql_database");
 
     // Setup Custom Process
-    function->SetupCustomProcess_([delete_database, action1, action2, action3, action4](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([delete_database, action1, action_name, action2, action3, action4](StructBX::Functions::Function& self)
     {
         Tools::RandomGenerator rg;
         auto database_identifier = rg.GenerateAlphanumericID_(20);
@@ -253,6 +257,13 @@ Databases::Add::Add(Tools::FunctionData& function_data) :
         if(!action1->Work_())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+        // Action: The name must be free among the live databases
+        self.IdentifyParameters_(action_name);
+        if(!action_name->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_name->get_custom_error(), action_name->get_custom_error_code());
             return;
         }
         // Action2: Add database
@@ -336,6 +347,39 @@ void Databases::Add::VerifyIdentifierUniqueness(StructBX::Functions::Action::Ptr
     });
 
     action->AddParameter_("identifier", "", false);
+}
+
+void Databases::Add::VerifyDatabaseNameNotTaken(StructBX::Functions::Action::Ptr action)
+{
+    // The visible name is unique across the whole instance and only among the
+    // live databases: a database in the trash does not reserve its name, so
+    // another one can take it while it waits to be restored or purged.
+    action->set_final(false);
+    action->set_sql_code(
+        "SELECT identifier FROM `databases` WHERE name = ? AND deleted_at IS NULL"
+    );
+    action->SetupCondition_("verify-database-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A database with this name already exists.");
+            self.set_custom_error_code(ERR_DB_DUP_NAME);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("name", "", true)
+    ->SetupCondition_("condition-name", Query::ConditionType::kError, [](Query::Parameter::Ptr param)
+    {
+        if(param->get_value()->ToString_() == "")
+        {
+            param->set_error("The database name cannot be empty.");
+            return false;
+        }
+        return true;
+    });
 }
 
 void Databases::Add::InsertDatabase(StructBX::Functions::Action::Ptr action)
@@ -488,7 +532,7 @@ void Databases::Modify::VerifyUserDatabaseMembership(StructBX::Functions::Action
 void Databases::Modify::VerifyDatabaseNewName(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT id FROM `databases` WHERE name = ? AND identifier != ?");
+    action->set_sql_code("SELECT id FROM `databases` WHERE name = ? AND identifier != ? AND deleted_at IS NULL");
     action->SetupCondition_("verify-database-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() > 0)
@@ -733,11 +777,18 @@ Databases::Restore::Restore(Tools::FunctionData& function_data) :
     auto action1 = function->AddAction_("verify_deleted_database_ownership");
     VerifyDeletedDatabaseOwnership(action1);
 
+    // Action: The name of the database is free again while it waits in the
+    // trash, so another database can take it. The two failures need their own
+    // message: one says the database is not in the trash, the other that the
+    // name is taken.
+    auto action_name = function->AddAction_("verify_database_name_available");
+    VerifyDatabaseNameAvailable(action_name);
+
     // Action 2: Clear the deletion mark
     auto action2 = function->AddAction_("restore_database");
     RestoreDatabase(action2);
 
-    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([action1, action_name, action2](StructBX::Functions::Function& self)
     {
         if(!action1->Work_())
         {
@@ -745,11 +796,23 @@ Databases::Restore::Restore(Tools::FunctionData& function_data) :
             return;
         }
 
+        const std::string identifier =
+            action1->get_results()->begin()->get()->ExtractField_("identifier")->ToString_();
+
+        action_name->SetValueToParamater_(
+            StructBX::Tools::DValue::Ptr(new StructBX::Tools::DValue(identifier)),
+            "identifier"
+        );
+        if(!action_name->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_name->get_custom_error(), action_name->get_custom_error_code());
+            return;
+        }
+
         // The membership is shared, so every other user of the database sees it
         // again: the update keys on the identifier, not on the current user.
         action2->SetValueToParamater_(
-            StructBX::Tools::DValue::Ptr(
-                new StructBX::Tools::DValue(action1->get_results()->begin()->get()->ExtractField_("identifier")->ToString_())),
+            StructBX::Tools::DValue::Ptr(new StructBX::Tools::DValue(identifier)),
             "identifier"
         );
         if(!action2->Work_())
@@ -798,6 +861,32 @@ void Databases::Restore::VerifyDeletedDatabaseOwnership(StructBX::Functions::Act
         }
         return true;
     });
+}
+
+void Databases::Restore::VerifyDatabaseNameAvailable(StructBX::Functions::Action::Ptr action)
+{
+    // The name is looked up among the live databases of the instance, exactly
+    // like the add and the modify do, so the three agree on what a taken name is.
+    action->set_sql_code(
+        "SELECT o.identifier " \
+        "FROM `databases` s " \
+        "JOIN `databases` o ON o.name = s.name AND o.deleted_at IS NULL AND o.identifier != s.identifier " \
+        "WHERE s.identifier = ? AND s.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-database-name-available", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("Another database already uses that name.");
+            self.set_custom_error_code(ERR_DB_DUP_NAME);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true);
 }
 
 void Databases::Restore::RestoreDatabase(StructBX::Functions::Action::Ptr action)

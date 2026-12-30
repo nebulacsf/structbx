@@ -90,8 +90,8 @@
 #define ERR_TBL_DELETE_FAIL ERR_CODE("tables.cpp", "deleteTable", "execute_delete", "delete_failed")
 #define ERR_TBL_DUPLICATE_FAIL ERR_CODE("tables.cpp", "duplicateTable", "execute_duplicate", "duplicate_failed")
 #define ERR_TBL_DUPLICATE_NAME_TAKEN ERR_CODE("tables.cpp", "duplicateTable", "validate_uniqueness", "name_taken")
+#define ERR_TBL_NAME_TAKEN ERR_CODE("tables.cpp", "validateTableName", "validate_uniqueness", "name_taken")
 #define ERR_TBL_RESTORE_FAIL ERR_CODE("tables.cpp", "restoreTable", "validate_existence", "not_in_trash")
-#define ERR_TBL_RESTORE_NAME_TAKEN ERR_CODE("tables.cpp", "restoreTable", "validate_name", "name_taken")
 #define ERR_TBL_PURGE_FAIL ERR_CODE("tables.cpp", "purgeTable", "execute_purge", "purge_failed")
 
 // Data controller
@@ -142,6 +142,7 @@
 #define ERR_COL_CREATE_RECORDS_FAIL ERR_CODE("columns.cpp", "modifyColumn", "execute_type_change", "create_records_failed")
 #define ERR_COL_DATE_FORMAT_INVALID ERR_CODE("columns.cpp", "modifyColumn", "validate_type_change", "date_format_invalid")
 #define ERR_COL_DELETE_FAIL ERR_CODE("columns.cpp", "deleteColumn", "execute_delete", "delete_failed")
+#define ERR_COL_NAME_TAKEN ERR_CODE("columns.cpp", "validateColumnName", "validate_uniqueness", "name_taken")
 #define ERR_COL_RESTORE_FAIL ERR_CODE("columns.cpp", "restoreColumn", "validate_existence", "not_in_trash")
 #define ERR_COL_PURGE_FAIL ERR_CODE("columns.cpp", "purgeColumn", "execute_purge", "purge_failed")
 
@@ -152,6 +153,7 @@
 #define ERR_VIEW_LAST_DELETE ERR_CODE("views.cpp", "deleteView", "validate_last", "cannot_delete_last")
 #define ERR_VIEW_DEFAULT_NOT_FOUND ERR_CODE("views.cpp", "setDefaultView", "validate_existence", "not_in_table")
 #define ERR_VIEW_DEFAULT_TABLE_EMPTY ERR_CODE("views.cpp", "setDefaultView", "validate_input", "table_id_empty")
+#define ERR_VIEW_NAME_TAKEN ERR_CODE("views.cpp", "validateViewName", "validate_uniqueness", "name_taken")
 #define ERR_VIEW_RESTORE_FAIL ERR_CODE("views.cpp", "restoreView", "validate_existence", "not_in_trash")
 #define ERR_VIEW_PURGE_FAIL ERR_CODE("views.cpp", "purgeView", "execute_purge", "purge_failed")
 
@@ -225,6 +227,7 @@
 #define ERR_ROW_POLICY_TARGET_INVALID ERR_CODE("row_policy.cpp", "validatePolicy", "validate_input", "target_type_invalid")
 #define ERR_ROW_POLICY_ACTION_INVALID ERR_CODE("row_policy.cpp", "validatePolicy", "validate_input", "action_type_invalid")
 #define ERR_ROW_POLICY_NOT_FOUND ERR_CODE("row_policy.cpp", "modifyPolicy", "validate_existence", "not_found")
+#define ERR_ROW_POLICY_NAME_TAKEN ERR_CODE("row_policy.cpp", "validatePolicyName", "validate_uniqueness", "name_taken")
 #define ERR_ROW_POLICY_CREATE_FAIL ERR_CODE("row_policy.cpp", "addPolicy", "execute_create", "create_failed")
 #define ERR_ROW_POLICY_UPDATE_FAIL ERR_CODE("row_policy.cpp", "modifyPolicy", "execute_update", "update_failed")
 #define ERR_ROW_POLICY_DELETE_FAIL ERR_CODE("row_policy.cpp", "deletePolicy", "execute_delete", "delete_failed")

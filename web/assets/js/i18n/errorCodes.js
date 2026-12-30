@@ -333,6 +333,10 @@ export const errorCodes = {
         en: "The column could not be deleted.",
         es: "No se pudo eliminar la columna."
     },
+    "columns.cpp:validateColumnName:validate_uniqueness:name_taken": {
+        en: "A column with this name already exists in this table.",
+        es: "Ya existe una columna con este nombre en esta tabla."
+    },
     "columns.cpp:restoreColumn:validate_existence:not_in_trash": {
         en: "The requested column cannot be restored from the trash.",
         es: "La columna solicitada no se puede restaurar desde la papelera."
@@ -354,6 +358,10 @@ export const errorCodes = {
     "views.cpp:setDefaultView:validate_input:table_id_empty": {
         en: "The table identifier cannot be empty.",
         es: "El identificador de la tabla no puede estar vacío."
+    },
+    "views.cpp:validateViewName:validate_uniqueness:name_taken": {
+        en: "A view with this name already exists in this table.",
+        es: "Ya existe una vista con este nombre en esta tabla."
     },
     "views.cpp:restoreView:validate_existence:not_in_trash": {
         en: "The requested view cannot be restored from the trash.",
@@ -393,13 +401,13 @@ export const errorCodes = {
         en: "A table with this name already exists in this database.",
         es: "Ya existe una tabla con este nombre en esta base de datos."
     },
+    "tables.cpp:validateTableName:validate_uniqueness:name_taken": {
+        en: "A table with this name already exists in this database.",
+        es: "Ya existe una tabla con este nombre en esta base de datos."
+    },
     "tables.cpp:restoreTable:validate_existence:not_in_trash": {
         en: "The requested table cannot be restored from the trash.",
         es: "La tabla solicitada no se puede restaurar desde la papelera."
-    },
-    "tables.cpp:restoreTable:validate_name:name_taken": {
-        en: "Another table of this database already uses that name. Rename it before restoring this one.",
-        es: "Otra tabla de esta base de datos ya usa ese nombre. Cámbiale el nombre antes de restaurar esta."
     },
     "tables.cpp:purgeTable:execute_purge:purge_failed": {
         en: "The table could not be purged.",
@@ -588,6 +596,10 @@ export const errorCodes = {
     "row_policy.cpp:modifyPolicy:validate_existence:not_found": {
         en: "The row policy was not found.",
         es: "La política de fila no fue encontrada."
+    },
+    "row_policy.cpp:validatePolicyName:validate_uniqueness:name_taken": {
+        en: "A row policy with this name already exists in this table.",
+        es: "Ya existe una política de fila con este nombre en esta tabla."
     },
     "row_policy.cpp:addPolicy:execute_create:create_failed": {
         en: "Failed to create the row policy.",

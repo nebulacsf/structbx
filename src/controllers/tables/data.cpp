@@ -1609,7 +1609,7 @@ void Tables::Data::ReadFile::VerifyTableForFileRead(StructBX::Functions::Action:
     action->set_sql_code(
         "SELECT f.identifier " \
         "FROM tables f " \
-        "WHERE f.identifier = ? AND f.id_database = (SELECT id FROM `databases` WHERE identifier = ?)"
+        "WHERE f.identifier = ? AND f.id_database = ?"
     );
     action->set_final(false);
     action->AddParameter_("table-identifier", "", true)

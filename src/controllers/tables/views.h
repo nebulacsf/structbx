@@ -40,6 +40,7 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
         {
             Add(Tools::FunctionData& function_data);
 
+            void VerifyViewNameNotTaken(StructBX::Functions::Action::Ptr action);
             void InsertView(StructBX::Functions::Action::Ptr action);
             void SetDefaultOnFirstView(StructBX::Functions::Action::Ptr action);
         };
@@ -47,6 +48,7 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
         {
             Modify(Tools::FunctionData& function_data);
 
+            void VerifyViewNewName(StructBX::Functions::Action::Ptr action);
             void RenameView(StructBX::Functions::Action::Ptr action);
         };
         struct ModifyDefault : public Tools::FunctionData
@@ -69,6 +71,7 @@ class StructBX::Controllers::Tables::Views : public Tools::FunctionData
             Restore(Tools::FunctionData& function_data);
 
             void VerifyDeletedViewExists(StructBX::Functions::Action::Ptr action);
+            void VerifyViewNameAvailable(StructBX::Functions::Action::Ptr action);
             void RestoreView(StructBX::Functions::Action::Ptr action);
         };
         struct Purge : public Tools::FunctionData

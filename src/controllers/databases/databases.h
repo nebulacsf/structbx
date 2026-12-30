@@ -56,6 +56,7 @@ class StructBX::Controllers::Databases::Databases : public Tools::FunctionData
             Add(Tools::FunctionData& function_data);
 
             void VerifyIdentifierUniqueness(StructBX::Functions::Action::Ptr action);
+            void VerifyDatabaseNameNotTaken(StructBX::Functions::Action::Ptr action);
             void InsertDatabase(StructBX::Functions::Action::Ptr action);
             void InsertDatabaseUser(StructBX::Functions::Action::Ptr action);
         };
@@ -81,6 +82,7 @@ class StructBX::Controllers::Databases::Databases : public Tools::FunctionData
             Restore(Tools::FunctionData& function_data);
 
             void VerifyDeletedDatabaseOwnership(StructBX::Functions::Action::Ptr action);
+            void VerifyDatabaseNameAvailable(StructBX::Functions::Action::Ptr action);
             void RestoreDatabase(StructBX::Functions::Action::Ptr action);
         };
         struct Purge : public Tools::FunctionData

@@ -361,13 +361,13 @@ Tables::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(funct
 void Tables::Add::VerifyTableNameNotTaken(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND id_database = (SELECT id FROM `databases` WHERE identifier = ?) AND deleted_at IS NULL");
+    action->set_sql_code("SELECT identifier FROM tables WHERE name = ? AND id_database = ? AND deleted_at IS NULL");
     action->SetupCondition_("verify-table-existence", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() > 0)
         {
             self.set_custom_error("A table with this name already exists in this database.");
-            self.set_custom_error_code(ERR_TBL_CREATE_FAIL);
+            self.set_custom_error_code(ERR_TBL_NAME_TAKEN);
             return false;
         }
 
@@ -529,13 +529,13 @@ void Tables::Modify::VerifyTableExists(StructBX::Functions::Action::Ptr action)
 void Tables::Modify::VerifyTableNewName(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND identifier != ? AND id_database = ? AND deleted_at IS NULL");
+    action->set_sql_code("SELECT identifier FROM tables WHERE name = ? AND identifier != ? AND id_database = ? AND deleted_at IS NULL");
     action->SetupCondition_("verify-table-existence", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() > 0)
         {
             self.set_custom_error("A table with this name already exists in this database.");
-            self.set_custom_error_code(ERR_TBL_UPDATE_FAIL);
+            self.set_custom_error_code(ERR_TBL_NAME_TAKEN);
             return false;
         }
 
@@ -837,7 +837,7 @@ void Tables::Restore::VerifyTableNameAvailable(StructBX::Functions::Action::Ptr 
         if(self.get_results()->size() > 0)
         {
             self.set_custom_error("Another table of this database already uses that name.");
-            self.set_custom_error_code(ERR_TBL_RESTORE_NAME_TAKEN);
+            self.set_custom_error_code(ERR_TBL_NAME_TAKEN);
             return false;
         }
 
@@ -1674,13 +1674,13 @@ void Tables::Duplicate::VerifySourceTable(StructBX::Functions::Action::Ptr actio
 void Tables::Duplicate::VerifyNewNameNotTaken(StructBX::Functions::Action::Ptr action)
 {
     action->set_final(false);
-    action->set_sql_code("SELECT id FROM tables WHERE name = ? AND id_database = (SELECT id FROM `databases` WHERE identifier = ?) AND deleted_at IS NULL");
+    action->set_sql_code("SELECT identifier FROM tables WHERE name = ? AND id_database = ? AND deleted_at IS NULL");
     action->SetupCondition_("verify-new-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
     {
         if(self.get_results()->size() > 0)
         {
             self.set_custom_error("A table with this name already exists in this database.");
-            self.set_custom_error_code(ERR_TBL_DUPLICATE_NAME_TAKEN);
+            self.set_custom_error_code(ERR_TBL_NAME_TAKEN);
             return false;
         }
 

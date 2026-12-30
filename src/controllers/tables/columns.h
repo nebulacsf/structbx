@@ -73,6 +73,7 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
             Add(Tools::FunctionData& function_data);
 
             void VerifyTableExistsForColumn(StructBX::Functions::Action::Ptr action);
+            void VerifyColumnNameNotTaken(StructBX::Functions::Action::Ptr action);
             void InsertColumnMetadata(StructBX::Functions::Action::Ptr action);
         };
         struct Modify : public Tools::FunctionData
@@ -80,6 +81,7 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
             Modify(Tools::FunctionData& function_data);
 
             void GetColumnCurrentInfo(StructBX::Functions::Action::Ptr action);
+            void VerifyColumnNewName(StructBX::Functions::Action::Ptr action);
             void UpdateColumnMetadata(StructBX::Functions::Action::Ptr action);
         };
         struct ModifyPosition : public Tools::FunctionData
@@ -110,6 +112,7 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
             Restore(Tools::FunctionData& function_data);
 
             void VerifyDeletedColumnExists(StructBX::Functions::Action::Ptr action);
+            void VerifyColumnNameAvailable(StructBX::Functions::Action::Ptr action);
             void RestoreColumn(StructBX::Functions::Action::Ptr action);
         };
         struct Purge : public Tools::FunctionData

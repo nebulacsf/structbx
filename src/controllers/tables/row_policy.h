@@ -41,12 +41,14 @@ class StructBX::Controllers::Tables::RowPolicy : public Tools::FunctionData
         {
             Add(Tools::FunctionData& function_data);
 
+            void VerifyPolicyNameNotTaken(StructBX::Functions::Action::Ptr action);
             void InsertPolicy(StructBX::Functions::Action::Ptr action);
         };
         struct Modify : public Tools::FunctionData
         {
             Modify(Tools::FunctionData& function_data);
 
+            void VerifyPolicyNewName(StructBX::Functions::Action::Ptr action);
             void UpdatePolicy(StructBX::Functions::Action::Ptr action);
         };
         struct Delete : public Tools::FunctionData

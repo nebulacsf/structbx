@@ -723,6 +723,10 @@ Columns::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
     auto action1 = function->AddAction_("verify_table_exists_for_column");
     VerifyTableExistsForColumn(action1);
 
+    // Action: The visible name is unique among the live columns of the table
+    auto action_name = function->AddAction_("verify_column_name_not_taken");
+    VerifyColumnNameNotTaken(action_name);
+
     // Action 3: Save the column
     auto action2 = function->AddAction_("insert_column_metadata");
     InsertColumnMetadata(action2);
@@ -732,7 +736,7 @@ Columns::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
 
     // Setup Custom Process
     auto database_id = get_database_id();
-    function->SetupCustomProcess_([database_id, action1, action2, action4](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([database_id, action1, action_name, action2, action4](StructBX::Functions::Function& self)
     {
         // If error, delete the column from the table
         auto delete_column_table = [](std::string column_id)
@@ -753,6 +757,15 @@ Columns::Add::Add(Tools::FunctionData& function_data) : Tools::FunctionData(func
 
         // Setup column variables. The column is validated before anything is
         // written, so an invalid definition never leaves a half created column.
+        // The visible name is checked first, against the live columns of the
+        // table: a homonym would make the two columns indistinguishable.
+        self.IdentifyParameters_(action_name);
+        if(!action_name->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_name->get_custom_error(), action_name->get_custom_error_code());
+            return;
+        }
+
         auto column_setup = ColumnSetup();
         auto variables = ColumnVariables();
         if(!column_setup.Setup(self, variables))
@@ -843,6 +856,30 @@ void Columns::Add::VerifyTableExistsForColumn(StructBX::Functions::Action::Ptr a
         }
         return true;
     });
+}
+
+void Columns::Add::VerifyColumnNameNotTaken(StructBX::Functions::Action::Ptr action)
+{
+    // The visible name is unique inside its table and only among the live
+    // columns: a column waiting in the trash does not reserve the name.
+    action->set_final(false);
+    action->set_sql_code(
+        "SELECT identifier FROM tables_columns WHERE id_table = ? AND name = ? AND deleted_at IS NULL"
+    );
+    action->SetupCondition_("verify-column-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A column with this name already exists in this table.");
+            self.set_custom_error_code(ERR_COL_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true);
+    action->AddParameter_("name", "", true);
 }
 
 void Columns::Add::InsertColumnMetadata(StructBX::Functions::Action::Ptr action)
@@ -943,18 +980,30 @@ Columns::Modify::Modify(Tools::FunctionData& function_data) : Tools::FunctionDat
     auto action1 = function->AddAction_("get_column_current_info");
     GetColumnCurrentInfo(action1);
 
+    // Action: The visible name is unique among the live columns of the table
+    auto action_name = function->AddAction_("verify_column_new_name");
+    VerifyColumnNewName(action_name);
+
     // Action 2: Update the column
     auto action2 = function->AddAction_("update_column_metadata");
     UpdateColumnMetadata(action2);
 
     // Setup Custom Process
     auto database_id = get_database_id();
-    function->SetupCustomProcess_([database_id, action1, action2](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([database_id, action1, action_name, action2](StructBX::Functions::Function& self)
     {
         // Execute actions
         if(!action1->Work_() || action1->get_results()->begin() == action1->get_results()->end())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        // The visible name must be free among the live columns of the table
+        self.IdentifyParameters_(action_name);
+        if(!action_name->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_name->get_custom_error(), action_name->get_custom_error_code());
             return;
         }
 
@@ -1669,6 +1718,32 @@ void Columns::Modify::GetColumnCurrentInfo(StructBX::Functions::Action::Ptr acti
     });
 }
 
+void Columns::Modify::VerifyColumnNewName(StructBX::Functions::Action::Ptr action)
+{
+    // Same rule as the add: the name is unique among the live columns of the
+    // table, and the column being modified does not collide with itself.
+    action->set_final(false);
+    action->set_sql_code(
+        "SELECT identifier FROM tables_columns " \
+        "WHERE id_table = ? AND name = ? AND identifier != ? AND deleted_at IS NULL"
+    );
+    action->SetupCondition_("verify-column-name", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A column with this name already exists in this table.");
+            self.set_custom_error_code(ERR_COL_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("table-identifier", "", true);
+    action->AddParameter_("name", "", true);
+    action->AddParameter_("identifier", "", true);
+}
+
 void Columns::Modify::UpdateColumnMetadata(StructBX::Functions::Action::Ptr action)
 {
     action->set_sql_code(
@@ -2235,14 +2310,27 @@ Columns::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionD
     auto action1 = function->AddAction_("verify_deleted_column_exists");
     VerifyDeletedColumnExists(action1);
 
+    // The name of a column is free again while it waits in the trash, so another
+    // column of the table can take it. That is checked apart from the existence
+    // one: the two failures need their own message.
+    auto action_name = function->AddAction_("verify_column_name_available");
+    VerifyColumnNameAvailable(action_name);
+
     auto action2 = function->AddAction_("restore_column_metadata");
     RestoreColumn(action2);
 
-    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([action1, action_name, action2](StructBX::Functions::Function& self)
     {
         if(!action1->Work_())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        self.IdentifyParameters_(action_name);
+        if(!action_name->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_name->get_custom_error(), action_name->get_custom_error_code());
             return;
         }
 
@@ -2262,14 +2350,12 @@ Columns::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionD
 void Columns::Restore::VerifyDeletedColumnExists(StructBX::Functions::Action::Ptr action)
 {
     // The physical column is still in the table while it is in the trash, so a
-    // restore only has to clear the mark. The name must be free among the live
-    // columns of the table, because a deleted column released it.
+    // restore only has to clear the mark. Any other identifier is rejected here,
+    // before the name check runs.
     action->set_sql_code(
         "SELECT c.identifier AS column_identifier " \
         "FROM tables_columns c " \
-        "WHERE c.identifier = ? AND c.id_table = ? AND c.deleted_at IS NOT NULL " \
-            "AND NOT EXISTS (SELECT 1 FROM tables_columns o WHERE o.id_table = c.id_table " \
-                "AND o.deleted_at IS NULL AND o.name = c.name)"
+        "WHERE c.identifier = ? AND c.id_table = ? AND c.deleted_at IS NOT NULL"
     );
     action->set_final(false);
     action->SetupCondition_("verify-deleted-column", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
@@ -2305,6 +2391,34 @@ void Columns::Restore::VerifyDeletedColumnExists(StructBX::Functions::Action::Pt
         }
         return true;
     });
+}
+
+void Columns::Restore::VerifyColumnNameAvailable(StructBX::Functions::Action::Ptr action)
+{
+    // The name is looked up among the live columns of the same table, exactly
+    // like the add and the modify do, so the three agree on what a taken name is.
+    action->set_sql_code(
+        "SELECT o.identifier " \
+        "FROM tables_columns c " \
+        "JOIN tables_columns o ON o.id_table = c.id_table AND o.name = c.name " \
+            "AND o.deleted_at IS NULL AND o.identifier != c.identifier " \
+        "WHERE c.identifier = ? AND c.id_table = ? AND c.deleted_at IS NOT NULL"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-column-name-available", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("A column with this name already exists in this table.");
+            self.set_custom_error_code(ERR_COL_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true);
+    action->AddParameter_("table-identifier", "", true);
 }
 
 void Columns::Restore::RestoreColumn(StructBX::Functions::Action::Ptr action)
