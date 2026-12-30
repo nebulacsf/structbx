@@ -14,6 +14,7 @@ Views::Views(Tools::FunctionData& function_data) :
     ,struct_delete_(function_data)
     ,struct_restore_(function_data)
     ,struct_purge_(function_data)
+    ,struct_trash_(function_data)
 {
     
 }
@@ -640,4 +641,57 @@ void Views::Purge::VerifyDeletedViewForPurge(StructBX::Functions::Action::Ptr ac
         }
         return true;
     });
+}
+
+Views::Trash::Trash(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function GET /api/tables/views/trash/read
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/views/trash/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.views.trash.read");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action = function->AddAction_("read_trash_views");
+    ReadTrashViews(action);
+
+    function->SetupCustomProcess_([action](StructBX::Functions::Function& self)
+    {
+        if(!action->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed views.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        auto json_results = action->CreateJSONResult_();
+        if(json_results.isNull())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed views.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_results);
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Views::Trash::ReadTrashViews(StructBX::Functions::Action::Ptr action)
+{
+    // Same shape as the trash of columns: the whole database is listed, so the
+    // views of a deleted table are visible next to that table, and the optional
+    // table-identifier narrows the result to a single table.
+    action->set_sql_code(
+        "SELECT v.identifier, v.name, v.deleted_at, " \
+            "v.id_table, f.name AS table_name, f.deleted_at AS table_deleted_at " \
+        "FROM `views` v " \
+        "JOIN `tables` f ON f.identifier = v.id_table " \
+        "WHERE v.deleted_at IS NOT NULL " \
+            "AND f.id_database = ? " \
+            "AND (? = '' OR v.id_table = ?) " \
+        "ORDER BY v.deleted_at DESC, v.id DESC"
+    );
+
+    action->AddParameter_("database_identifier", get_database_id(), false);
+    action->AddParameter_("table-identifier", "", true);
+    action->AddParameter_("table-identifier", "", true);
 }

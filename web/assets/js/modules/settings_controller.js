@@ -159,6 +159,8 @@ export class SettingsController extends BaseController{
             const id = e.detail ? e.detail.id : null;
             if (id === 'archived_tables')
                 this.readArchivedTables();
+            if (id === 'trash')
+                this.readTrashResources();
         });
 
         // ---- INSTANCE ----
@@ -357,6 +359,27 @@ export class SettingsController extends BaseController{
         dom.bind(document, 'click', '#component_databases_archived_databases .archived-database-restore', e => {
             e.preventDefault();
             this.restoreArchivedDatabase(e.delegateTarget.getAttribute('database-identifier'));
+        });
+
+        // ---- TRASH ----
+        // The deleted elements are restored and purged through the endpoints
+        // that already exist for each of them, so the trash adds no permission
+        // of its own beyond the listings it reads.
+        dom.bind(document, 'click', '#component_databases_trash_databases .trash-database-restore', e => {
+            e.preventDefault();
+            this.restoreTrashDatabase(e.delegateTarget.getAttribute('database-identifier'));
+        });
+        dom.bind(document, 'click', '#component_databases_trash_databases .trash-database-purge', e => {
+            e.preventDefault();
+            this.purgeTrashDatabase(e.delegateTarget.getAttribute('database-identifier'));
+        });
+        dom.bind(document, 'click', '#component_databases_trash_tables .trash-table-restore', e => {
+            e.preventDefault();
+            this.restoreTrashTable(e.delegateTarget.getAttribute('table-identifier'));
+        });
+        dom.bind(document, 'click', '#component_databases_trash_tables .trash-table-purge', e => {
+            e.preventDefault();
+            this.purgeTrashTable(e.delegateTarget.getAttribute('table-identifier'));
         });
 
         // ---- SCHEMA ----
@@ -1944,6 +1967,209 @@ export class SettingsController extends BaseController{
                 window.structbxI18n ? window.structbxI18n.t('settings.archived_database_restored') : 'Database restored.');
             this.readArchivedResources();
             this.readDatabases();
+        });
+    }
+
+    // --------------------------------------------------
+    // TRASH
+    // --------------------------------------------------
+    //
+    // A deleted database or table is hidden from every listing, so this tab is
+    // the only place where they can be found again. The listings are read when
+    // the tab becomes visible, like the archived ones: the trash is a screen
+    // almost nobody opens.
+
+    readTrashResources(){
+        this.readTrashDatabases();
+        this.readTrashTables();
+    }
+
+    readTrashDatabases(){
+        const container = '#component_databases_trash_databases';
+        const notifications = `${container} .trash-databases-notifications`;
+        const wait = new ElementState(notifications, false, 'block', new WaitAnimation().for_block);
+
+        this.database.readTrash().then(response => {
+            wait.Off_();
+            dom.empty(notifications);
+            dom.empty(`${container} table.trash-databases tbody`);
+            dom.addClass(`${container} .trash_databases_empty`, 'd-none');
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_())
+                return;
+
+            const rows = (response.body && response.body.data) || [];
+            if(rows.length < 1){
+                dom.removeClass(`${container} .trash_databases_empty`, 'd-none');
+                return;
+            }
+
+            const t = (key, fallback) => window.structbxI18n ? window.structbxI18n.t(key) : fallback;
+
+            new UIElementsCreator(`${container} table.trash-databases tbody`, rows).Build_(row => {
+                const elements = [
+                    `<th scope="row">${row.name}</th>`,
+                    `<td scope="row">${row.description ?? ''}</td>`,
+                    `<td scope="row">${row.deleted_at ? Tools.formatDateTime(row.deleted_at) : ''}</td>`,
+                    `<td scope="row">
+                        <button type="button" class="btn btn-sm btn-primary trash-database-restore me-1"
+                                database-identifier="${row.identifier}">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>
+                            <span>${t('settings.trash_restore', 'Restore')}</span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-danger trash-database-purge"
+                                database-identifier="${row.identifier}">
+                            <i class="bi bi-trash3 me-1"></i>
+                            <span>${t('settings.trash_purge', 'Purge')}</span>
+                        </button>
+                    </td>`
+                ];
+                return new UIElementsPackage(`<tr database-identifier="${row.identifier}"></tr>`, elements).Pack_();
+            });
+        });
+    }
+
+    readTrashTables(){
+        const container = '#component_databases_trash_tables';
+        const notifications = `${container} .trash-tables-notifications`;
+        const wait = new ElementState(notifications, false, 'block', new WaitAnimation().for_block);
+
+        this.table.readTrashElements().then(response => {
+            wait.Off_();
+            dom.empty(notifications);
+            dom.empty(`${container} table.trash-tables tbody`);
+            dom.addClass(`${container} .trash_tables_empty`, 'd-none');
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_())
+                return;
+
+            const rows = (response.body && response.body.data) || [];
+            if(rows.length < 1){
+                dom.removeClass(`${container} .trash_tables_empty`, 'd-none');
+                return;
+            }
+
+            const t = (key, fallback) => window.structbxI18n ? window.structbxI18n.t(key) : fallback;
+
+            new UIElementsCreator(`${container} table.trash-tables tbody`, rows).Build_(row => {
+                const elements = [
+                    `<th scope="row">${row.name}</th>`,
+                    `<td scope="row">${row.description ?? ''}</td>`,
+                    `<td scope="row">${row.deleted_at ? Tools.formatDateTime(row.deleted_at) : ''}</td>`,
+                    `<td scope="row">
+                        <button type="button" class="btn btn-sm btn-primary trash-table-restore me-1"
+                                table-identifier="${row.identifier}">
+                            <i class="bi bi-arrow-counterclockwise me-1"></i>
+                            <span>${t('settings.trash_restore', 'Restore')}</span>
+                        </button>
+                        <button type="button" class="btn btn-sm btn-danger trash-table-purge"
+                                table-identifier="${row.identifier}">
+                            <i class="bi bi-trash3 me-1"></i>
+                            <span>${t('settings.trash_purge', 'Purge')}</span>
+                        </button>
+                    </td>`
+                ];
+                return new UIElementsPackage(`<tr table-identifier="${row.identifier}"></tr>`, elements).Pack_();
+            });
+        });
+    }
+
+    restoreTrashDatabase(identifier){
+        if(!identifier)
+            return;
+
+        const notifications = '#component_databases_trash_databases .trash-databases-notifications';
+        const button = dom.qs(`.trash-database-restore[database-identifier="${identifier}"]`);
+        const wait = new ElementState(button, true, 'button', new WaitAnimation().for_button);
+
+        this.database.restore(identifier).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_())
+                return;
+
+            new Notification('SUCCESS', 5000, notifications).Show_(
+                window.structbxI18n ? window.structbxI18n.t('settings.trash_database_restored') : 'Database restored.');
+            this.readTrashResources();
+            this.readDatabases();
+        });
+    }
+
+    purgeTrashDatabase(identifier){
+        if(!identifier)
+            return;
+
+        const notifications = '#component_databases_trash_databases .trash-databases-notifications';
+        const message = window.structbxI18n
+            ? window.structbxI18n.t('settings.trash_purge_confirm')
+            : 'Purge this element permanently? Its records and uploaded files are removed and there is no way back.';
+        if(!window.confirm(message))
+            return;
+
+        const button = dom.qs(`.trash-database-purge[database-identifier="${identifier}"]`);
+        const wait = new ElementState(button, true, 'button', new WaitAnimation().for_button);
+
+        this.database.purge(identifier).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_())
+                return;
+
+            new Notification('SUCCESS', 5000, notifications).Show_(
+                window.structbxI18n ? window.structbxI18n.t('settings.trash_database_purged') : 'Database purged.');
+            this.readTrashResources();
+        });
+    }
+
+    restoreTrashTable(identifier){
+        if(!identifier)
+            return;
+
+        const notifications = '#component_databases_trash_tables .trash-tables-notifications';
+        const button = dom.qs(`.trash-table-restore[table-identifier="${identifier}"]`);
+        const wait = new ElementState(button, true, 'button', new WaitAnimation().for_button);
+
+        this.table.restore(identifier).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_())
+                return;
+
+            new Notification('SUCCESS', 5000, notifications).Show_(
+                window.structbxI18n ? window.structbxI18n.t('settings.trash_table_restored') : 'Table restored.');
+            this.readTrashResources();
+        });
+    }
+
+    purgeTrashTable(identifier){
+        if(!identifier)
+            return;
+
+        const notifications = '#component_databases_trash_tables .trash-tables-notifications';
+        const message = window.structbxI18n
+            ? window.structbxI18n.t('settings.trash_purge_confirm')
+            : 'Purge this element permanently? Its records and uploaded files are removed and there is no way back.';
+        if(!window.confirm(message))
+            return;
+
+        const button = dom.qs(`.trash-table-purge[table-identifier="${identifier}"]`);
+        const wait = new ElementState(button, true, 'button', new WaitAnimation().for_button);
+
+        this.table.purge(identifier).then(response => {
+            wait.Off_();
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_())
+                return;
+
+            new Notification('SUCCESS', 5000, notifications).Show_(
+                window.structbxI18n ? window.structbxI18n.t('settings.trash_table_purged') : 'Table purged.');
+            this.readTrashResources();
         });
     }
 

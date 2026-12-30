@@ -93,6 +93,12 @@ class StructBX::Controllers::Databases::Databases : public Tools::FunctionData
             // second. Returns an empty string on success.
             static std::string PurgeDatabase_(StructBX::Functions::Function& self, const std::string& identifier);
         };
+        struct Trash : public Tools::FunctionData
+        {
+            Trash(Tools::FunctionData& function_data);
+
+            void ReadTrashDatabases(StructBX::Functions::Action::Ptr action);
+        };
 
     private:
         Users function_users_;
@@ -106,6 +112,7 @@ class StructBX::Controllers::Databases::Databases : public Tools::FunctionData
         Delete struct_delete_;
         Restore struct_restore_;
         Purge struct_purge_;
+        Trash struct_trash_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_DATABASES_DATABASES_H

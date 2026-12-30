@@ -28,6 +28,7 @@ Tables::Tables(Tools::FunctionData& function_data) :
     ,struct_delete_(function_data)
     ,struct_restore_(function_data)
     ,struct_purge_(function_data)
+    ,struct_trash_(function_data)
     ,struct_duplicate_(function_data)
 {
 
@@ -745,14 +746,29 @@ Tables::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionDa
     auto action1 = function->AddAction_("verify_deleted_table_exists");
     VerifyDeletedTableOwnership(action1);
 
+    // The name of a table is free again once it is in the trash, so another
+    // table of the database can take it while this one waits. That is checked
+    // apart from the existence one: the two failures need different messages,
+    // and telling the user the table is not in the trash when it is would send
+    // them looking in the wrong place.
+    auto action_name = function->AddAction_("verify_table_name_available");
+    VerifyTableNameAvailable(action_name);
+
     auto action2 = function->AddAction_("restore_table_metadata");
     RestoreTable(action2);
 
-    function->SetupCustomProcess_([action1, action2](StructBX::Functions::Function& self)
+    function->SetupCustomProcess_([action1, action_name, action2](StructBX::Functions::Function& self)
     {
         if(!action1->Work_())
         {
             self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action1->get_custom_error(), action1->get_custom_error_code());
+            return;
+        }
+
+        self.IdentifyParameters_(action_name);
+        if(!action_name->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_BAD_REQUEST, action_name->get_custom_error(), action_name->get_custom_error_code());
             return;
         }
 
@@ -771,15 +787,12 @@ Tables::Restore::Restore(Tools::FunctionData& function_data) : Tools::FunctionDa
 
 void Tables::Restore::VerifyDeletedTableOwnership(StructBX::Functions::Action::Ptr action)
 {
-    // The name of the table is free again once it is in the trash, so the
-    // restore rejects a name that another live table of the database took while
-    // this one was deleted.
+    // Only a table that is really in the trash of the active database can come
+    // back. Any other identifier is rejected here, before the name check runs.
     action->set_sql_code(
         "SELECT t.identifier " \
         "FROM tables t " \
-        "WHERE t.identifier = ? AND t.id_database = ? AND t.deleted_at IS NOT NULL " \
-            "AND NOT EXISTS (SELECT 1 FROM tables o WHERE o.id_database = t.id_database " \
-                "AND o.deleted_at IS NULL AND o.name = t.name)"
+        "WHERE t.identifier = ? AND t.id_database = ? AND t.deleted_at IS NOT NULL"
     );
     action->set_final(false);
     action->SetupCondition_("verify-deleted-table", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
@@ -804,6 +817,34 @@ void Tables::Restore::VerifyDeletedTableOwnership(StructBX::Functions::Action::P
         }
         return true;
     });
+    action->AddParameter_("database_identifier", get_database_id(), false);
+}
+
+void Tables::Restore::VerifyTableNameAvailable(StructBX::Functions::Action::Ptr action)
+{
+    // The name is looked up among the live tables of the same database, exactly
+    // like the add and the modify do, so the three agree on what a taken name is.
+    action->set_sql_code(
+        "SELECT t.identifier " \
+        "FROM tables t " \
+        "WHERE t.identifier = ? AND t.id_database = ? AND t.deleted_at IS NOT NULL " \
+            "AND EXISTS (SELECT 1 FROM tables o WHERE o.id_database = t.id_database " \
+                "AND o.deleted_at IS NULL AND o.name = t.name)"
+    );
+    action->set_final(false);
+    action->SetupCondition_("verify-table-name-available", Query::ConditionType::kError, [](StructBX::Functions::Action& self)
+    {
+        if(self.get_results()->size() > 0)
+        {
+            self.set_custom_error("Another table of this database already uses that name.");
+            self.set_custom_error_code(ERR_TBL_RESTORE_NAME_TAKEN);
+            return false;
+        }
+
+        return true;
+    });
+
+    action->AddParameter_("identifier", "", true);
     action->AddParameter_("database_identifier", get_database_id(), false);
 }
 
@@ -1700,4 +1741,51 @@ std::string Tables::Duplicate::EscapeSqlString_(const std::string& value)
     }
 
     return escaped;
+}
+
+Tables::Trash::Trash(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function GET /api/tables/trash/elements/read
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/trash/elements/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.trash.elements.read");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action = function->AddAction_("read_trash_tables");
+    ReadTrashTables(action);
+
+    function->SetupCustomProcess_([action](StructBX::Functions::Function& self)
+    {
+        if(!action->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed tables.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        auto json_results = action->CreateJSONResult_();
+        if(json_results.isNull())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed tables.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_results);
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Tables::Trash::ReadTrashTables(StructBX::Functions::Action::Ptr action)
+{
+    // The listing is keyed on the active database of the session, like every
+    // other read of the Settings screen. A database in the trash hides its
+    // tables along with it, so there is no point in listing them apart.
+    action->set_sql_code(
+        "SELECT t.identifier, t.name, t.description, t.deleted_at " \
+        "FROM `tables` t " \
+        "WHERE t.id_database = ? AND t.deleted_at IS NOT NULL " \
+        "ORDER BY t.deleted_at DESC, t.id DESC"
+    );
+
+    action->AddParameter_("database_identifier", get_database_id(), false);
 }

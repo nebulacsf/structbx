@@ -49,4 +49,9 @@ export class Table{
     async purge(identifier){
         return await new Request(`/api/tables/purge?identifier=${identifier}`, "DEL").Exec_();
     }
+    // Deleted tables of the active database. They are hidden from every other
+    // listing, so this is the only route back besides the restore endpoint.
+    async readTrashElements(){
+        return await new Request("/api/tables/trash/elements/read").Exec_();
+    }
 }

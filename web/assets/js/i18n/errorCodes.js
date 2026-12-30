@@ -397,6 +397,10 @@ export const errorCodes = {
         en: "The requested table cannot be restored from the trash.",
         es: "La tabla solicitada no se puede restaurar desde la papelera."
     },
+    "tables.cpp:restoreTable:validate_name:name_taken": {
+        en: "Another table of this database already uses that name. Rename it before restoring this one.",
+        es: "Otra tabla de esta base de datos ya usa ese nombre. Cámbiale el nombre antes de restaurar esta."
+    },
     "tables.cpp:purgeTable:execute_purge:purge_failed": {
         en: "The table could not be purged.",
         es: "No se pudo purgar la tabla."

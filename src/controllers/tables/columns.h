@@ -118,6 +118,12 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
 
             void VerifyDeletedColumnForPurge(StructBX::Functions::Action::Ptr action);
         };
+        struct Trash : public Tools::FunctionData
+        {
+            Trash(Tools::FunctionData& function_data);
+
+            void ReadTrashColumns(StructBX::Functions::Action::Ptr action);
+        };
 
     private:
         Read struct_read_;
@@ -129,6 +135,7 @@ class StructBX::Controllers::Tables::Columns : public Tools::FunctionData
         Delete struct_delete_;
         Restore struct_restore_;
         Purge struct_purge_;
+        Trash struct_trash_;
 };
 
 #endif //STRUCTBX_CONTROLLERS_TABLES_COLUMNS_H

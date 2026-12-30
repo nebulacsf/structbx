@@ -58,4 +58,20 @@ export class TableColumn{
     async delete(identifier, table_identifier){
         return await new Request(`/api/tables/columns/delete?identifier=${identifier}&table-identifier=${table_identifier}`, "DEL").Exec_();
     }
+    // Deleted columns of the active database. An empty table-identifier lists
+    // the columns of every table, deleted ones included.
+    async readTrash(table_identifier = ''){
+        const query = table_identifier ? `?table-identifier=${table_identifier}` : '';
+        return await new Request(`/api/tables/columns/trash/read${query}`).Exec_();
+    }
+    async restore(identifier, table_identifier){
+        const data = new FormData();
+        data.append('identifier', identifier);
+        data.append('table-identifier', table_identifier);
+
+        return await new Request("/api/tables/columns/restore", "PUT", data, false).Exec_();
+    }
+    async purge(identifier, table_identifier){
+        return await new Request(`/api/tables/columns/purge?identifier=${identifier}&table-identifier=${table_identifier}`, "DEL").Exec_();
+    }
 }

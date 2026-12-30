@@ -18,6 +18,7 @@ Databases::Databases(Tools::FunctionData& function_data) :
     ,struct_delete_(function_data)
     ,struct_restore_(function_data)
     ,struct_purge_(function_data)
+    ,struct_trash_(function_data)
 {
     
 }
@@ -955,4 +956,53 @@ std::string Databases::Purge::PurgeDatabase_(StructBX::Functions::Function& self
     }
 
     return "";
+}
+
+Databases::Trash::Trash(Tools::FunctionData& function_data) :
+    Tools::FunctionData(function_data)
+{
+    // Function GET /api/databases/trash/read
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/databases/trash/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.databases.trash.read");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action = function->AddAction_("read_trash_databases");
+    ReadTrashDatabases(action);
+
+    function->SetupCustomProcess_([action](StructBX::Functions::Function& self)
+    {
+        if(!action->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed databases.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        auto json_results = action->CreateJSONResult_();
+        if(json_results.isNull())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed databases.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_results);
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Databases::Trash::ReadTrashDatabases(StructBX::Functions::Action::Ptr action)
+{
+    // A deleted database keeps its membership, so the listing is keyed on the
+    // user like the live one: a database the user never belonged to is not
+    // theirs to see in the trash either.
+    action->set_sql_code(
+        "SELECT s.identifier, s.name, s.description, s.deleted_at " \
+        "FROM `databases` s " \
+        "JOIN databases_users su ON su.id_database = s.identifier " \
+        "WHERE su.id_user = ? AND s.deleted_at IS NOT NULL " \
+        "ORDER BY s.deleted_at DESC, s.id DESC"
+    );
+
+    action->AddParameter_("id_user", get_id_user(), false);
 }

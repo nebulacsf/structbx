@@ -181,6 +181,11 @@
                                             aria-selected="false">
                                         <span data-i18n="settings.archived_tables">Archived tables</span>
                                     </button>
+                                    <button type="button" class="app-tabs__tab" role="tab" data-tab="trash"
+                                            id="component_databases_tab_trash" aria-controls="component_databases_trash"
+                                            aria-selected="false">
+                                        <span data-i18n="settings.trash">Trash</span>
+                                    </button>
                                     <button type="button" class="app-tabs__tab" role="tab" data-tab="schema"
                                             id="component_databases_tab_schema" aria-controls="component_database_schema"
                                             aria-selected="false" permission-endpoint="/api/databases/schema/export">
@@ -394,6 +399,64 @@
                                     </article>
                                 </section>
                                 <!-- /Databases: Archived tables -->
+
+                                <!-- Databases: Trash -->
+                                <section id="component_databases_trash" class="app-tab-panel" data-tab-panel="trash">
+                                    <div class="app-tabs-panels">
+                                        <article id="component_databases_trash_databases" class="app-card">
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="settings.trash_databases">Deleted databases</h2>
+                                                    <p class="app-card__desc" data-i18n="settings.trash_databases_hint">Databases you belong to that were deleted. Restoring one brings it back to the database selector: its tables and records are untouched.</p>
+                                                </div>
+                                            </header>
+                                            <div class="app-card__body">
+                                                <div class="notifications trash-databases-notifications"></div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-bordered trash-databases">
+                                                        <thead class="text-center align-middle text-nowrap">
+                                                            <tr>
+                                                                <th scope="col" data-i18n="settings.trash_name">Name</th>
+                                                                <th scope="col" data-i18n="settings.description">Description</th>
+                                                                <th scope="col" data-i18n="settings.trash_deleted_at">Deleted</th>
+                                                                <th scope="col" data-i18n="settings.trash_actions">Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody></tbody>
+                                                    </table>
+                                                </div>
+                                                <p class="text-muted small text-center py-2 trash_databases_empty d-none" data-i18n="settings.trash_databases_empty">No deleted databases.</p>
+                                            </div>
+                                        </article>
+
+                                        <article id="component_databases_trash_tables" class="app-card">
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="settings.trash_tables">Deleted tables</h2>
+                                                    <p class="app-card__desc" data-i18n="settings.trash_tables_hint">Tables of the current database that were deleted. Restoring one makes it available again without losing its records.</p>
+                                                </div>
+                                            </header>
+                                            <div class="app-card__body">
+                                                <div class="notifications trash-tables-notifications"></div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-bordered trash-tables">
+                                                        <thead class="text-center align-middle text-nowrap">
+                                                            <tr>
+                                                                <th scope="col" data-i18n="settings.trash_name">Name</th>
+                                                                <th scope="col" data-i18n="settings.description">Description</th>
+                                                                <th scope="col" data-i18n="settings.trash_deleted_at">Deleted</th>
+                                                                <th scope="col" data-i18n="settings.trash_actions">Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody></tbody>
+                                                    </table>
+                                                </div>
+                                                <p class="text-muted small text-center py-2 trash_tables_empty d-none" data-i18n="settings.trash_tables_empty">No deleted tables in this database.</p>
+                                            </div>
+                                        </article>
+                                    </div>
+                                </section>
+                                <!-- /Databases: Trash -->
 
                                 <!-- Databases: Schema -->
                                 <section id="component_database_schema" class="app-tab-panel" data-tab-panel="schema" permission-endpoint="/api/databases/schema/export">

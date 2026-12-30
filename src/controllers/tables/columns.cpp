@@ -612,6 +612,7 @@ Columns::Columns(Tools::FunctionData& function_data) :
     ,struct_delete_(function_data)
     ,struct_restore_(function_data)
     ,struct_purge_(function_data)
+    ,struct_trash_(function_data)
 {
     
 }
@@ -2706,4 +2707,62 @@ bool Columns::ColumnTypeSetup::Setup(std::string column_type_str, std::string& c
     {
         return false;
     } 
+}
+
+Columns::Trash::Trash(Tools::FunctionData& function_data) : Tools::FunctionData(function_data)
+{
+    // Function GET /api/tables/columns/trash/read
+    StructBX::Functions::Function::Ptr function =
+        std::make_shared<StructBX::Functions::Function>("/api/tables/columns/trash/read", HTTP::EnumMethods::kHTTP_GET, "endpoint.tables.columns.trash.read");
+
+    function->set_response_type(StructBX::Functions::Function::ResponseType::kCustom);
+
+    auto action = function->AddAction_("read_trash_columns");
+    ReadTrashColumns(action);
+
+    function->SetupCustomProcess_([action](StructBX::Functions::Function& self)
+    {
+        if(!action->Work_())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed columns.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        auto json_results = action->CreateJSONResult_();
+        if(json_results.isNull())
+        {
+            self.JSONResponse_(HTTP::Status::kHTTP_INTERNAL_SERVER_ERROR, "Failed to read the trashed columns.", ERR_ACTION_FAILED);
+            return;
+        }
+
+        self.CompoundResponse_(HTTP::Status::kHTTP_OK, json_results);
+    });
+
+    get_functions()->push_back(function);
+}
+
+void Columns::Trash::ReadTrashColumns(StructBX::Functions::Action::Ptr action)
+{
+    // The listing covers the columns of the whole database, not only the ones of
+    // one table: a deleted table takes its columns with it, and those columns are
+    // still rows the user can see listed next to the table. The optional
+    // table-identifier narrows the result to a single table.
+    //
+    // The database is resolved through the table of the column and matched
+    // against the active database the caller captured, so a column of another
+    // database is never listed.
+    action->set_sql_code(
+        "SELECT c.identifier, c.name, c.column_type, c.position, c.deleted_at, " \
+            "c.id_table, t.name AS table_name, t.deleted_at AS table_deleted_at " \
+        "FROM `tables_columns` c " \
+        "JOIN `tables` t ON t.identifier = c.id_table " \
+        "WHERE c.deleted_at IS NOT NULL " \
+            "AND t.id_database = ? " \
+            "AND (? = '' OR c.id_table = ?) " \
+        "ORDER BY c.deleted_at DESC, c.id DESC"
+    );
+
+    action->AddParameter_("database_identifier", get_database_id(), false);
+    action->AddParameter_("table-identifier", "", true);
+    action->AddParameter_("table-identifier", "", true);
 }

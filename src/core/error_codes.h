@@ -91,6 +91,7 @@
 #define ERR_TBL_DUPLICATE_FAIL ERR_CODE("tables.cpp", "duplicateTable", "execute_duplicate", "duplicate_failed")
 #define ERR_TBL_DUPLICATE_NAME_TAKEN ERR_CODE("tables.cpp", "duplicateTable", "validate_uniqueness", "name_taken")
 #define ERR_TBL_RESTORE_FAIL ERR_CODE("tables.cpp", "restoreTable", "validate_existence", "not_in_trash")
+#define ERR_TBL_RESTORE_NAME_TAKEN ERR_CODE("tables.cpp", "restoreTable", "validate_name", "name_taken")
 #define ERR_TBL_PURGE_FAIL ERR_CODE("tables.cpp", "purgeTable", "execute_purge", "purge_failed")
 
 // Data controller

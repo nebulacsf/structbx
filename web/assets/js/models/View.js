@@ -31,4 +31,20 @@ export class View{
     async delete(view_identifier){
         return await new Request(`/api/tables/views/delete?identifier=${view_identifier}`, "DEL").Exec_();
     }
+    // Deleted views of the active database. An empty table-identifier lists the
+    // views of every table, deleted ones included.
+    async readTrash(table_identifier = ''){
+        const query = table_identifier ? `?table-identifier=${table_identifier}` : '';
+        return await new Request(`/api/tables/views/trash/read${query}`).Exec_();
+    }
+    async restore(view_identifier, table_identifier){
+        const data = new FormData();
+        data.append('identifier', view_identifier);
+        data.append('table-identifier', table_identifier);
+
+        return await new Request("/api/tables/views/restore", "PUT", data, false).Exec_();
+    }
+    async purge(view_identifier, table_identifier){
+        return await new Request(`/api/tables/views/purge?identifier=${view_identifier}&table-identifier=${table_identifier}`, "DEL").Exec_();
+    }
 }

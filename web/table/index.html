@@ -1712,6 +1712,76 @@
                                         </article>
                                         <!-- /Settings: Trash -->
 
+                                        <!-- Settings: Trash: Columns -->
+                                        <article id="component_settings_trash_columns" class="app-card app-tab-panel" data-tab-panel="trash">
+                                            <!-- Card header -->
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_trash_columns">Deleted columns</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_trash_columns_hint">Columns deleted from this database. Restoring a column brings it back with its data, purging removes it for good.</p>
+                                                </div>
+                                            </header>
+                                            <!-- /Card header -->
+                                            <!-- Contents -->
+                                            <div class="app-card__body">
+
+                                                <div class="notifications trash-columns-notifications"></div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-bordered trash-columns">
+                                                        <thead class="text-center align-middle text-nowrap">
+                                                            <tr>
+                                                                <th scope="col" data-i18n="table.settings_trash_column">Column</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_table">Table</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_deleted_at">Deleted</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_actions">Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                                <p class="text-muted small text-center py-2 trash_columns_empty d-none" data-i18n="table.settings_trash_columns_empty">No deleted columns in this database.</p>
+
+                                            </div>
+                                            <!-- /Contents -->
+                                        </article>
+                                        <!-- /Settings: Trash: Columns -->
+
+                                        <!-- Settings: Trash: Views -->
+                                        <article id="component_settings_trash_views" class="app-card app-tab-panel" data-tab-panel="trash">
+                                            <!-- Card header -->
+                                            <header class="app-card__head">
+                                                <div class="app-card__heading">
+                                                    <h2 class="app-card__title" data-i18n="table.settings_trash_views">Deleted views</h2>
+                                                    <p class="app-card__desc" data-i18n="table.settings_trash_views_hint">Views deleted from this database. Restoring a view brings it back, purging removes it for good.</p>
+                                                </div>
+                                            </header>
+                                            <!-- /Card header -->
+                                            <!-- Contents -->
+                                            <div class="app-card__body">
+
+                                                <div class="notifications trash-views-notifications"></div>
+                                                <div class="table-responsive">
+                                                    <table class="table table-hover table-bordered trash-views">
+                                                        <thead class="text-center align-middle text-nowrap">
+                                                            <tr>
+                                                                <th scope="col" data-i18n="table.settings_trash_view">View</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_table">Table</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_deleted_at">Deleted</th>
+                                                                <th scope="col" data-i18n="table.settings_trash_actions">Actions</th>
+                                                            </tr>
+                                                        </thead>
+                                                        <tbody>
+                                                        </tbody>
+                                                    </table>
+                                                </div>
+                                                <p class="text-muted small text-center py-2 trash_views_empty d-none" data-i18n="table.settings_trash_views_empty">No deleted views in this database.</p>
+
+                                            </div>
+                                            <!-- /Contents -->
+                                        </article>
+                                        <!-- /Settings: Trash: Views -->
+
                                         <!-- Settings: General: Delete -->
                                         <article id="component_settings_general_delete" class="app-card app-card--danger app-tab-panel" data-tab-panel="danger">
                                             <!-- Card header -->

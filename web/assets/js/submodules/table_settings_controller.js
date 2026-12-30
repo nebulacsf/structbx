@@ -8,6 +8,7 @@ import { TableColumn } from '../models/TableColumn.js';
 import { TablePermission } from '../models/TablePermission.js';
 import { RowPolicy } from '../models/RowPolicy.js';
 import { TableData } from '../models/TableData.js';
+import { View } from '../models/View.js';
 import { User } from '../models/User.js';
 import { Group } from '../models/Group.js';
 import { ElementState, WaitAnimation } from '../core/loading.js';
@@ -51,6 +52,7 @@ export class TableSettingsController extends BaseController{
         this.tablePermission = new TablePermission;
         this.rowPolicy = new RowPolicy;
         this.tableData = new TableData;
+        this.view = new View;
         this.user = new User;
         this.group = new Group;
 
@@ -195,7 +197,11 @@ export class TableSettingsController extends BaseController{
         dom.on(dom.qs('#component_settings .app-tabs'), 'app-tabs:change', (e) => {
             const id = e.detail ? e.detail.id : null;
             if(id === 'trash')
+            {
                 this.readTrash(0);
+                this.readTrashColumns();
+                this.readTrashViews();
+            }
         });
 
         dom.bind(document, 'click', '#component_settings_trash .restore', e => {
@@ -218,6 +224,29 @@ export class TableSettingsController extends BaseController{
             const page = parseInt(e.delegateTarget.dataset.page, 10);
             if(Number.isInteger(page) && page >= 0)
                 this.readTrash(page);
+        });
+
+        // Deleted columns and views of the database. They live next to the
+        // records in the same tab, so the whole trash of the database is one
+        // screen and no table has to be opened to see what is missing.
+        dom.bind(document, 'click', '#component_settings_trash_columns .column-restore', e => {
+            e.preventDefault();
+            this.restoreTrashColumn(e.delegateTarget.dataset.identifier, e.delegateTarget.dataset.tableIdentifier);
+        });
+
+        dom.bind(document, 'click', '#component_settings_trash_columns .column-purge', e => {
+            e.preventDefault();
+            this.purgeTrashColumn(e.delegateTarget.dataset.identifier, e.delegateTarget.dataset.tableIdentifier);
+        });
+
+        dom.bind(document, 'click', '#component_settings_trash_views .view-restore', e => {
+            e.preventDefault();
+            this.restoreTrashView(e.delegateTarget.dataset.identifier, e.delegateTarget.dataset.tableIdentifier);
+        });
+
+        dom.bind(document, 'click', '#component_settings_trash_views .view-purge', e => {
+            e.preventDefault();
+            this.purgeTrashView(e.delegateTarget.dataset.identifier, e.delegateTarget.dataset.tableIdentifier);
         });
     }
 
@@ -365,6 +394,202 @@ export class TableSettingsController extends BaseController{
             );
 
             this.readTrash(0);
+        });
+    }
+
+    // ── Trash: columns and views ────────────────────────────────────────────
+
+    readTrashColumns(){
+        const container = '#component_settings_trash_columns';
+        const notifications = `${container} .trash-columns-notifications`;
+        const wait = new ElementState(notifications, false, 'block', new WaitAnimation().for_block);
+
+        const table_identifier = this.getTableIdentifier();
+        if(table_identifier == undefined){
+            wait.Off_();
+            return;
+        }
+
+        this.tableColumn.readTrash(table_identifier).then(response => {
+            wait.Off_();
+            dom.empty(notifications);
+            dom.empty(`${container} table.trash-columns tbody`);
+            dom.addClass(`${container} .trash_columns_empty`, 'd-none');
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_()) return;
+
+            const rows = (response.body && response.body.data) || [];
+            if(rows.length < 1){
+                dom.removeClass(`${container} .trash_columns_empty`, 'd-none');
+                return;
+            }
+
+            const t = (key, fallback) => window.structbxI18n ? window.structbxI18n.t(key) : fallback;
+
+            new UIElementsCreator(`${container} table.trash-columns tbody`, rows).Build_(row => {
+                const tr = document.createElement('tr');
+                tr.dataset.identifier = row.identifier;
+                tr.dataset.tableIdentifier = row.id_table || table_identifier;
+
+                const name = row.name || row.identifier || '-';
+                const table_name = row.table_name || '-';
+                const deleted_at = row.deleted_at ? formatDateTime(row.deleted_at) : '-';
+
+                const restore = document.createElement('button');
+                restore.type = 'button';
+                restore.className = 'btn btn-sm btn-primary column-restore me-1';
+                restore.dataset.identifier = row.identifier;
+                restore.dataset.tableIdentifier = row.id_table || table_identifier;
+                restore.textContent = t('table.settings_trash_restore_btn', 'Restore');
+
+                const purge = document.createElement('button');
+                purge.type = 'button';
+                purge.className = 'btn btn-sm btn-danger column-purge';
+                purge.dataset.identifier = row.identifier;
+                purge.dataset.tableIdentifier = row.id_table || table_identifier;
+                purge.textContent = t('table.settings_trash_purge_btn', 'Purge');
+
+                const actions = document.createElement('td');
+                actions.className = 'text-nowrap text-center';
+                actions.append(restore, purge);
+
+                const name_cell = document.createElement('td');
+                name_cell.textContent = name;
+                const table_cell = document.createElement('td');
+                table_cell.textContent = table_name;
+                const deleted_cell = document.createElement('td');
+                deleted_cell.textContent = deleted_at;
+
+                tr.append(name_cell, table_cell, deleted_cell, actions);
+                return tr;
+            });
+        });
+    }
+
+    readTrashViews(){
+        const container = '#component_settings_trash_views';
+        const notifications = `${container} .trash-views-notifications`;
+        const wait = new ElementState(notifications, false, 'block', new WaitAnimation().for_block);
+
+        const table_identifier = this.getTableIdentifier();
+        if(table_identifier == undefined){
+            wait.Off_();
+            return;
+        }
+
+        this.view.readTrash(table_identifier).then(response => {
+            wait.Off_();
+            dom.empty(notifications);
+            dom.empty(`${container} table.trash-views tbody`);
+            dom.addClass(`${container} .trash_views_empty`, 'd-none');
+
+            const result = new ResponseManager(response, notifications, '');
+            if(!result.Verify_()) return;
+
+            const rows = (response.body && response.body.data) || [];
+            if(rows.length < 1){
+                dom.removeClass(`${container} .trash_views_empty`, 'd-none');
+                return;
+            }
+
+            const t = (key, fallback) => window.structbxI18n ? window.structbxI18n.t(key) : fallback;
+
+            new UIElementsCreator(`${container} table.trash-views tbody`, rows).Build_(row => {
+                const tr = document.createElement('tr');
+                tr.dataset.identifier = row.identifier;
+                tr.dataset.tableIdentifier = row.id_table || table_identifier;
+
+                const restore = document.createElement('button');
+                restore.type = 'button';
+                restore.className = 'btn btn-sm btn-primary view-restore me-1';
+                restore.dataset.identifier = row.identifier;
+                restore.dataset.tableIdentifier = row.id_table || table_identifier;
+                restore.textContent = t('table.settings_trash_restore_btn', 'Restore');
+
+                const purge = document.createElement('button');
+                purge.type = 'button';
+                purge.className = 'btn btn-sm btn-danger view-purge';
+                purge.dataset.identifier = row.identifier;
+                purge.dataset.tableIdentifier = row.id_table || table_identifier;
+                purge.textContent = t('table.settings_trash_purge_btn', 'Purge');
+
+                const actions = document.createElement('td');
+                actions.className = 'text-nowrap text-center';
+                actions.append(restore, purge);
+
+                const name_cell = document.createElement('td');
+                name_cell.textContent = row.name || row.identifier || '-';
+                const table_cell = document.createElement('td');
+                table_cell.textContent = row.table_name || '-';
+                const deleted_cell = document.createElement('td');
+                deleted_cell.textContent = row.deleted_at ? formatDateTime(row.deleted_at) : '-';
+
+                tr.append(name_cell, table_cell, deleted_cell, actions);
+                return tr;
+            });
+        });
+    }
+
+    restoreTrashColumn(identifier, table_identifier){
+        if(identifier == undefined || table_identifier == undefined) return;
+
+        this.tableColumn.restore(identifier, table_identifier).then(response => {
+            const result = new ResponseManager(response, '#component_settings_trash_columns .trash-columns-notifications', '');
+            if(!result.Verify_()) return;
+
+            new Notification('SUCCESS', 5000, '#component_settings_trash_columns .trash-columns-notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_trash_column_restored') : 'Column restored.'
+            );
+
+            this.readTrashColumns();
+            this.onChanged();
+        });
+    }
+
+    purgeTrashColumn(identifier, table_identifier){
+        if(identifier == undefined || table_identifier == undefined) return;
+
+        this.tableColumn.purge(identifier, table_identifier).then(response => {
+            const result = new ResponseManager(response, '#component_settings_trash_columns .trash-columns-notifications', '');
+            if(!result.Verify_()) return;
+
+            new Notification('SUCCESS', 5000, '#component_settings_trash_columns .trash-columns-notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_trash_column_purged') : 'Column purged.'
+            );
+
+            this.readTrashColumns();
+        });
+    }
+
+    restoreTrashView(identifier, table_identifier){
+        if(identifier == undefined || table_identifier == undefined) return;
+
+        this.view.restore(identifier, table_identifier).then(response => {
+            const result = new ResponseManager(response, '#component_settings_trash_views .trash-views-notifications', '');
+            if(!result.Verify_()) return;
+
+            new Notification('SUCCESS', 5000, '#component_settings_trash_views .trash-views-notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_trash_view_restored') : 'View restored.'
+            );
+
+            this.readTrashViews();
+            this.onChanged();
+        });
+    }
+
+    purgeTrashView(identifier, table_identifier){
+        if(identifier == undefined || table_identifier == undefined) return;
+
+        this.view.purge(identifier, table_identifier).then(response => {
+            const result = new ResponseManager(response, '#component_settings_trash_views .trash-views-notifications', '');
+            if(!result.Verify_()) return;
+
+            new Notification('SUCCESS', 5000, '#component_settings_trash_views .trash-views-notifications').Show_(
+                window.structbxI18n ? window.structbxI18n.t('table.settings_trash_view_purged') : 'View purged.'
+            );
+
+            this.readTrashViews();
         });
     }
 

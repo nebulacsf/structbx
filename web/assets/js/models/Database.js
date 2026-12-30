@@ -44,6 +44,11 @@ export class Database{
     async purge(identifier){
         return await new Request(`/api/databases/purge?identifier=${identifier}`, "DEL").Exec_();
     }
+    // Deleted databases of the current user. The membership survives the
+    // logical delete, so this is the only list where they still show up.
+    async readTrash(){
+        return await new Request("/api/databases/trash/read").Exec_();
+    }
     // The schema travels as a file: the export is a download and the import is a
     // multipart upload of that same document.
     async exportSchema(identifier){
