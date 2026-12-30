@@ -23,6 +23,7 @@ void ResponseManager::CompoundResponse_(HTTP::Status status, JSON::Object::Ptr r
     get_http_server_response().value()->setStatus(responses_.find(status)->second.http_status);
     get_http_server_response().value()->setContentType("application/json");
     get_http_server_response().value()->setChunkedTransferEncoding(true);
+    get_http_server_response().value()->set("Cache-Control", "no-store");
 
     std::ostream& out = get_http_server_response().value()->send();
     result_json->stringify(out);
@@ -34,6 +35,7 @@ void ResponseManager::CompoundFillResponse_(HTTP::Status status, JSON::Object::P
     get_http_server_response().value()->setStatus(responses_.find(status)->second.http_status);
     get_http_server_response().value()->setContentType("application/json");
     get_http_server_response().value()->setChunkedTransferEncoding(true);
+    get_http_server_response().value()->set("Cache-Control", "no-store");
 
     FillStatusMessage_(result_json, status, message, error_code);
     std::ostream& out = get_http_server_response().value()->send();
@@ -47,6 +49,7 @@ void ResponseManager::JSONResponse_(HTTP::Status status, std::string message, st
     get_http_server_response().value()->setStatus(responses_.find(status)->second.http_status);
     get_http_server_response().value()->setContentType("application/json");
     get_http_server_response().value()->setChunkedTransferEncoding(true);
+    get_http_server_response().value()->set("Cache-Control", "no-store");
 
     JSON::Object::Ptr object_json = new JSON::Object;
 
@@ -63,6 +66,7 @@ void ResponseManager::HTMLResponse_(HTTP::Status status, std::string message)
     get_http_server_response().value()->setStatus(responses_.find(status)->second.http_status);
     get_http_server_response().value()->setContentType("text/html");
     get_http_server_response().value()->setChunkedTransferEncoding(true);
+    get_http_server_response().value()->set("Cache-Control", "no-store");
 
     std::ostream& out = get_http_server_response().value()->send();
 
@@ -84,6 +88,7 @@ void ResponseManager::CustomHTMLResponse_(HTTP::Status status, std::string html_
     get_http_server_response().value()->setStatus(responses_.find(status)->second.http_status);
     get_http_server_response().value()->setContentType("text/html");
     get_http_server_response().value()->setContentLength(html_message.length());
+    get_http_server_response().value()->set("Cache-Control", "no-store");
 
     std::ostream& out = get_http_server_response().value()->send();
     out << html_message;

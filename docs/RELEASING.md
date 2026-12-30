@@ -107,6 +107,63 @@ docker run --rm --entrypoint /usr/bin/structbx-server ghcr.io/nebulacsf/structbx
 `docker run … --version` doubles as the container health check command, so a green
 result means the image is not going to sit in `unhealthy`.
 
+## Deploying web files behind a proxy or CDN
+
+StructBX serves `web/` from `directory_base` (`WebHandler::DownloadProcess_()`) and
+the server is the only source of truth: it reads the file from disk on every
+request. Anything in front of it — Cloudflare, a reverse proxy, the browser cache —
+has to be told to revalidate instead of assuming.
+
+The origin answers every static file with:
+
+- `ETag` (weak, derived from size + `mtime`) and `Last-Modified`;
+- `Cache-Control: no-cache`, which means "store it, but ask the origin before
+  reusing it" — a revalidated file answers `304 Not Modified`;
+- `Vary: Accept-Encoding`;
+- `HEAD` is supported, so `curl -I` is enough to inspect all of the above.
+
+JSON and HTML error responses carry `Cache-Control: no-store`: a cached `404` in an
+edge is as harmful as a cached `.js`.
+
+The HTML pages carry a `?v=__STRUCTBX_VERSION__` marker on the `/assets/css/*` and
+`/assets/js/*` URLs, replaced with `STRUCTBX_VERSION` when the page is served. The
+marker is a convenience for a version change, not the mechanism that fixes a stale
+asset: replacing only web files without rebuilding the binary leaves the version
+unchanged, and the invalidation then rests entirely on the `no-cache` + `ETag`
+revalidation above. Do not assume `?v=` covers that case.
+
+### Verifying through the proxy
+
+```sh
+# The headers must survive the proxy hop
+curl -sI https://<host>/assets/js/modules/base_controller.js \
+  | grep -iE 'cache-control|etag|last-modified|cf-cache-status|age'
+
+# A second request with the validator must answer 304
+etag=$(curl -sI https://<host>/assets/js/modules/base_controller.js | awk -F': ' 'tolower($1)=="etag"{print $2}' | tr -d '\r')
+curl -sI -H "If-None-Match: ${etag}" https://<host>/assets/js/modules/base_controller.js | head -1
+
+# The bytes served must match the file on disk
+curl -s https://<host>/assets/js/modules/base_controller.js | sha256sum
+sha256sum /usr/share/structbx-web/assets/js/modules/base_controller.js
+```
+
+`cf-cache-status: HIT` with a growing `age` means the edge is answering instead of
+the origin: purge it (*Caching → Configuration → Purge Everything*, or a cache rule
+that bypasses `/assets/*`) and check whether a Cache Rule set an explicit `max-age`
+— an explicit rule wins over the `no-cache` of the origin.
+
+### What a sha256 comparison does not catch
+
+Comparing `sha256sum` of file against file (or tarball against tarball) proves the
+bytes on disk are the ones you deployed. It says nothing about what a browser is
+actually running, because it never crosses HTTP. The failure mode it misses is a
+mixed graph: a new page controller importing an old module served from an edge or
+browser cache, which shows up as a `TypeError` in the console (for example
+`(intermediate value).start_ is not a function`) while every hash on disk matches.
+The check that catches it is reading the served headers and the served bytes, as
+above, plus the browser's own Sources/Response panel.
+
 ## Things that commonly go wrong
 
 - **The Release is live but has no assets yet.** Expected while `cmake.yml` runs. On a
