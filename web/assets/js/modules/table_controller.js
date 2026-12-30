@@ -62,6 +62,14 @@ export class TableController extends BaseController {
         }).catch(() => wait.Off());
     }
 
+    // The open table belongs to the previous database, so it does not exist in
+    // the new one and there is no view to repaint in place: the page navigates
+    // to the start page, which reads everything again for the new database.
+    onDatabaseChanged_(){
+        new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
+        window.location.href = '/';
+    }
+
     bindEvents() {
         super.bindEvents();
         this.views_controller.bindEvents();

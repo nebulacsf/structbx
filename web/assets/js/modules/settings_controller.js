@@ -449,8 +449,12 @@ export class SettingsController extends BaseController{
 
             commitInlineEdit('#component_instance_name_read .app-setting');
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.instance_name_updated') : 'Instance name updated successfully.');
-            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
-            location.reload();
+
+            // The name is shown in three places: the settings panel, the header
+            // of every page and the inline value. Each read repaints its own,
+            // so the page does not need to be reloaded.
+            this.readInstanceName();
+            super.readInstanceName();
         });
     }
 
@@ -481,9 +485,24 @@ export class SettingsController extends BaseController{
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.logo_updated') : 'Instance logo updated successfully.');
-            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
-            location.reload();
+
+            // The logo URL is fixed, so the browser would serve the cached image:
+            // every <img> that reads it is pointed to the same endpoint with a
+            // cache busting parameter instead of reloading the page.
+            this.refreshInstanceLogo_();
         });
+    }
+
+    // Reassigning the src with a new query value forces a fresh download of the
+    // instance logo, in the header of every page and in the settings panel.
+    refreshInstanceLogo_(){
+        const stamp = Date.now();
+
+        for (const image of dom.qsa('img[src^="/api/general/instanceLogo/read"]')) {
+            const url = new URL(image.getAttribute('src'), window.location.origin);
+            url.searchParams.set('v', stamp);
+            image.setAttribute('src', url.pathname + url.search);
+        }
     }
 
     // --------------------------------------------------
@@ -1261,6 +1280,16 @@ export class SettingsController extends BaseController{
         this.paintActiveDatabase_();
     }
 
+    // Hook of BaseController.refreshCurrentDatabase_(): the open database
+    // changed, so every panel that lists a per database resource is read again.
+    // The grid also repopulates the export/import selectors and the archived
+    // sections, and the trash is read because its tables belong to a database.
+    onDatabaseChanged_() {
+        this.closeDatabaseDetail();
+        this.readDatabases();
+        this.readTrashResources();
+    }
+
     paintActiveDatabase_() {
         const active_identifier = this.currentDatabaseFullData?.identifier;
         for (const card of dom.qsa('#component_databases_read .database-card'))
@@ -1353,8 +1382,12 @@ export class SettingsController extends BaseController{
                 return;
 
             hideModal('#component_databases_activate');
-            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
-            location.href = "/";
+            this.closeDatabaseDetail();
+
+            // The page stays open: the shell and the panels of settings are
+            // repainted in place for the database that is now active.
+            const page_wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
+            this.refreshCurrentDatabase_().then(() => page_wait.Off_());
         });
     }
 
@@ -2196,8 +2229,13 @@ export class SettingsController extends BaseController{
                 return;
 
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_created') : 'Database created successfully.');
-            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
-            location.reload();
+            hideModal('#component_databases_add');
+            Tools.CleanForm('#component_databases_add form');
+
+            // The page stays open: the new database shows up in the grid and in
+            // the shell lists without a full reload.
+            this.refreshDatabaseLists_();
+            this.readDatabases();
         });
     }
 
@@ -2236,6 +2274,11 @@ export class SettingsController extends BaseController{
             if (users_name)
                 users_name.textContent = name;
             new Notification('SUCCESS').Show_(window.structbxI18n ? window.structbxI18n.t('settings.database_modified') : 'Database modified successfully.');
+
+            // The renamed database is also listed in the sidebar and in the
+            // header: the shell lists are read again, and the grid too because
+            // the export selector feeds from the same listing.
+            this.refreshDatabaseLists_();
             this.readDatabases();
         });
     }

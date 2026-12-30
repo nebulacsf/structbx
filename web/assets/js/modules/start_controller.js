@@ -22,6 +22,13 @@ export class StartController extends BaseController {
         this.readDatabaseInfo();
     }
 
+    // The table cards belong to the open database, so they are read again
+    // after the switch. The database information card is repainted by
+    // readDatabaseInfo(), which runs through onDatabaseInfoLoaded().
+    onDatabaseChanged_(){
+        return this.readTables();
+    }
+
     build(){
         // Wait animation
         let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);

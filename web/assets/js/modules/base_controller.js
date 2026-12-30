@@ -80,6 +80,8 @@ export class BaseController {
         this.sidebar_tables_pending_ = false;
         this.databases_selector_read_ = null;
         this.databases_selector_pending_ = false;
+        this.database_refresh_read_ = null;
+        this.database_refresh_pending_ = false;
         this.tables_read_ = null;
         this.tables_pending_ = false;
 
@@ -705,18 +707,77 @@ export class BaseController {
         // Wait animation
         let wait = new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
 
-        // Read dashboard to modify
-        this.database.change(database_id).then((response_data) => {
+        // The overlay is switched off once the new database is painted: the
+        // page is not left behind, so nothing else would remove it.
+        return this.database.change(database_id).then((response_data) => {
             // Manage error
             const result = new ResponseManager(response_data, '');
             if(!result.Verify_())
-                return;
+            {
+                wait.Off_();
+                return null;
+            }
 
-            new ElementState('#wait_animation_page', true, 'block', new WaitAnimation().for_page);
-            location.href = "/";
-
-            wait.Off_();
+            return this.refreshCurrentDatabase_().then(() => {
+                wait.Off_();
+                return result;
+            });
         });
+    }
+
+    // Re-reads the database lists of the shell without invalidating anything:
+    // used when a database is created or renamed and the open one did not
+    // change, so the sidebar and the header selector show the new name.
+    refreshDatabaseLists_(){
+        return this.readDatabasesSelector();
+    }
+
+    // Path shared by every place that switches the open database. The data
+    // that belongs to the previous database is dropped first, the shell is
+    // repainted, and each page reloads its own region through the
+    // onDatabaseChanged_() hook. The page is never reloaded.
+    refreshCurrentDatabase_(){
+        // A second switch while the first one is still painting shares the read
+        // in flight and asks for one more pass, so the last database wins.
+        if(this.database_refresh_read_)
+        {
+            this.database_refresh_pending_ = true;
+            return this.database_refresh_read_;
+        }
+
+        // Tables and table permissions belong to the open database: the rows
+        // kept for the favorite toggle and the permissions read for the
+        // previous database are no longer valid.
+        this.tables_rows_ = null;
+        this.tables_permissions = [];
+        this.tables_permissions_loaded_ = false;
+        this.tables_permissions_request_ = null;
+
+        this.database_refresh_read_ = this.readCurrentDatabase()
+            .then(() => this.readDatabasesSelector())
+            .then(() => this.readCurrentUserTablePermissions())
+            .then(() => {
+                if(typeof this.onDatabaseChanged_ === 'function')
+                    return this.onDatabaseChanged_();
+            })
+            .catch(() => {})
+            .then(() => {
+                this.database_refresh_read_ = null;
+
+                if(this.database_refresh_pending_)
+                {
+                    this.database_refresh_pending_ = false;
+                    return this.refreshCurrentDatabase_();
+                }
+            });
+
+        return this.database_refresh_read_;
+    }
+
+    // Hook of refreshCurrentDatabase_(): each page reloads the regions that
+    // depend on the open database, in the same way onDatabaseInfoLoaded() lets
+    // it repaint the parts that only need the database row.
+    onDatabaseChanged_(){
     }
 
     readCurrentUser(){
