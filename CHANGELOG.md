@@ -1,3 +1,11 @@
+# Changelog - StructBX v0.7.1
+
+## New Features & Enhancements (Added)
+
+* Revalidate static web files at origin (#229).
+
+---
+
 # Changelog - StructBX v0.7.0
 
 ## New Features & Enhancements (Added)
