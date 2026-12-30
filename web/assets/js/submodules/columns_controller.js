@@ -412,15 +412,16 @@ export class ColumnsController extends BaseController{
         let wait = new ElementState('#component_columns_read .notifications'
             ,false, 'block', new WaitAnimation().for_block);
 
-        // Fetch table info to get id_column_display
-        this.table.read(this.getTableIdentifier()).then((table_response) => {
+        // Fetch table info to get id_column_display. The promise is returned so
+        // the caller can wait for the list before rebuilding the grid.
+        return this.table.read(this.getTableIdentifier()).then((table_response) => {
             let id_column_display = '';
             if(table_response.body && table_response.body.data && table_response.body.data.length > 0){
                 id_column_display = table_response.body.data[0].id_column_display || '';
             }
 
             // Request columns
-            this.tableColumn.read(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) => {
+            return this.tableColumn.read(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) => {
                 // Clean
                 wait.Off_();
                 dom.empty('#component_columns_read .notifications');

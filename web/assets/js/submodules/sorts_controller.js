@@ -176,8 +176,9 @@ export class SortsController extends BaseController{
         // Wait animation
         let wait = new ElementState('#component_sorts_read .notifications', false, 'block', new WaitAnimation().for_block);
 
-        // Request
-        this.viewSort.readAll(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) =>
+        // Request. The promise is returned so the caller can wait for the list
+        // before rebuilding the grid.
+        return this.viewSort.readAll(this.getTableIdentifier(), this.getViewIdentifier()).then((response_data) =>
         {
             // Clean
             wait.Off_();

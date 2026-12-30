@@ -53,6 +53,8 @@ export class DataController extends BaseController{
         this._renderedViewIdentifier = '';
         this.users_in_database = {};
         this.read_mutex = false;
+        // Last read requested while another one was in flight (see read()).
+        this.pending_read_ = null;
         this.selectedRecords = new Set();
         // Identifiers of the records that must be highlighted once their row is
         // rendered, keyed by identifier with the reason of the highlight: a new
@@ -1001,13 +1003,27 @@ export class DataController extends BaseController{
 
     freeMutex(){
         this.read_mutex = false;
+
+        // A read asked for while this one was running is honoured now, with the
+        // options of the last caller.
+        if(this.pending_read_)
+        {
+            const pending = this.pending_read_;
+            this.pending_read_ = null;
+            this.read(pending.reload, pending.options);
+        }
     }
 
     read = (reload = false, options = {}) => {
         try{
-            // Verify mutex
-            if(this.read_mutex)
+            // Verify mutex: a read already in flight cannot be nested, because
+            // both would write the same body. The request is queued instead of
+            // dropped, and the last caller wins, so a reload asked for while
+            // another is running still happens.
+            if(this.read_mutex){
+                this.pending_read_ = {reload, options};
                 return;
+            }
 
             // Set mutex
             this.read_mutex = true;

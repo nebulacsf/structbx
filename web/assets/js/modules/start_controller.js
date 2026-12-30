@@ -37,13 +37,13 @@ export class StartController extends BaseController {
         initShell();
         new MenuManager('#menu_main', true);
 
-        super.hideWithoutPermission();
-        super.readInstanceName();
-        super.readCurrentDatabase();
-        super.readCurrentUser();
-        this.readTables();
-
-        wait.Off_();
+        // The cards are painted once the boot sequence has resolved, so the
+        // table list is filtered with the permissions already known instead of
+        // being trimmed after the markup reached the page.
+        super.start_().then(() => {
+            this.readTables();
+            wait.Off_();
+        }).catch(() => wait.Off_());
     }
 
     readDatabaseInfo(){
@@ -155,34 +155,48 @@ export class StartController extends BaseController {
 
     readTables(){
         // One read at a time: overlapping reads nest the ElementState of the
-        // region and the inner one leaves its spinner on screen for good.
-        if(this.read_tables_loading_)
-            return;
-
-        this.read_tables_loading_ = true;
+        // region and the inner one leaves its spinner on screen for good. A
+        // late call shares the read in flight and asks for one more pass, so a
+        // table added meanwhile always shows up.
+        if(this.tables_read_)
+        {
+            this.tables_pending_ = true;
+            return this.tables_read_;
+        }
 
         // Wait animation
         let wait = new ElementState('#component_tables_read .notifications', false, 'block', new WaitAnimation().for_block);
 
         // Request: the favorites decide the order of the cards, so they are read
         // before the tables.
-        this.readFavorites_().then(() => this.table.readAll()).then((response_data) => {
-            // Clean
-            wait.Off_();
-            this.read_tables_loading_ = false;
-            dom.empty('#component_tables_read .notifications');
+        this.tables_read_ = this.readFavorites_()
+            .then(() => this.table.readAll())
+            .then((response_data) => {
+                // Clean
+                wait.Off_();
+                dom.empty('#component_tables_read .notifications');
 
-            // Manage response
-            const result = new ResponseManager(response_data, '#component_tables_read .notifications', 'target.tables_read');
-            if(!result.Verify_())
-                return;
+                // Manage response
+                const result = new ResponseManager(response_data, '#component_tables_read .notifications', 'target.tables_read');
+                if(!result.Verify_())
+                    return;
 
-            // Cached so pinning a table only repaints the cards.
-            this.tables_rows_ = response_data.body.data;
-            this.renderTables_(this.tables_rows_);
-        }).catch(() => {
-            this.read_tables_loading_ = false;
-        });
+                // Cached so pinning a table only repaints the cards.
+                this.tables_rows_ = response_data.body.data;
+                this.renderTables_(this.tables_rows_);
+            })
+            .catch(() => wait.Off_())
+            .then(() => {
+                this.tables_read_ = null;
+
+                if(this.tables_pending_)
+                {
+                    this.tables_pending_ = false;
+                    return this.readTables();
+                }
+            });
+
+        return this.tables_read_;
     };
 
     // Renders the table cards from an already read payload, so pinning a table
@@ -190,6 +204,10 @@ export class StartController extends BaseController {
     renderTables_(rows){
         if(!Array.isArray(rows) || !dom.qs('#component_tables_read'))
             return;
+
+        // The permission filter runs on the data, not on the painted markup: a
+        // table the group may not see is never inserted.
+        rows = this.visibleTables_(rows);
 
         dom.empty('#component_tables_read .contents');
 
@@ -260,7 +278,6 @@ export class StartController extends BaseController {
             let ui_element = new UIElementsPackage('<div class="row"></div>', elements).Pack_();
             dom.appendHTML('#component_tables_read .contents', ui_element);
         }
-        super.hideTablesWithoutPermission();
         dom.removeClass('#component_tables_read .contents', 'd-none');
         const search = dom.qs('#table_search');
         if (search && search.value.trim() !== '') {

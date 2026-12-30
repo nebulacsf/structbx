@@ -66,7 +66,8 @@ export class ElementState
         this.active = false;
         this.originals = dom.toElements(element).map(node => ({
             node,
-            html: node.innerHTML,
+            fragment: null,
+            placeholder: null,
             disabled: node.hasAttribute('disabled')
         }));
 
@@ -77,16 +78,27 @@ export class ElementState
     {
         this.active = true;
 
-        for (const { node } of this.originals)
+        for (const original of this.originals)
         {
+            const node = original.node;
+
             if (this.type === 'button' && this.change === true)
                 node.setAttribute('disabled', '');
             else if (this.type === 'block' && this.change === true)
                 node.classList.remove('d-none');
 
-            node.replaceChildren();
+            // The original children are moved to a fragment instead of being
+            // re-serialized: Off_() puts back the very same nodes and, when the
+            // region was painted by someone else meanwhile, leaves it alone.
+            original.fragment = document.createDocumentFragment();
+            while (node.firstChild)
+                original.fragment.appendChild(node.firstChild);
+
             if (this.content_to_change)
-                node.append(dom.toNode(this.content_to_change));
+            {
+                original.placeholder = dom.toNode(this.content_to_change);
+                node.append(original.placeholder);
+            }
         }
     }
 
@@ -94,11 +106,13 @@ export class ElementState
     {
         this.active = false;
 
-        for (const { node, html, disabled } of this.originals)
+        for (const original of this.originals)
         {
+            const node = original.node;
+
             if (this.type === 'button' && this.change === true)
             {
-                if (!disabled)
+                if (!original.disabled)
                     node.removeAttribute('disabled');
             }
             else if (this.type === 'block' && this.change === true)
@@ -106,7 +120,21 @@ export class ElementState
                 node.classList.add('d-none');
             }
 
-            node.innerHTML = html;
+            // A late Off_() must never erase content painted by another read, so
+            // the original children come back only while this placeholder is
+            // still the one and only content of the node.
+            const holds_placeholder = original.placeholder
+                ? original.placeholder.parentNode === node && node.childNodes.length === 1
+                : node.childNodes.length === 0;
+
+            if (!holds_placeholder || !original.fragment)
+                continue;
+
+            if (original.placeholder)
+                original.placeholder.remove();
+
+            node.append(original.fragment);
+            original.fragment = null;
         }
 
         return this;

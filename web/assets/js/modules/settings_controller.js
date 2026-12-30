@@ -125,19 +125,19 @@ export class SettingsController extends BaseController{
 
         this.buildDestinationSelects_();
 
-        super.hideWithoutPermission();
-        super.readInstanceName();
-        super.readCurrentDatabase();
-        super.readCurrentUser();
+        // Every panel of settings is painted after the boot sequence: the
+        // header, the active database and the endpoint permissions come from
+        // there, so nothing here repeats a read the pipeline already did.
+        super.start_().then(() => {
+            this.readInstanceName();
+            this.readGroups();
+            this.readUsers();
+            this.readCurrentUser();
+            this.readApiKey();
+            this.readDatabases();
 
-        this.readInstanceName();
-        this.readGroups();
-        this.readUsers();
-        this.readCurrentUser();
-        this.readApiKey();
-        this.readDatabases();
-
-        wait.Off_();
+            wait.Off_();
+        }).catch(() => wait.Off());
     }
 
     bindEvents(){

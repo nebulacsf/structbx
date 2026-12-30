@@ -56,14 +56,32 @@ export class BaseController {
         this.tables_rows_ = null;
         this.databases_rows_ = null;
 
-        // Reentrancy guards: two overlapping reads of the same region would
-        // nest ElementState instances and one of them would leave its spinner
-        // on screen for good.
-        this.sidebar_tables_loading_ = false;
-        this.databases_selector_loading_ = false;
-        this.read_tables_loading_ = false;
+        // State the renders read instead of the markup: the record of the
+        // active database and the last values painted in the header.
+        this.current_database_ = null;
+        this.instance_name_ = null;
+        this.current_user_ = null;
+
+        // Ordered boot sequence shared by every page (see start_()).
+        this.boot_ = null;
+
+        // Permissions. The *_loaded_ flags say the read succeeded, so a failed
+        // read never hides anything on a guess.
+        this.endpoint_permissions_loaded_ = false;
+        this.endpoint_permissions_request_ = null;
         this.tables_permissions_loaded_ = false;
         this.tables_permissions_request_ = null;
+
+        // Reentrancy guards. Two overlapping reads of the same region would
+        // nest ElementState instances and one of them would leave its spinner
+        // on screen for good, so a late call shares the promise already in
+        // flight and queues one more read instead of being dropped.
+        this.sidebar_tables_read_ = null;
+        this.sidebar_tables_pending_ = false;
+        this.databases_selector_read_ = null;
+        this.databases_selector_pending_ = false;
+        this.tables_read_ = null;
+        this.tables_pending_ = false;
 
         this.notification = {
             warning: new Notification('WARNING')
@@ -83,6 +101,38 @@ export class BaseController {
 
     build(){
 
+    }
+
+    // Ordered boot sequence. Every page awaits this before painting, so no
+    // render depends on which request happens to answer first. The promise is
+    // cached, so a second call reuses the same work instead of repeating it.
+    // The base implementations are called explicitly: /settings overrides
+    // readInstanceName() and readCurrentUser() to fill its own panels, and the
+    // header of the boot sequence must stay the shared one.
+    start_(){
+        if(this.boot_)
+            return this.boot_;
+
+        const boot = BaseController.prototype;
+
+        this.boot_ = Promise.resolve()
+            .then(() => boot.readCurrentUser.call(this))
+            .then(() => this.readCurrentUserPermissions())
+            .then(() => this.readCurrentUserTablePermissions())
+            .then(() => this.readFavorites_())
+            .then(() => boot.readCurrentDatabase.call(this))
+            .then(() => this.readDatabasesSelector())
+            .then(() => boot.readInstanceName.call(this))
+            .then(() => this.applyEndpointPermissions_())
+            .then(() => ({
+                user: this.current_user_
+                ,endpoint_permissions: this.user_permissions
+                ,tables_permissions: this.tables_permissions
+                ,favorites: this.favorites
+                ,database: this.current_database_
+            }));
+
+        return this.boot_;
     }
 
     bindEvents(){
@@ -302,7 +352,8 @@ export class BaseController {
     handleError(error_message, type = "warning") {
         switch(type){
             case "warning":{
-                new Notification('WARNING').Show_(message);
+                new Notification('WARNING').Show_(error_message);
+                break;
             }
             case "error":{
                 new ElementState('#wait_animation_page', true, 'block',
@@ -326,9 +377,9 @@ export class BaseController {
         return response_data.status == 200;
     };
 
-    readCurrentUserPermissions (callback){
+    readCurrentUserPermissions (){
         // Request
-        this.permission.currentUser().then((response_data) => {
+        return this.permission.currentUser().then((response_data) => {
             // Manage error
             const result = new ResponseManager(response_data, '');
             if(!result.Verify_())
@@ -337,7 +388,7 @@ export class BaseController {
             for(let i = 0; i < response_data.body.data.length; i++)
                 this.user_permissions.push(response_data.body.data[i].endpoint);
 
-            callback();
+            this.endpoint_permissions_loaded_ = true;
         });
     }
 
@@ -345,65 +396,82 @@ export class BaseController {
         return this.user_permissions.includes(permission_endpoint);
     }
 
-    hideWithoutPermission(){
-        this.readCurrentUserPermissions(() => {
-            for (const element of dom.qsa('[permission-endpoint]'))
-            {
-                const endpoint = element.getAttribute('permission-endpoint');
-                if(!this.verifyUserHasPermission(endpoint))
-                    element.remove();
-            }
-        });
+    // Only elements whose endpoint the group may call survive. A failed read
+    // leaves the markup untouched: an unknown permission is not a denial.
+    applyEndpointPermissions_(root = document){
+        if(!this.endpoint_permissions_loaded_)
+            return;
+
+        for (const element of dom.qsa('[permission-endpoint]', root))
+        {
+            const endpoint = element.getAttribute('permission-endpoint');
+            if(!this.verifyUserHasPermission(endpoint))
+                element.remove();
+        }
     }
 
-    readCurrentUserTablePermissions(callback){
+    hideWithoutPermission(){
+        return this.start_().then(() => this.applyEndpointPermissions_());
+    }
+
+    readCurrentUserTablePermissions(){
         // Read once per page. The list was pushed on every call, so repeated
         // renders of a sidebar accumulated duplicates and fired one request
         // each time instead of reusing the already known permissions.
         if(this.tables_permissions_loaded_)
-        {
-            if(callback)
-                callback();
-            return;
-        }
+            return Promise.resolve();
 
         // A request already in flight is shared instead of duplicated.
         if(this.tables_permissions_request_)
-        {
-            if(callback)
-                this.tables_permissions_request_ = this.tables_permissions_request_.then(() => callback());
-            return;
-        }
+            return this.tables_permissions_request_;
 
         this.tables_permissions_request_ = this.table_permission.readCurrent().then((response_data) => {
-            // Manage error: without permissions the lists are left untouched
-            this.tables_permissions = [];
-
             const result = new ResponseManager(response_data, '');
-            if(result.Verify_() && response_data.body && response_data.body.data)
-            {
-                for(const row of response_data.body.data)
-                    this.tables_permissions.push(row.table_identifier);
 
-                this.tables_permissions_loaded_ = true;
+            // A failed read keeps *_loaded_ false and leaves the list empty:
+            // the renderers treat that case as "no filter", never as "no
+            // permission", so a network error cannot hide every table.
+            if(!result.Verify_() || !response_data.body || !response_data.body.data)
+            {
+                this.tables_permissions_request_ = null;
+                return;
             }
 
-            if(callback)
-                callback();
+            this.tables_permissions = response_data.body.data.map(row => row.table_identifier);
+            this.tables_permissions_loaded_ = true;
         });
+
+        return this.tables_permissions_request_;
     }
 
     verifyUserHasTablePermission(permission_endpoint){
         return this.tables_permissions.includes(permission_endpoint);
     }
 
+    // Rows the current user may see. The permissions are applied to the data
+    // before the markup is built, so a restricted table never reaches the page.
+    visibleTables_(rows){
+        if(!Array.isArray(rows))
+            return [];
+
+        if(!this.tables_permissions_loaded_)
+            return rows;
+
+        return rows.filter(row => this.verifyUserHasTablePermission(row.identifier));
+    }
+
+    // Safety net: it only trims markup that is already on screen, it is not the
+    // mechanism that decides what a render is allowed to paint.
     hideTablesWithoutPermission(callback = undefined){
         const filter = () => {
-            for (const element of dom.qsa('[table-identifier]'))
+            if(this.tables_permissions_loaded_)
             {
-                const table_identifier = element.getAttribute('table-identifier');
-                if(!this.verifyUserHasTablePermission(table_identifier))
-                    element.remove();
+                for (const element of dom.qsa('[table-identifier]'))
+                {
+                    const table_identifier = element.getAttribute('table-identifier');
+                    if(!this.verifyUserHasTablePermission(table_identifier))
+                        element.remove();
+                }
             }
 
             if(typeof callback === 'function')
@@ -415,10 +483,10 @@ export class BaseController {
         if(this.tables_permissions_loaded_)
         {
             filter();
-            return;
+            return Promise.resolve();
         }
 
-        this.readCurrentUserTablePermissions(filter);
+        return this.readCurrentUserTablePermissions().then(filter);
     }
 
     // A separator only makes sense while there is a group on each side. When the
@@ -439,18 +507,21 @@ export class BaseController {
         // Wait animation
         let wait = new ElementState('#instance_name', false, 'button', new WaitAnimation().for_button);
 
-        this.instance.readName().then(response_data => {
+        return this.instance.readName().then(response_data => {
             // Clean
             wait.Off_();
 
             // Manage error
             if(response_data.status == 401 || response_data.status != 200 || response_data.body.data == undefined || response_data.body.data.length < 1){
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.instance_name_failed') : 'Could not access the instance name.');
-                return;
+                return null;
             }
 
-            // Setup database name
-            dom.setHTML('#instance_name', response_data.body.data[0].value);
+            // Setup instance name
+            this.instance_name_ = response_data.body.data[0].value;
+            dom.setHTML('#instance_name', this.instance_name_);
+
+            return this.instance_name_;
         });
     };
 
@@ -459,7 +530,7 @@ export class BaseController {
         // Wait animation
         let wait = new ElementState('#database_name', false, 'button', new WaitAnimation().for_button);
 
-        this.database.current().then((response_data) => {
+        return this.database.current().then((response_data) => {
             // Clean
             wait.Off_();
 
@@ -467,60 +538,88 @@ export class BaseController {
             if(response_data.status == 401 || response_data.status != 200
                 || response_data.body.data == undefined || response_data.body.data.length < 1){
                 new Notification('WARNING').Show_(window.structbxI18n ? window.structbxI18n.t('base.database_access_failed') : 'Could not access the database.');
-                return;
+                return null;
             }
 
-            // Setup database name
-            dom.setHTML('.database_name', response_data.body.data[0].name);
+            // The active database is kept as data: every render compares
+            // identifiers instead of reading the text painted in the header.
+            const row = response_data.body.data[0];
+            this.current_database_ = row;
+            this.currentDatabaseFullData = row;
 
-            this.readDatabasesSelector();
+            // Setup database name
+            dom.setHTML('.database_name', row.name);
+
+            return row;
         })
     };
 
     // Read databases
     readDatabasesSelector(){
         // One read at a time: overlapping reads nest the ElementState of the
-        // sidebar and the inner one leaves its spinner on screen for good.
-        if(this.databases_selector_loading_)
-            return;
-
-        this.databases_selector_loading_ = true;
+        // sidebar and the inner one leaves its spinner on screen for good. A
+        // late call shares the read in flight and asks for one more pass, so
+        // the list always ends up matching the state the caller saw.
+        if(this.databases_selector_read_)
+        {
+            this.databases_selector_pending_ = true;
+            return this.databases_selector_read_;
+        }
 
         // Wait animation
         let wait_sidebar = new ElementState('#component_sidebar_databases .contents', false, 'block', new WaitAnimation().for_block);
         let wait_header = new ElementState('#component_databases_selector', false, 'block', new WaitAnimation().for_block);
 
-        // Request: the favorites are read first, because they decide the order
-        // of the list and the state of every star.
-        this.readFavorites_().then(() => this.database.read()).then((response_data) => {
-            // Clean
+        const clean = () => {
             wait_sidebar.Off_();
             wait_header.Off_();
-            this.databases_selector_loading_ = false;
+        };
 
-            // Manage error
-            const result = new ResponseManager(response_data, '');
-            if(!result.Verify_())
-                return;
+        // Request: the favorites are read first, because they decide the order
+        // of the list and the state of every star.
+        this.databases_selector_read_ = this.readFavorites_()
+            .then(() => this.database.read())
+            .then((response_data) => {
+                clean();
 
-            this.databases_rows_ = response_data.body.data;
+                // Manage error
+                const result = new ResponseManager(response_data, '');
+                if(!result.Verify_())
+                    return;
 
-            // Store current database full data for child controllers
-            const current_db_name = dom.qs('.database_name')?.textContent;
-            for(const row of response_data.body.data){
-                if(row.name == current_db_name){
-                    this.currentDatabaseFullData = row;
-                    break;
+                this.databases_rows_ = response_data.body.data;
+
+                // The active database is resolved by start_() before this point
+                // and kept as a record, so the painting never guesses it from
+                // the text of the header.
+                if(typeof this.onDatabaseInfoLoaded === 'function')
+                    this.onDatabaseInfoLoaded();
+
+                this.renderDatabasesSelector_(response_data.body.data);
+            })
+            .catch(() => clean())
+            .then(() => {
+                this.databases_selector_read_ = null;
+
+                if(this.databases_selector_pending_)
+                {
+                    this.databases_selector_pending_ = false;
+                    return this.readDatabasesSelector();
                 }
-            }
-            if(typeof this.onDatabaseInfoLoaded === 'function')
-                this.onDatabaseInfoLoaded();
+            });
 
-            this.renderDatabasesSelector_(response_data.body.data);
-        }).catch(() => {
-            this.databases_selector_loading_ = false;
-        });
+        return this.databases_selector_read_;
     };
+
+    // A database row is the open one when it matches the record read for this
+    // page; the name of the header is only a fallback for the reads that ran
+    // before it was known.
+    isCurrentDatabase_(row, current_identifier, current_db_name){
+        if(current_identifier)
+            return row.identifier === current_identifier;
+
+        return current_db_name !== '' && row.name === current_db_name;
+    }
 
     // Renders the sidebar and the header selector from an already read payload.
     // Each region is optional: /table and /settings only carry the header
@@ -529,15 +628,16 @@ export class BaseController {
         if(!Array.isArray(rows))
             return;
 
-        const current_db_name = dom.qs('.database_name')?.textContent;
+        const current_identifier = this.current_database_ ? this.current_database_.identifier : '';
+        const current_db_name = this.current_database_ ? this.current_database_.name : '';
 
-        this.renderSidebarDatabases_(rows, current_db_name);
-        this.renderDatabasesDropdown_(rows, current_db_name);
+        this.renderSidebarDatabases_(rows, current_identifier, current_db_name);
+        this.renderDatabasesDropdown_(rows, current_identifier, current_db_name);
     }
 
     // Sidebar list: favorites first, then the rest in the order returned by the
     // API, with a divider between both groups.
-    renderSidebarDatabases_(rows, current_db_name){
+    renderSidebarDatabases_(rows, current_identifier, current_db_name){
         if(!dom.qs('#component_sidebar_databases'))
             return;
 
@@ -555,7 +655,7 @@ export class BaseController {
                 elements.push(this.favoritesSeparator_());
 
             const is_favorite = this.isFavorite_('database', row.identifier);
-            const active_class = current_db_name == row.name ? 'active' : '';
+            const active_class = this.isCurrentDatabase_(row, current_identifier, current_db_name) ? 'active' : '';
 
             elements.push(`
                 <li>
@@ -576,7 +676,7 @@ export class BaseController {
     }
 
     // Header dropdown: one entry per database other than the open one.
-    renderDatabasesDropdown_(rows, current_db_name){
+    renderDatabasesDropdown_(rows, current_identifier, current_db_name){
         if(!dom.qs('#component_databases_selector'))
             return;
 
@@ -588,7 +688,7 @@ export class BaseController {
         new UIElementsCreator('#component_databases_selector', rows)
         .Build_((row) => {
             let element = '';
-            if(current_db_name != row.name){
+            if(!this.isCurrentDatabase_(row, current_identifier, current_db_name)){
                 element = `
                     <li>
                         <a class="dropdown-item btn btn-ligth" href="#" database_id="${row.identifier}">
@@ -624,7 +724,7 @@ export class BaseController {
         let wait = new ElementState('.username_logued', false, 'button', new WaitAnimation().for_button);
 
         // Request
-        this.user.current().then((response_data) => {
+        return this.user.current().then((response_data) => {
             // Clean
             wait.Off_();
 
@@ -633,11 +733,14 @@ export class BaseController {
                 || response_data.status != 200 || response_data.body.data == undefined
                 || response_data.body.data.length < 1){
                 this.logout();
-                return;
+                return null;
             }
 
             // Setup username logued
-            dom.setHTML('.username_logued', response_data.body.data[0].username);
+            this.current_user_ = response_data.body.data[0];
+            dom.setHTML('.username_logued', this.current_user_.username);
+
+            return this.current_user_;
         });
 
     };
@@ -916,48 +1019,64 @@ export class BaseController {
 
     readSidebarTables(){
         // One read at a time: overlapping reads nest the ElementState of the
-        // sidebar and the inner one leaves its spinner on screen for good.
-        if(this.sidebar_tables_loading_)
-            return;
-
-        this.sidebar_tables_loading_ = true;
+        // sidebar and the inner one leaves its spinner on screen for good. A
+        // late call shares the read in flight and asks for one more pass, so a
+        // table added meanwhile always shows up.
+        if(this.sidebar_tables_read_)
+        {
+            this.sidebar_tables_pending_ = true;
+            return this.sidebar_tables_read_;
+        }
 
         // Wait animation
         let wait = new ElementState('#component_sidebar_tables .notifications', false, 'block', new WaitAnimation().for_block);
 
         // Request: the favorites decide the order of the list, so they are read
         // before the tables.
-        this.readFavorites_().then(() => this.table.readAll()).then((response_data) => {
-            // Clean
-            wait.Off_();
-            this.sidebar_tables_loading_ = false;
+        this.sidebar_tables_read_ = this.readFavorites_()
+            .then(() => this.table.readAll())
+            .then((response_data) => {
+                // Clean
+                wait.Off_();
 
-            // Manage response
-            const result = new ResponseManager(response_data, '#notifications', '');
-            if(!result.Verify_())
-                return;
+                // Manage response
+                const result = new ResponseManager(response_data, '#notifications', '');
+                if(!result.Verify_())
+                    return;
 
-            // Handle zero results
-            if(response_data.body.data == undefined || response_data.body.data.length < 1){
-                new Notification('SUCCESS', 0, '#component_sidebar_tables .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
-                return;
-            }
+                // Handle zero results
+                if(response_data.body.data == undefined || response_data.body.data.length < 1){
+                    new Notification('SUCCESS', 0, '#component_sidebar_tables .notifications').Show_(window.structbxI18n ? window.structbxI18n.t('table.no_results') : 'No results.');
+                    return;
+                }
 
-            this.tables_rows_ = response_data.body.data;
-            this.renderSidebarTables_(response_data.body.data);
-        }).catch(() => {
-            this.sidebar_tables_loading_ = false;
-        });
+                this.tables_rows_ = response_data.body.data;
+                this.renderSidebarTables_(response_data.body.data);
+            })
+            .catch(() => wait.Off_())
+            .then(() => {
+                this.sidebar_tables_read_ = null;
+
+                if(this.sidebar_tables_pending_)
+                {
+                    this.sidebar_tables_pending_ = false;
+                    return this.readSidebarTables();
+                }
+            });
+
+        return this.sidebar_tables_read_;
     };
 
     // Renders the sidebar table list from an already read payload, with the
-    // pinned tables first and a divider before the rest.
+    // pinned tables first and a divider before the rest. The rows the current
+    // user may not see are dropped before the markup is built, so they never
+    // reach the page.
     renderSidebarTables_(rows){
         if(!Array.isArray(rows) || !dom.qs('#component_sidebar_tables'))
             return;
 
         const table_identifier = this.getTableIdentifier();
-        const sorted = this.sortFavoritesFirst_(rows, 'table');
+        const sorted = this.sortFavoritesFirst_(this.visibleTables_(rows), 'table');
         const favorites_count = sorted.filter(row => this.isFavorite_('table', row.identifier)).length;
         const show_separator = favorites_count > 0 && favorites_count < sorted.length;
 
@@ -991,7 +1110,9 @@ export class BaseController {
         let ui_element = new UIElementsPackage('<div class="nav-item"></div>', elements).Pack_();
         dom.appendHTML('#component_sidebar_tables .contents', ui_element);
 
-        this.hideTablesWithoutPermission(() => this.pruneFavoritesSeparators_('#component_sidebar_tables .contents'));
+        // The rows were already filtered, so the separators are pruned here
+        // instead of waiting for a second pass over the painted list.
+        this.pruneFavoritesSeparators_('#component_sidebar_tables .contents');
         dom.removeClass('#component_sidebar_tables .contents', 'd-none');
 
         // The selection mode lives in the controller, so it is restored

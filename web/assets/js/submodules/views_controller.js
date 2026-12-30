@@ -133,15 +133,18 @@ export class ViewsController extends BaseController{
         });
     }
     refreshAll(){
-        this.columns_controller.read();
-        this.filters_controller.read();
-        this.sorts_controller.read();
         // The columns may have changed, so the header has to be rebuilt: this
-        // route keeps the hard reset, unlike the data-only refreshes.
-        this.data_controller.read(true, {hard: true});
+        // route keeps the hard reset, unlike the data-only refreshes. The grid
+        // is requested once every list has been painted, so it reads the
+        // columns, filters and sorts that are already on screen.
+        return Promise.all([
+            this.columns_controller.read()
+            ,this.filters_controller.read()
+            ,this.sorts_controller.read()
+        ]).then(() => this.data_controller.read(true, {hard: true}));
     }
     refreshData(){
-        this.data_controller.read(true);
+        return this.data_controller.read(true);
     }
     read(){
         // Wait animation
@@ -149,8 +152,9 @@ export class ViewsController extends BaseController{
 
         const table_identifier = this.getTableIdentifier();
 
-        // Request
-        this.view.readAll(table_identifier).then((response_data) => {
+        // Request. The promise is returned so the caller knows when the view has
+        // been resolved and the grid can be requested.
+        return this.view.readAll(table_identifier).then((response_data) => {
             // Clean
             wait.Off_();
             dom.empty('#component_views_read .notifications');

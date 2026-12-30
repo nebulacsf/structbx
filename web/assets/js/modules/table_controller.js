@@ -46,22 +46,20 @@ export class TableController extends BaseController {
 
         initShell();
 
-        super.hideWithoutPermission();
-        super.readInstanceName();
-        super.readCurrentDatabase();
-        super.readCurrentUser();
+        // Everything that paints waits for the boot sequence: the sidebar list
+        // is filtered with the permissions already known and the grid is only
+        // requested once the view has been resolved.
+        super.start_().then(() => {
+            this.readCurrentTableInfo().then(() => {
+                this.views_controller.read();
+            });
+            this.readSidebarTables();
 
-        // The grid must be rendered after the table metadata arrives: that is
-        // what sets the date format preference used by every date cell (#170).
-        this.readCurrentTableInfo().then(() => {
-            this.views_controller.read();
-        });
-        this.readSidebarTables();
+            this.table_settings_controller.readSettings();
+            this.table_settings_controller.readPermissions();
 
-        this.table_settings_controller.readSettings();
-        this.table_settings_controller.readPermissions();
-
-        wait.Off_();
+            wait.Off_();
+        }).catch(() => wait.Off());
     }
 
     bindEvents() {
